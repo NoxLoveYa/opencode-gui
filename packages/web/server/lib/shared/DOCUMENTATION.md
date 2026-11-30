@@ -2,22 +2,20 @@
 
 ## Purpose
 
-`packages/web/server/lib/shared/guards.js` holds the small value predicates and
-coercions that several feature modules used to define privately. It is neutral:
-it knows nothing about git, OpenCode, projects, or any other domain, and it
-imports nothing. Consolidating the copies means a value can no longer be a
-string on one route and not a string on another because two files spelled the
-check differently.
+`guards.ts` exposes the small value predicates and coercions that several
+feature modules used to define privately. It re-exports from `object-guards.ts`,
+which has no imports or feature dependencies. Sharing the predicates keeps
+the acceptance rules the same across routes.
 
 Only the dominant, behavior-defining spelling of each guard belongs here.
 Variants that answer differently for real inputs stay with their owner.
 
 ## Public exports
 
-- `isString(value)`: `Object.prototype.toString.call(value) === '[object String]'`.
-  True for primitive strings and boxed `String` objects. This is wider than
-  `typeof value === 'string'`, which is why callers that only accept primitives
-  keep their own `typeof` check.
+- `isString(value)`: `typeof value === 'string'`, a type predicate. True only
+  for primitive strings, so a caller may use string methods on the value. Boxed
+  `String` objects and objects with `Symbol.toStringTag` set to `"String"` are
+  rejected: neither arrives through JSON, and the second has no string methods.
 - `isPlainObject(value)`: true only for a plain `{}`-shaped object. Rejects
   `null`, arrays, boxed primitives, `Date`, `Map`, class instances, functions,
   and null-prototype objects (`Object.create(null)`).
@@ -43,7 +41,7 @@ Variants that answer differently for real inputs stay with their owner.
 | `'   '` | true | false | false | false | `null` |
 | `true` / `false` | false | false | false | true | `null` |
 | `new Boolean(true)` | false | false | true | false | `null` |
-| `new String('s')` | true | false | true | false | `null` (not a primitive) |
+| `new String('s')` | false | false | true | false | `null` (not a primitive) |
 | `42` / `NaN` | false | false | false | false | `null` |
 | `null` / `undefined` | false | false | false | false | `null` |
 | `{}` | false | true | true | false | `null` |
@@ -60,7 +58,7 @@ copy:
 
 - `terminal/runtime.js` and `terminal/shells.js` use `String(value) === value`,
   which rejects boxed strings and throws on null-prototype objects.
-- `guests/oauth.js`, `opencode/settings-files.js`, and `opencode/shared.js`
+- `guests/oauth.js`, `settings/settings-files.js`, and `opencode/config-files.js`
   expose a loose `isPlainObject` that uses `typeof value === 'object'` and so
   accepts values the strict predicate rejects. They keep their own name and
   shape; only modules asking for `isRecord` were migrated.
@@ -87,7 +85,7 @@ the shared functions, so existing importers are unaffected:
 
 - Add a predicate here only when two or more feature modules need the exact
   same behavior. If a caller needs a stricter or looser answer, keep the
-  variant local and name the difference in a comment.
+  variant local and document the difference with its owner.
 - Do not add feature imports to this module. It must stay free of domain
   dependencies so every runtime can safely depend on it.
 - When a guard's answer changes, update the behavior matrix test beside this
@@ -95,7 +93,7 @@ the shared functions, so existing importers are unaffected:
 
 ## Bounded mapping
 
-`map-limited.js` owns the identical worker loop used by Gitea and Gerrit resource
+`map-limited.ts` owns the identical worker loop used by Gitea and Gerrit resource
 reads. `mapLimited(items, limit, task)` runs at most `limit` tasks at once and
 returns results in input order. Callers supply a positive integer limit. A task
 receives only its item. A rejection stops that worker and rejects the returned
@@ -104,11 +102,93 @@ promise; other workers continue taking items. It adds no retries or cancellation
 Provider-specific limits and error handling stay in the resource modules.
 `map-limited.test.js` covers ordering, concurrency, empty inputs and failures.
 
+### Why task inputs include undefined
+
+The worker reads every index, including holes in sparse arrays, and passes that
+value to the task. Its input type includes `undefined` to preserve this behavior
+without skipping holes or asserting that an indexed item exists. The helper
+imports nothing and reads only the supplied items, limit and task.
+
+## Typed guards and parsers
+
+`object-guards.ts` owns `isPlainObject`, `isRecord`, `isBoolean`, `isString`
+and `asNonEmptyString`.
+The `guards.js` entry re-exports the same functions, preserving identity for
+Linear, GitLab and OpenCode consumers. Unknown inputs narrow to
+`Record<string, unknown>` or `boolean`. An already typed object uses a boolean
+overload: retaining its existing shape avoids inventing unknown properties in a
+discriminated union or replacing optional fields in a weak interface.
+
+The dictionary lint rule permits unknown field values inside a type predicate
+result because the predicate proves only the container. Ordinary dictionary
+parameters, return values and storage contracts still require a value contract.
+
+### Why parsers accept unknown input
+
+`asNonEmptyString(value: unknown): string | null` parses arbitrary external
+input. Its primitive-string check keeps non-string inputs away from `.trim()`.
+The `allowInParsers` option in `anti-slop/no-unknown-parameters` and
+`anti-slop/no-runtime-typeof` admits this boundary alongside type predicates.
+The configured path pattern covers only TypeScript files directly in this
+shared folder. A parser must be directly exported, take exactly one plain
+`unknown` parameter and declare a union return containing `null`. Unknown and
+any return branches, internal helpers, extra parameters and nested callbacks
+do not receive the exception.
+
+### Why the entry has only re-exports
+
+`guards.ts` re-exports the original functions, so callers keep their `.js`
+import paths and function identity. The standalone Node fixture in
+`fs/routes.test.js` compiles `object-guards.ts` and copies `guards.ts` as
+`guards.js`. The entry has no type syntax, so the copy runs as JavaScript
+without the source resolver.
+
+## HTTP and WebSocket contracts
+
+`json-values.ts` describes decoded JSON and in-memory JSON documents that may
+omit a property with explicit undefined. Settings and activity declarations use
+that syntax-level vocabulary without claiming any field has been validated.
+Markdown frontmatter remains unknown because YAML can decode other values;
+the markdown writer accepts an enumerable metadata object and delegates value
+serialization to YAML.
+
+`http-contracts.ts` owns the shared structural Express contracts. The installed
+Express package has no bundled declarations and `@types/express` is absent.
+`express.d.ts` types its existing default factory, JSON middleware and router
+without replacing the runtime import. Folder workers import request, response,
+handler and app types from `http-contracts.js`. Requests expose unchecked JSON
+and parsed query values; these contracts perform no validation.
+
+`websocket-contracts.ts` owns the installed `ws` constructors, upgrade callback,
+raw frame union and socket/server events. `ws.d.ts` connects the bare import to
+those type-only contracts. Runtime constructors still import from `ws`.
+Protocol arrays retain unchecked elements because `ws` validates
+them itself. These declarations do not alter authentication, origins or transport.
+
+`contracts.test.ts` exercises Express over HTTP and a WebSocket upgrade and
+frames. The compiler includes ES2023 array declarations while retaining the
+existing ES2022 emit target and browser web API types. Native fetch's explicit
+undefined body and the DOM/Node `Readable.fromWeb` type mismatch remain separate
+platform declaration boundaries.
+
+## luxon
+
+`luxon.ts` hands the server's own modules luxon's `DateTime` and `IANAZone`
+(value and type). Server code imports luxon from here, never from `'luxon'`.
+
+### Why luxon comes through require and not import
+
+cron-parser is CommonJS only and `require`s luxon, which resolves to luxon's
+CommonJS build; an ES `import` of `'luxon'` resolves to its ES module build.
+With both, the process that hosts the server (the Electron main process in the
+desktop app) loaded and kept luxon twice. Taking the CommonJS build here leaves
+one copy, about 0.5 MB less script text and compiled code.
+
 ## Durable writes
 
-`durable-write.js` owns the one way the web server and the CLI replace a state
+`durable-write.ts` owns the one way the web server and the CLI replace a state
 file (settings, tokens, keys, stores). It imports only `node:fs` and
-`node:path`, so the CLI (`bin/lib`) and Electron (`@openchamber/web/server/lib/shared/durable-write.js`)
+`node:path`, so the CLI (`bin/lib`) and Electron (`@openchamber/web/server/lib/shared/durable-write.ts`)
 import it directly.
 
 - `writeFileDurable(filePath, data, { mode?, createOnly?, followSymlinks?, fsPromises?, platform?, wait? })`
@@ -154,9 +234,10 @@ import it directly.
 Each module had its own temp-then-rename without the flush, and the fix had to
 be repeated in every one. One module means a writer cannot skip the flush, and
 the tests that prove it (the call order, the cleanup, the Windows fallback)
-exist once. The proven implementation came from `opencode/settings-runtime.js`,
-which keeps what is specific to it (directory mode, the create-only seed,
-preferences repair) around the helper.
+exist once. The proven implementation came from the settings runtime
+(`settings/settings-runtime.ts`), which has its own temp-file publication with the
+same flush and retry, because it must check the file revision between the flush and
+the rename.
 
 ### What does not use it, and why
 
@@ -166,17 +247,18 @@ preferences repair) around the helper.
 - `opencode/atomic-write.js` (`writeFileAtomic`) replaces files OpenCode watches:
   it follows symlinks, keeps the mode of an existing file and refuses a
   read-only one. It already flushes.
-- `claude-accounts/claude-files.js` writes Claude Code's own credential files:
+- `claude-accounts/claude-files.ts` writes Claude Code's own credential files:
   a rename that keeps failing is an error there, never a copy, because Claude
   Code could read the file half written. It already flushes the temp file.
 - `guests/service-registry.js` names its temp files `<pid>.json.tmp-<pid>-<hex>`
   and its orphan sweep reads the writer's pid from that name.
-- `spaces/space-setting-file.js` writes into a directory the agent owns and
+- `spaces/space-setting-file.ts` writes into a directory the agent owns and
   must never open anything there that is not a plain file it created; it keeps
   its own exclusive (`wx`) create, syncs that handle before the rename, and
   skips the directory flush (the directory could be swapped for a FIFO).
-- `fs/routes.js` (the file editor's write) writes the user's file through a
-  handle it syncs before the rename, but keeps its own symlink and root checks.
+- `fs/text-write.ts` (the file editor's write) writes the user's file in place
+  through a handle it syncs before it reports success, and keeps its own symlink
+  and root checks.
 - Caches that tolerate a malformed file and are rebuilt from the next fetch keep
   their plain temp-then-rename without a flush: `skills-catalog/disk-cache.js`
   and `walkthrough/store.js`.

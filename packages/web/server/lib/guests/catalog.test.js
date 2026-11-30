@@ -257,6 +257,39 @@ describe('page-less packages', () => {
       const inspected = await inspectGuestPackage(dir);
       expect(inspected.ok).toBe(true);
       expect(toPublicGuest(inspected.guest)).toMatchObject({ pageEntry: 'panel/page.html', pageTitle: 'Tasks' });
+      expect(toPublicGuest(inspected.guest)).not.toHaveProperty('entryMobile');
+      expect(toPublicGuest(inspected.guest)).not.toHaveProperty('pageMobile');
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  });
+  test('publishes the phone opt-in, with a page of true following the panel', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'oc-page-phone-'));
+    try {
+      await fs.writeFile(path.join(dir, 'index.html'), '<p>Panel</p>');
+      const write = (contributes) => fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ version: '1.0.0', openchamber: { apiVersion: 1, contributes } }));
+      await write({ panel: { id: 'board', name: 'Board', icon: 'window', entry: 'index.html', mobile: true }, page: true });
+      expect(toPublicGuest((await inspectGuestPackage(dir)).guest)).toMatchObject({ entryMobile: true, pageMobile: true });
+      await write({ panel: { id: 'board', name: 'Board', icon: 'window', entry: 'index.html' }, page: { entry: 'index.html', mobile: true } });
+      const pageOnly = toPublicGuest((await inspectGuestPackage(dir)).guest);
+      expect(pageOnly).toMatchObject({ pageMobile: true });
+      expect(pageOnly).not.toHaveProperty('entryMobile');
+    } finally { await fs.rm(dir, { recursive: true, force: true }); }
+  });
+  test('a page-only package publishes its page without a panel entry and is served as a frame', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'oc-page-only-'));
+    try {
+      await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ version: '1.0.0', openchamber: {
+        apiVersion: 1, contributes: { panel: { id: 'kitchen', name: 'Kitchen', icon: 'restaurant' }, page: { entry: 'page/index.html', title: 'Kitchen' } },
+      } }));
+      await fs.mkdir(path.join(dir, 'page'));
+      await fs.writeFile(path.join(dir, 'page/index.html'), '<script src="main.js"></script>');
+      await fs.writeFile(path.join(dir, 'page/main.js'), 'console.log("page")');
+      const inspected = await inspectGuestPackage(dir);
+      expect(inspected.ok).toBe(true);
+      const row = toPublicGuest(inspected.guest);
+      expect(row).toMatchObject({ pageEntry: 'page/index.html', pageTitle: 'Kitchen' });
+      expect(row).not.toHaveProperty('entry');
+      expect(hasGuestFrame(inspected.guest)).toBe(true);
+      expect(await resolveGuestServedFile(dir, 'page/main.js', { hasRuntime: hasGuestFrame(inspected.guest) })).not.toBeNull();
     } finally { await fs.rm(dir, { recursive: true, force: true }); }
   });
   test('a status-section-only package validates its HTML and scripts and publishes title and height without a panel entry', async () => {
@@ -388,7 +421,7 @@ describe('page-less packages', () => {
         },
       },
     }));
-    expect(await inspectGuestPackage(guestRoot, { openchamberVersion: '1.0.0' })).toEqual({ ok: false, code: 'invalid-manifest' });
+    expect(await inspectGuestPackage(guestRoot, { openchamberVersion: '1.0.0' })).toEqual({ ok: false, code: 'invalid-manifest', reason: expect.stringContaining('panel.entry') });
     await fs.rm(dir, { recursive: true, force: true });
   });
 });
@@ -406,17 +439,31 @@ describe('actions and commands on the public row', () => {
     pkg.openchamber.contributes.commands = [{ name: 'task', description: 'Attach a task' }];
     pkg.openchamber.contributes.tools = [
       { match: 'mcp.tasks.*', name: 'Tasks', icon: 'checkbox-circle', title: '{input.id}', output: 'table', columns: ['id', 'title'] },
+      {
+        match: 'tasks_get', output: 'card',
+        card: {
+          label: '{output.id}', title: '{output.title}',
+          status: { value: '{output.state}', tones: { Done: 'success' } },
+          fields: [{ label: 'Owner', value: '{output.owner.name}' }],
+          link: { label: 'Open', url: 'https://tasks.example/{output.id}' },
+        },
+      },
     ];
     await fs.writeFile(path.join(root, 'package.json'), JSON.stringify(pkg));
 
     const inspected = await inspectGuestPackage(root);
     expect(inspected.ok).toBe(true);
     if (inspected.ok) {
-      const row = toPublicGuest({ ...inspected.guest, source: 'path', path: root, capabilityGrants: [] });
+      const guest = { ...inspected.guest, source: 'path', path: root, capabilityGrants: [] };
+      const row = toPublicGuest(guest);
       expect(row.actions).toEqual(pkg.openchamber.contributes.actions);
       expect(row.commands).toEqual(pkg.openchamber.contributes.commands);
       expect(row.tools).toEqual(pkg.openchamber.contributes.tools);
       expect(row.capabilities).toEqual({ requested: ['conversation'], granted: [] });
+      // The setting values a card link reads come only from the caller, and an empty set adds no field.
+      expect(row).not.toHaveProperty('toolLinkSettings');
+      expect(toPublicGuest(guest, {})).not.toHaveProperty('toolLinkSettings');
+      expect(toPublicGuest(guest, { site: 'acme.example' }).toolLinkSettings).toEqual({ site: 'acme.example' });
     }
 
     pkg.openchamber.contributes.actions = [{ id: 'x', label: 'X', where: 'message', payload: ['messages'] }];

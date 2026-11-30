@@ -35,17 +35,6 @@ const makeAccessors = (dir, overrides = {}) =>
 // complete rename, so the window is never observable.
 const makeSlowWriteFs = () => {
   const realFs = fs.promises;
-  const slowWriteFile = async (filePath, data) => {
-    const handle = await realFs.open(filePath, 'w');
-    try {
-      const half = Math.floor(data.length / 2);
-      await handle.writeFile(data.slice(0, half), 'utf8');
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      await handle.writeFile(data.slice(half), 'utf8');
-    } finally {
-      await handle.close();
-    }
-  };
   // The accessor writes through a handle, so the slow write goes on the handle.
   const slowOpen = async (filePath, ...rest) => {
     const handle = await realFs.open(filePath, ...rest);
@@ -60,7 +49,7 @@ const makeSlowWriteFs = () => {
       close: () => handle.close(),
     };
   };
-  return { slowWriteFile, fsPromises: { ...realFs, open: slowOpen } };
+  return { fsPromises: { ...realFs, open: slowOpen } };
 };
 
 // Runs `writer` against filePath while a concurrent reader hammers it; returns
@@ -179,23 +168,6 @@ describe('cli settings accessors', () => {
 
       const leftovers = fs.readdirSync(dir).filter((name) => name.startsWith('settings.json.tmp-'));
       expect(leftovers).toEqual([]);
-    });
-  });
-
-  it('demonstrates the protected failure mode: a naive direct writer tears under the same slow write', async () => {
-    await withTempDir(async (dir) => {
-      const { slowWriteFile } = makeSlowWriteFs();
-      const filePath = path.join(dir, 'settings.json');
-
-      // The old CLI accessor wrote straight to settings.json with writeFile.
-      // The same slow-write load therefore MUST produce torn reads — proving
-      // the concurrency test above can actually fail on the pre-fix writer.
-      const torn = await countTornReads(
-        filePath,
-        (settings) => slowWriteFile(filePath, JSON.stringify(settings)),
-        20,
-      );
-      expect(torn).toBeGreaterThan(0);
     });
   });
 

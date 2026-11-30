@@ -1,4 +1,5 @@
 import { getGitLog, getGitStatus } from '@/lib/gitApi';
+import { holdChildrenInDirectory } from '@/sync/session-children-window';
 import type { Session } from '@/lib/opencode/model';
 import { isNothingLost, type OverviewWorktreeLosses } from '@/lib/overview/overviewModel';
 import { isSessionInWork } from '@/lib/sessionWorkMetadata';
@@ -11,11 +12,9 @@ import type { WorktreeMetadata } from '@/types/worktree';
 
 export type OverviewWorktreeGit = { losses: OverviewWorktreeLosses; lastCommitAt: number | null };
 
-/** A worktree the overview can remove, with what its branch's change request says. */
 export type OverviewWorktreeTarget = {
   worktree: WorktreeMetadata;
   project: { id: string; path: string };
-  /** The merged change request's last commit; removal checks nothing is past it. */
   mergedHeadSha: string | null;
 };
 
@@ -37,7 +36,6 @@ export async function readOverviewWorktreeGit(target: OverviewWorktreeTarget): P
   };
 }
 
-/** Marks sessions done one by one; one failure never stops the rest. Returns the ones that failed. */
 export async function markOverviewSessionsDone(sessions: readonly Session[]): Promise<Session[]> {
   const failed: Session[] = [];
   for (const session of sessions) {
@@ -52,9 +50,7 @@ export async function markOverviewSessionsDone(sessions: readonly Session[]): Pr
 
 export type OverviewRemoveOutcome =
   | { kind: 'removed' }
-  /** Something works there, it is open on screen, or that could not be read; nothing was touched. */
   | { kind: 'busy' | 'inUse' | 'unknown' }
-  /** Git now reports more to lose than the user agreed to; nothing was touched. */
   | { kind: 'changed' }
   | { kind: 'failed'; error: Error };
 
@@ -64,20 +60,9 @@ const losesMore = (now: OverviewWorktreeLosses, agreed: OverviewWorktreeLosses):
   || (now.unpushed === null && agreed.unpushed !== null)
 );
 
-/**
- * "Clean up": the sessions in work there are marked done, every session there
- * is archived, and the worktree is removed with its local branch. Everything
- * is read at the moment of the action, not when the page drew the row: what
- * works there (before and after the git read), git itself, and the sessions
- * to archive. `agreed` is nothing for a clean worktree and the losses the user
- * confirmed otherwise; git reporting more stops it. A failed archive stops
- * before removal; a failed removal leaves the sessions in the archive, from
- * which they come back.
- */
 export async function removeOverviewWorktree(input: {
   target: OverviewWorktreeTarget;
   agreed: OverviewWorktreeLosses;
-  /** Only from the failure toast's "Delete without teardown". */
   skipTeardown?: boolean;
 }): Promise<OverviewRemoveOutcome> {
   const { target, agreed } = input;
@@ -87,15 +72,22 @@ export async function removeOverviewWorktree(input: {
     if (before !== 'free') return { kind: before };
     const git = await readOverviewWorktreeGit(target);
     if (isNothingLost(agreed) ? !isNothingLost(git.losses) : losesMore(git.losses, agreed)) return { kind: 'changed' };
-    // An agent may have started during the git round trip.
     const after = await readWorktreeUse(path);
     if (after !== 'free') return { kind: after };
 
-    const sessions = sessionsInWorktree(useGlobalSessionsStore.getState().activeSessions, path);
-    await markOverviewSessionsDone(sessions.filter((session) => !session.parentID && isSessionInWork(session)));
-    if (sessions.length > 0) {
-      const { failedIds } = await archiveSessions(sessions.map((session) => session.id));
-      if (failedIds.length > 0) throw new Error(`Could not archive ${failedIds.length} session(s)`);
+    const release = await holdChildrenInDirectory(path);
+    if (!release) return { kind: 'unknown' };
+    try {
+      const held = await readWorktreeUse(path);
+      if (held !== 'free') return { kind: held };
+      const sessions = sessionsInWorktree(useGlobalSessionsStore.getState().activeSessions, path);
+      await markOverviewSessionsDone(sessions.filter((session) => !session.parentID && isSessionInWork(session)));
+      if (sessions.length > 0) {
+        const { failedIds } = await archiveSessions(sessions.map((session) => session.id));
+        if (failedIds.length > 0) throw new Error(`Could not archive ${failedIds.length} session(s)`);
+      }
+    } finally {
+      release();
     }
     await removeProjectWorktree(target.project, target.worktree, { deleteLocalBranch: true, skipTeardown: input.skipTeardown });
     return { kind: 'removed' };

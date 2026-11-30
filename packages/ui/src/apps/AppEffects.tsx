@@ -1,8 +1,10 @@
 import React from 'react';
+import { FieldDictationHost } from '@/components/dictation/FieldDictationHost';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { usePwaManifestSync } from '@/hooks/usePwaManifestSync';
 import { useQueuedMessageAutoSend } from '@/hooks/useQueuedMessageAutoSend';
 import { useSessionAutoCleanup } from '@/hooks/useSessionAutoCleanup';
+import { useSettingsFileSync } from '@/hooks/useSettingsFileSync';
 import { useMergedWorktreeCleanup } from '@/hooks/useMergedWorktreeCleanup';
 import { useWindowControlsOverlayLayout } from '@/hooks/useWindowControlsOverlayLayout';
 import { useWindowMaterialEffect } from '@/lib/windowMaterial';
@@ -27,15 +29,18 @@ const SyncOptimisticBridge: React.FC = () => {
   const addRef = React.useRef(sync.optimistic.add);
   const removeRef = React.useRef(sync.optimistic.remove);
   const confirmRef = React.useRef(sync.optimistic.confirm);
+  const admitRef = React.useRef(sync.optimistic.admit);
   addRef.current = sync.optimistic.add;
   removeRef.current = sync.optimistic.remove;
   confirmRef.current = sync.optimistic.confirm;
+  admitRef.current = sync.optimistic.admit;
 
   React.useEffect(() => {
     setOptimisticRefs(
       (input) => addRef.current(input),
       (input) => removeRef.current(input),
       (input) => confirmRef.current(input),
+      (input) => admitRef.current(input),
     );
   }, []);
 
@@ -70,8 +75,7 @@ export function SyncRuntimeEffects({ backgroundWorkEnabled }: {
   backgroundWorkEnabled: boolean;
 }) {
   useSessionAutoCleanup({ enabled: backgroundWorkEnabled });
-  // Web, desktop, and mobile hand the queue to the OpenChamber server, which
-  // delivers it with or without a UI; only VS Code still sends from the UI.
+  useSettingsFileSync();
   useQueuedMessageAutoSend(backgroundWorkEnabled && !isServerOwnedMessageQueue());
   useSoundSystem();
 
@@ -85,14 +89,13 @@ export function SyncAppEffects({ backgroundWorkEnabled }: {
   useWindowControlsOverlayLayout();
   useWindowMaterialEffect();
   useKeyboardShortcuts();
-  // The main window only: the mini chat sees neither what the main window has
-  // open nor its sidebar, and would archive a worktree open there.
   useMergedWorktreeCleanup({ enabled: backgroundWorkEnabled });
 
   return (
     <>
       <SyncRuntimeEffects backgroundWorkEnabled={backgroundWorkEnabled} />
       <MiniChatPresenceBridge />
+      <FieldDictationHost />
     </>
   );
 }

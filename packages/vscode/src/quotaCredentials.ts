@@ -46,18 +46,8 @@ export const deleteLegacyOpenCodeGoCredential = () => {
   try { fs.unlinkSync(path.join(directory(), 'opencode-go.json')); } catch (error) { if ((error as { code?: string }).code !== 'ENOENT') throw error; }
 };
 
-/**
- * Ollama Cloud stored a browser session cookie here; it reads the API key now,
- * so the cookie is obsolete. Removed without being read, and a failure is not
- * fatal because the cookie is ignored from now on. Mirrors the web server's
- * `deleteLegacyOllamaCloudCredential`.
- */
 export const deleteLegacyOllamaCloudCredential = () => {
   const dir = directory();
-  // A missing file is the expected state and says nothing. Anything else means
-  // the cookie may still be on disk, and a silent skip would leave it there with
-  // no trace, so the reason is reported. `'code' in error` narrows the way
-  // `openchamberSessionState.ts` does, rather than asserting a shape on it.
   try {
     fs.unlinkSync(path.join(dir, 'ollama-cloud.json'));
   } catch (error) {

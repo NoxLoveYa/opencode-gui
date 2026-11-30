@@ -13,7 +13,7 @@ model. Two settings drive it, both off by default:
   shown when the model has levels; cleared when the model changes).
 
 The module owns the managed OpenCode plugin that reports limit failures
-(`runtime.js`, `PLUGIN_SOURCE`), the decision (`decide`), and the
+(`runtime.ts`, `PLUGIN_SOURCE`), the decision (`decide`), and the
 `openchamber:limit-failover` event the clients turn into a toast
 (`packages/ui/src/hooks/useLimitFailoverNotices.ts`). The managed config layer
 (`../opencode/managed-config-file.js`) lists the plugin; the plugin reaches the
@@ -28,8 +28,11 @@ same token.
 2. For `provider.quota`, `provider.free-limit` (OpenCode's own free tier, a
    separate type since OpenCode 2.1.2), `provider.budget-limit` and
    `provider.model-budget-limit` (an OpenCode Console spend limit of the
-   workspace or of one model, separate types since 2.2) and
-   `provider.rate-limit` the plugin
+   workspace or of one model, separate types since 2.2),
+   `provider.go-limit`, `provider.chatgpt-limit` and
+   `provider.chatgpt-workspace-limit` (OpenCode Go and ChatGPT plan limits,
+   separate types since 2.2.2; before that they arrived as quota or rate
+   limits) and `provider.rate-limit` the plugin
    posts the error with OpenCode's `retryAfterMs`,
    OpenCode's proposed decision, the provider's stored accounts and the active
    one to `POST /api/openchamber/limit-failover`.
@@ -64,7 +67,7 @@ The rows of `claude-agent` hold no token: the login is Claude Code's own
 4. The sync and the swap share one budget of 2.5 seconds
    (`CLAUDE_SWAP_BUDGET_MS`), every lock wait included, against the 10 seconds
    the plugin waits. Past it the answer is `none` and nothing was written.
-   Failover only reacts to a rate-limit error. An account with extra usage is billed at 100% instead, which this never sees: the claude-accounts usage guard watches the percentages and switches before that. Both switch through the same queue; the guard's swap is refused when failover moved the login first, and it looks again. They share what they know (`../claude-accounts/exhaustion.js`): an account either marked exhausted is skipped by the other, and a failure reported on the account the guard just switched to (for a minute) is a request that was in flight on the one it left, so it gets the same one retry as a switch of failover's own and does not mark the new account exhausted.
+   Failover only reacts to a rate-limit error. An account with extra usage is billed at 100% instead, which this never sees: the claude-accounts usage guard watches the percentages and switches before that. Both switch through the same queue; the guard's swap is refused when failover moved the login first, and it looks again. They share what they know (`../claude-accounts/exhaustion.ts`): an account either marked exhausted is skipped by the other, and a failure reported on the account the guard just switched to (for a minute) is a request that was in flight on the one it left, so it gets the same one retry as a switch of failover's own and does not mark the new account exhausted.
 5. `settle(ticket, false)` swaps the previous login back, and so does a ticket
    whose plugin never reported, at the next report, when that report shows OpenCode
    did not take the row. Both swap back only while the live token is still the one
@@ -83,6 +86,9 @@ accounts first, then moved to the fallback.
 
 ## Invariants
 
+- The plugin's error filter is generated from `LIMIT_ERROR_TYPES` in
+  `policy.ts`, the list `classifyLimitFailure` checks. When OpenCode gives a
+  limit its own error type, it goes there, or failover silently stops for it.
 - Nothing changes unless the user opted in: a provider not in
   `accountSwitchProviders` keeps its account, and an empty `fallbackModel`
   never moves a session.
@@ -91,7 +97,8 @@ accounts first, then moved to the fallback.
   the body. Short throttles stay
   OpenCode's backoff.
 - An account that hit its limit is skipped until the error's `retryAfterMs`
-  runs out, else until the reset the body names, else for the wait OpenCode
+  runs out, else until the reset the body names (at its root, under `error`,
+  or under `response.error` for a streamed `response.failed` frame), else for the wait OpenCode
   proposed, else for
   `DEFAULT_EXHAUSTION_MS`. The marks live in memory, so a server restart
   forgets them and the next failure marks the account again.
@@ -103,11 +110,38 @@ accounts first, then moved to the fallback.
 - Decisions run one at a time.
 - A Claude Agent account is switched to only when it has a saved login, and its
   login is live before the answer goes back (*Claude Agent*, above).
+- `policy.ts` derives report input and parsed output types from the existing
+  Zod schema. HTTP reports and provider error bodies still pass through those
+  schemas; stored model selections still use the shared string parser.
+- Optional fallback settings accept explicit `undefined` because the settings
+  normalizer writes it when a stored selection is empty.
+- Concurrent failures on the same account share a pending activation decision
+  and produce no second announcement. An unsettled ticket expires silently;
+  a plugin that stops mid-switch cannot claim that a switch happened.
 - Works only with an OpenCode OpenChamber starts: an external OpenCode
   (`OPENCODE_HOST`, skip-start) and VS Code never load the plugin, the
   Settings hints say so, and VS Code hides both controls.
 
 ## Decisions
+
+### Runtime conversion contracts
+
+`createLimitFailoverRuntime` and `registerRoutes` use the request, application
+and handler types from `../shared/http-contracts.js`. The shared Express
+declaration connects `express.json` to those contracts. Authorization still
+checks the request at runtime. The route parses its unchecked request body with
+the policy's exported Zod schema; only its result supplies the decision's
+report type. The settings reader can return unchecked stored fields, so the
+runtime keeps the array check and narrows string selections before calling the
+model parser. Other selection values still produce no model or variant.
+Ticket announcements and decision results use the
+runtime's exported contracts. The serialized queue holds either a decision or
+the `undefined` returned by its rejection handler.
+
+### Why the generated plugin has no imports and not shared server dependencies
+
+OpenCode loads the plugin from its own directory, where those dependencies are
+not installed. The callback address and token supply the server boundary.
 
 ### Why the plugin asks the server, and not the settings baked into the plugin
 
@@ -121,7 +155,7 @@ plugin stays a reporter that executes the answer.
 With both options off every limit error would cost the plugin three OpenCode
 reads and a round trip to the server, only to hear `none`. The managed config
 lists the plugin only while `isLimitFailoverConfigured` holds, and both
-settings are in `MANAGED_PLUGIN_SETTINGS_KEYS` (`../opencode/settings-runtime.js`),
+settings are in `MANAGED_PLUGIN_SETTINGS_KEYS` (`../settings/settings-runtime.js`),
 so turning one on rewrites the watched config and OpenCode loads the plugin
 without a restart (checked live on 2.0.32). Installs where the user's own
 environment sets `OPENCODE_CONFIG` need a restart, like the agent tools.

@@ -116,6 +116,14 @@ describe('gh config directory', () => {
 });
 
 describe('isTrustedGitHubHost', () => {
+  test('treats a null hosts document as unavailable', () => {
+    process.env.GH_HOST = '';
+    createHostsYaml('null\n');
+    expect(isTrustedGitHubHost('github.enterprise.test')).toBe(false);
+    expect(hasStoredGhLogin('github.enterprise.test')).toBe(false);
+    expect(listTrustedGitHubHosts()).toEqual([]);
+  });
+
   test('always trusts github.com and an omitted host', () => {
     expect(isTrustedGitHubHost('github.com')).toBe(true);
     expect(isTrustedGitHubHost('GitHub.COM')).toBe(true);
@@ -253,7 +261,9 @@ describe('listTrustedGitHubHosts', () => {
   });
 
   test('includes GH_HOST even without a hosts.yml login', () => {
-    process.env.GH_CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-gh-hosts-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-gh-hosts-'));
+    createdDirs.push(dir);
+    process.env.GH_CONFIG_DIR = dir;
     process.env.GH_HOST = 'github.corp.example';
     expect(listTrustedGitHubHosts()).toEqual(['github.corp.example']);
   });

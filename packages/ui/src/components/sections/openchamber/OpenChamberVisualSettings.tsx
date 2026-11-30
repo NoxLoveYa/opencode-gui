@@ -1,7 +1,7 @@
 import React from 'react';
 import { ThemeAppearancePicker } from './ThemeAppearancePicker';
 
-import { useUIStore, type WidgetCorners } from '@/stores/useUIStore';
+import { DEFAULT_EDITOR_FONT_SIZE, useUIStore, type WidgetCorners } from '@/stores/useUIStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { Button } from '@/components/ui/button';
 import { NumberInput } from '@/components/ui/number-input';
@@ -29,6 +29,7 @@ import {
 import { useDeviceInfo } from '@/lib/device';
 import { usePwaDetection } from '@/hooks/usePwaDetection';
 import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
+import { saveAppearanceLocale } from '@/lib/settings/appearanceLocale';
 import { CODE_FONT_OPTIONS, CUSTOM_FONT_ID, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, UI_FONT_OPTIONS, UI_FONT_WEIGHT_OPTIONS, type MonoFontOption, type UiFontOption, type UiFontWeight } from '@/lib/fontOptions';
 import { useI18n } from '@/lib/i18n';
 import { useEnterpriseMode } from '@/stores/useEnterprisePolicyStore';
@@ -170,12 +171,11 @@ const WINDOW_MATERIAL_OPTIONS: Array<{ id: DesktopWindowMaterial; labelKey: stri
 ];
 
 interface OpenChamberVisualSettingsProps {
-    /** Which settings to show. If undefined, shows all. */
     visibleSettings?: VisibleSetting[];
 }
 
 export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps> = ({ visibleSettings }) => {
-    const { locale, locales, setLocale, label, t } = useI18n();
+    const { locale, locales, label, t } = useI18n();
     const tUnsafe = React.useCallback((key: string) => t(key as Parameters<typeof t>[0]), [t]);
     const { isMobile } = useDeviceInfo();
     const { browserTab } = usePwaDetection();
@@ -190,8 +190,6 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
     const setTerminalFontSize = useUIStore(state => state.setTerminalFontSize);
     const editorFontSize = useUIStore(state => state.editorFontSize);
     const setEditorFontSize = useUIStore(state => state.setEditorFontSize);
-    // The fonts in effect: enterprise mode shows the system font where the
-    // stored choice would load from a CDN (useFontPreferences).
     const { uiFont, monoFont } = useFontPreferences();
     const setUiFont = useUIStore(state => state.setUiFont);
     const setMonoFont = useUIStore(state => state.setMonoFont);
@@ -227,14 +225,11 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
     const desktopWindowMaterialOpacity = useUIStore((state) => state.desktopWindowMaterialOpacity);
     const setDesktopWindowMaterialOpacity = useUIStore((state) => state.setDesktopWindowMaterialOpacity);
 
-    // The server copy lets the language survive lost browser storage and reach
-    // the other clients of this instance.
     const handleLocaleChange = React.useCallback((value: string) => {
         const next = locales.find((candidate) => candidate === value);
         if (!next) return;
-        setLocale(next);
-        void updateDesktopSettings({ locale: next });
-    }, [locales, setLocale]);
+        void saveAppearanceLocale(next);
+    }, [locales]);
 
     const handleWindowControlsPositionChange = React.useCallback((value: DesktopWindowControlsPosition) => {
         setDesktopWindowControlsPosition(value);
@@ -282,9 +277,6 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
     const showWindowControlsPositionSetting = shouldShow('windowControlsPosition') && showWindowControlsPosition;
     const showWindowMaterialSetting = shouldShow('windowMaterial') && showWindowMaterial;
     const hasLocalizationSettings = shouldShow('theme') || shouldShow('timeFormat') || shouldShow('weekStart');
-    const hasAppearanceSettings = isVSCode
-        ? hasLocalizationSettings
-        : (shouldShow('theme') || showWindowControlsPositionSetting || showWindowMaterialSetting || shouldShow('pwaInstallName') || shouldShow('pwaOrientation') || shouldShow('timeFormat') || shouldShow('weekStart'));
     const hasLayoutSettings = shouldShow('fontSize') || shouldShow('terminalFontSize') || shouldShow('editorFontSize') || shouldShow('spacing') || shouldShow('widgetCorners') || (shouldShow('scrollbars') && !hasThemeSettings) || (shouldShow('inputBarOffset') && isMobile);
     const showPwaInstallNameSetting = shouldShow('pwaInstallName') && isWebRuntime() && browserTab && !isDesktopShell() && !isVSCode;
     const showPwaOrientationSetting = shouldShow('pwaOrientation') && isWebRuntime() && !isDesktopShell() && !isVSCode;
@@ -405,8 +397,6 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
         };
     }, [setMobileKeyboardMode, showMobileKeyboardModeSetting, showPwaInstallNameSetting, showPwaOrientationSetting]);
 
-    // General's "Panels and links" holds this checkbox; VS Code has no such
-    // section, so there it stays with the layout settings here.
     const scrollbarSetting = shouldShow('scrollbars') && !hasThemeSettings ? (
         <SettingsCheckboxRow
             checked={alwaysShowScrollbars}
@@ -418,308 +408,11 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
     ) : null;
 
     return (
-        <div className="space-y-0">
-
-                {/* --- Appearance & Themes --- */}
-                {hasAppearanceSettings && (
-                    <div className="space-y-0">
-                        {hasThemeSettings && (
-                            <ThemeAppearancePicker />
-                        )}
-
-                        {showWindowControlsPositionSetting && (
-                            <SettingsSection
-                                title={t('settings.openchamber.desktopNetwork.field.windowControls')}
-                                info={t('settings.openchamber.desktopNetwork.field.windowControlsPositionDescription')}
-                                divider={hasThemeSettings}
-                            >
-                                <SettingsTwoColumn>
-                                    <SettingsStackedField
-                                        label={t('settings.openchamber.desktopNetwork.field.windowControlsPosition')}
-                                        settingsItem="sessions.desktop-window-controls-position"
-                                    >
-                                        <SettingsChipGroup
-                                            value={desktopWindowControlsPosition}
-                                            options={WINDOW_CONTROLS_POSITION_OPTIONS.map((option) => ({
-                                                value: option.id,
-                                                label: tUnsafe(option.labelKey),
-                                            }))}
-                                            onChange={handleWindowControlsPositionChange}
-                                            aria-label={t('settings.openchamber.desktopNetwork.field.windowControlsPositionAria')}
-                                        />
-                                    </SettingsStackedField>
-                                    <SettingsStackedField
-                                        label={t('settings.openchamber.desktopNetwork.field.windowControlsStyle')}
-                                        settingsItem="sessions.desktop-window-controls-style"
-                                    >
-                                        <SettingsChipGroup
-                                            value={desktopWindowControlsStyle}
-                                            options={WINDOW_CONTROLS_STYLE_OPTIONS.map((option) => ({
-                                                value: option.id,
-                                                label: tUnsafe(option.labelKey),
-                                            }))}
-                                            onChange={handleWindowControlsStyleChange}
-                                            aria-label={t('settings.openchamber.desktopNetwork.field.windowControlsStyleAria')}
-                                        />
-                                    </SettingsStackedField>
-                                </SettingsTwoColumn>
-                            </SettingsSection>
-                        )}
-
-                        {showWindowMaterialSetting && (
-                            <SettingsSection
-                                title={t('settings.openchamber.desktopNetwork.field.windowMaterial')}
-                                info={t('settings.openchamber.desktopNetwork.field.windowMaterialDescription')}
-                                divider={hasThemeSettings || showWindowControlsPositionSetting}
-                            >
-                                <SettingsTwoColumn>
-                                    <SettingsStackedField
-                                        label={t('settings.openchamber.desktopNetwork.field.windowMaterial')}
-                                        settingsItem="appearance.window-material"
-                                    >
-                                        <SettingsChipGroup
-                                            value={desktopWindowMaterial}
-                                            options={WINDOW_MATERIAL_OPTIONS.map((option) => ({
-                                                value: option.id,
-                                                label: tUnsafe(option.labelKey),
-                                            }))}
-                                            onChange={handleWindowMaterialChange}
-                                            aria-label={t('settings.openchamber.desktopNetwork.field.windowMaterialAria')}
-                                        />
-                                    </SettingsStackedField>
-                                    <SettingsStackedField
-                                        label={t('settings.openchamber.desktopNetwork.field.windowMaterialOpacity')}
-                                        info={t('settings.openchamber.desktopNetwork.field.windowMaterialOpacityDescription')}
-                                        settingsItem="appearance.window-material-opacity"
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <input
-                                                type="range"
-                                                min={MIN_DESKTOP_WINDOW_MATERIAL_OPACITY}
-                                                max={MAX_DESKTOP_WINDOW_MATERIAL_OPACITY}
-                                                step={1}
-                                                value={desktopWindowMaterialOpacity}
-                                                onChange={(event) => handleWindowMaterialOpacityChange(Number(event.target.value))}
-                                                disabled={desktopWindowMaterial === 'off'}
-                                                aria-label={t('settings.openchamber.desktopNetwork.field.windowMaterialOpacityAria')}
-                                                className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-[var(--interactive-border)] disabled:cursor-not-allowed disabled:opacity-50 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[var(--primary-base)] [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--primary-base)]"
-                                            />
-                                            <span className="typography-meta w-11 shrink-0 text-end text-muted-foreground" aria-hidden>
-                                                {desktopWindowMaterialOpacity}%
-                                            </span>
-                                        </div>
-                                    </SettingsStackedField>
-                                </SettingsTwoColumn>
-                            </SettingsSection>
-                        )}
-
-                        {hasLocalizationSettings && (
-                            <SettingsSection title={t('settings.openchamber.visual.section.localization')}>
-                                <SettingsTwoColumn>
-                                    <SettingsStackedField
-                                        label={t('settings.appearance.language.label')}
-                                        info={t('settings.appearance.language.description')}
-                                        settingsItem="appearance.language"
-                                    >
-                                        <Select value={locale} onValueChange={handleLocaleChange}>
-                                            <SelectTrigger aria-label={t('settings.appearance.language.select')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
-                                                <SelectValue>{label(locale)}</SelectValue>
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {locales.map((availableLocale) => (
-                                                    <SelectItem key={availableLocale} value={availableLocale}>
-                                                        {label(availableLocale)}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </SettingsStackedField>
-
-                                    {(shouldShow('timeFormat') || shouldShow('weekStart')) && (
-                                        <div className={SETTINGS_FIELDS_STACK_CLASS}>
-                                            {shouldShow('timeFormat') && (
-                                                <SettingsStackedField
-                                                    label={t('settings.openchamber.visual.field.timeFormat')}
-                                                    settingsItem="appearance.time-format"
-                                                >
-                                                    <Select value={timeFormatPreference} onValueChange={(value: 'auto' | '12h' | '24h') => handleTimeFormatPreferenceChange(value)}>
-                                                        <SelectTrigger aria-label={t('settings.openchamber.visual.field.selectTimeFormatAria')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
-                                                            <SelectValue>{selectedTimeFormatLabel}</SelectValue>
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {TIME_FORMAT_OPTIONS.map((option) => (
-                                                                <SelectItem key={option.id} value={option.id}>{tUnsafe(option.labelKey)}</SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                </SettingsStackedField>
-                                            )}
-
-                                            {shouldShow('weekStart') && (
-                                                <SettingsStackedField
-                                                    label={t('settings.openchamber.visual.field.weekStartsOn')}
-                                                    settingsItem="appearance.week-start"
-                                                >
-                                                    <Select value={weekStartPreference} onValueChange={(value: 'auto' | 'monday' | 'sunday') => handleWeekStartPreferenceChange(value)}>
-                                                        <SelectTrigger aria-label={t('settings.openchamber.visual.field.selectWeekStartAria')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
-                                                            <SelectValue>{selectedWeekStartLabel}</SelectValue>
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {WEEK_START_OPTIONS.map((option) => (
-                                                                <SelectItem key={option.id} value={option.id}>{tUnsafe(option.labelKey)}</SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                </SettingsStackedField>
-                                            )}
-                                        </div>
-                                    )}
-                                </SettingsTwoColumn>
-                            </SettingsSection>
-                        )}
-
-                        {(showPwaInstallNameSetting || showPwaOrientationSetting || showMobileKeyboardModeSetting) && (
-                            <SettingsSection title={t('settings.openchamber.visual.section.appInstall')} contentClassName={SETTINGS_FIELDS_STACK_CLASS}>
-
-                            {showPwaInstallNameSetting && (
-                                <SettingsFieldRow
-                                    label={t('settings.openchamber.visual.field.installAppName')}
-                                    info={t('settings.openchamber.visual.field.installAppNameHint')}
-                                    settingsItem="appearance.pwa-install-name"
-                                    alignEnd={false}
-                                    controlClassName={SETTINGS_CONTROL_CLUSTER_CLASS}
-                                >
-                                    <Input
-                                        value={pwaInstallName}
-                                        onChange={(event) => {
-                                            setPwaInstallName(event.target.value);
-                                        }}
-                                        onBlur={() => {
-                                            void applyPwaInstallName(pwaInstallName);
-                                        }}
-                                        onKeyDown={(event) => {
-                                            if (event.key === 'Enter') {
-                                                event.preventDefault();
-                                                void applyPwaInstallName(pwaInstallName);
-                                            }
-                                        }}
-                                        className="min-w-0 flex-1"
-                                        maxLength={64}
-                                        aria-label={t('settings.openchamber.visual.field.pwaInstallAppNameAria')}
-                                    />
-                                    <Button size="sm"
-                                        type="button"
-                                        variant="ghost"
-                                        onClick={() => {
-                                            setPwaInstallName(DEFAULT_PWA_INSTALL_NAME);
-                                            void applyPwaInstallName('');
-                                        }}
-                                        className={SETTINGS_ICON_BUTTON_CLASS}
-                                        aria-label={t('settings.openchamber.visual.actions.resetInstallAppNameAria')}
-                                        title={t('settings.common.actions.reset')}
-                                    >
-                                        <Icon name="restart" className="h-3.5 w-3.5" />
-                                    </Button>
-                                </SettingsFieldRow>
-                            )}
-
-                            {showPwaOrientationSetting && (
-                                <SettingsFieldRow
-                                    label={t('settings.openchamber.visual.field.installOrientation')}
-                                    description={t('settings.openchamber.visual.field.installOrientationHint')}
-                                    settingsItem="appearance.pwa-orientation"
-                                    alignEnd={false}
-                                    controlClassName={SETTINGS_CONTROL_CLUSTER_CLASS}
-                                >
-                                    <Select
-                                        value={pwaOrientation}
-                                        onValueChange={(value) => {
-                                            const orientation = normalizePwaOrientation(value);
-                                            setPwaOrientation(orientation);
-                                            void applyPwaOrientation(orientation);
-                                        }}
-                                    >
-                                        <SelectTrigger aria-label={t('settings.openchamber.visual.field.pwaInstallOrientationAria')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
-                                            <SelectValue placeholder={t('settings.openchamber.visual.field.selectOrientationPlaceholder')}>
-                                                {selectedPwaOrientationLabel}
-                                            </SelectValue>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {PWA_ORIENTATION_OPTIONS.map((option) => (
-                                                <SelectItem key={option.id} value={option.id}>
-                                                    {tUnsafe(option.labelKey)}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <Button size="sm"
-                                        type="button"
-                                        variant="ghost"
-                                        onClick={() => {
-                                            setPwaOrientation('system');
-                                            void applyPwaOrientation('system');
-                                        }}
-                                        disabled={pwaOrientation === 'system'}
-                                        className={SETTINGS_ICON_BUTTON_CLASS}
-                                        aria-label={t('settings.openchamber.visual.actions.resetInstallOrientationAria')}
-                                        title={t('settings.common.actions.reset')}
-                                    >
-                                        <Icon name="restart" className="h-3.5 w-3.5" />
-                                    </Button>
-                                </SettingsFieldRow>
-                            )}
-
-                            {showMobileKeyboardModeSetting && (
-                                <SettingsFieldRow
-                                    label={t('settings.openchamber.visual.field.mobileKeyboardMode')}
-                                    info={t('settings.openchamber.visual.field.mobileKeyboardModeHint')}
-                                    settingsItem="appearance.mobile-keyboard-mode"
-                                    alignEnd={false}
-                                    controlClassName={SETTINGS_CONTROL_CLUSTER_CLASS}
-                                >
-                                    <Select
-                                        value={mobileKeyboardMode}
-                                        onValueChange={(value) => {
-                                            const mode = normalizeMobileKeyboardMode(value);
-                                            setMobileKeyboardMode(mode);
-                                            void updateDesktopSettings({ mobileKeyboardMode: mode });
-                                        }}
-                                    >
-                                        <SelectTrigger aria-label={t('settings.openchamber.visual.field.mobileKeyboardModeAria')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
-                                            <SelectValue placeholder={t('settings.openchamber.visual.field.selectMobileKeyboardModePlaceholder')}>
-                                                {selectedMobileKeyboardModeLabel}
-                                            </SelectValue>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {MOBILE_KEYBOARD_MODE_OPTIONS.map((option) => (
-                                                <SelectItem key={option.id} value={option.id}>
-                                                    {tUnsafe(option.labelKey)}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <Button size="sm"
-                                        type="button"
-                                        variant="ghost"
-                                        onClick={() => {
-                                            setMobileKeyboardMode('native');
-                                            void updateDesktopSettings({ mobileKeyboardMode: 'native' });
-                                        }}
-                                        disabled={mobileKeyboardMode === 'native'}
-                                        className={SETTINGS_ICON_BUTTON_CLASS}
-                                        aria-label={t('settings.openchamber.visual.actions.resetMobileKeyboardModeAria')}
-                                        title={t('settings.common.actions.reset')}
-                                    >
-                                        <Icon name="restart" className="h-3.5 w-3.5" />
-                                    </Button>
-                                </SettingsFieldRow>
-                            )}
-                            </SettingsSection>
-                        )}
-                    </div>
+        <>
+                {hasThemeSettings && (
+                    <ThemeAppearancePicker />
                 )}
 
-                {/* --- Density & type --- */}
                 {hasLayoutSettings && (
                     <SettingsSection title={t('settings.openchamber.visual.section.densityAndType')} contentClassName={SETTINGS_FIELDS_STACK_CLASS}>
                         {(shouldShow('fontSize') && !isMobile) || shouldShow('terminalFontSize') ? (
@@ -727,6 +420,8 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                                 {shouldShow('fontSize') && !isMobile && (
                                     <SettingsStackedField
                                         label={t('settings.openchamber.visual.field.interfaceFont')}
+                                        description={uiFont === CUSTOM_FONT_ID ? t('settings.openchamber.visual.field.customFontHint') : undefined}
+                                        descriptionPlacement="after"
                                         settingsItem="appearance.interface-font-size"
                                         controlClassName="w-full flex-wrap"
                                     >
@@ -770,6 +465,8 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                                 {shouldShow('terminalFontSize') && (
                                     <SettingsStackedField
                                         label={t('settings.openchamber.visual.field.codeFont')}
+                                        description={monoFont === CUSTOM_FONT_ID ? t('settings.openchamber.visual.field.customFontHint') : undefined}
+                                        descriptionPlacement="after"
                                         controlClassName="w-full flex-wrap"
                                     >
                                         <Select value={monoFont} onValueChange={(value) => setMonoFont(value as MonoFontOption)}>
@@ -915,8 +612,8 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                                             <Button size="sm"
                                                 type="button"
                                                 variant="ghost"
-                                                onClick={() => setTerminalFontSize(13)}
-                                                disabled={terminalFontSize === 13}
+                                                onClick={() => setTerminalFontSize(14)}
+                                                disabled={terminalFontSize === 14}
                                                 className={SETTINGS_ICON_BUTTON_CLASS}
                                                 aria-label={t('settings.openchamber.visual.actions.resetTerminalFontSizeAria')}
                                                 title={t('settings.common.actions.reset')}
@@ -945,8 +642,8 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                                             <Button size="sm"
                                                 type="button"
                                                 variant="ghost"
-                                                onClick={() => setEditorFontSize(13)}
-                                                disabled={editorFontSize === 13}
+                                                onClick={() => setEditorFontSize(DEFAULT_EDITOR_FONT_SIZE)}
+                                                disabled={editorFontSize === DEFAULT_EDITOR_FONT_SIZE}
                                                 className={SETTINGS_ICON_BUTTON_CLASS}
                                                 aria-label={t('settings.openchamber.visual.actions.resetEditorFontSizeAria')}
                                                 title={t('settings.common.actions.reset')}
@@ -1048,6 +745,71 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                     </SettingsSection>
                 )}
 
+                {hasLocalizationSettings && (
+                    <SettingsSection title={t('settings.openchamber.visual.section.localization')}>
+                        <SettingsTwoColumn>
+                            <SettingsStackedField
+                                label={t('settings.appearance.language.label')}
+                                info={t('settings.appearance.language.description')}
+                                settingsItem="appearance.language"
+                            >
+                                <Select value={locale} onValueChange={handleLocaleChange}>
+                                    <SelectTrigger aria-label={t('settings.appearance.language.select')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
+                                        <SelectValue>{label(locale)}</SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {locales.map((availableLocale) => (
+                                            <SelectItem key={availableLocale} value={availableLocale}>
+                                                {label(availableLocale)}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </SettingsStackedField>
+
+                            {(shouldShow('timeFormat') || shouldShow('weekStart')) && (
+                                <div className={SETTINGS_FIELDS_STACK_CLASS}>
+                                    {shouldShow('timeFormat') && (
+                                        <SettingsStackedField
+                                            label={t('settings.openchamber.visual.field.timeFormat')}
+                                            settingsItem="appearance.time-format"
+                                        >
+                                            <Select value={timeFormatPreference} onValueChange={(value: 'auto' | '12h' | '24h') => handleTimeFormatPreferenceChange(value)}>
+                                                <SelectTrigger aria-label={t('settings.openchamber.visual.field.selectTimeFormatAria')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
+                                                    <SelectValue>{selectedTimeFormatLabel}</SelectValue>
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {TIME_FORMAT_OPTIONS.map((option) => (
+                                                        <SelectItem key={option.id} value={option.id}>{tUnsafe(option.labelKey)}</SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </SettingsStackedField>
+                                    )}
+
+                                    {shouldShow('weekStart') && (
+                                        <SettingsStackedField
+                                            label={t('settings.openchamber.visual.field.weekStartsOn')}
+                                            settingsItem="appearance.week-start"
+                                        >
+                                            <Select value={weekStartPreference} onValueChange={(value: 'auto' | 'monday' | 'sunday') => handleWeekStartPreferenceChange(value)}>
+                                                <SelectTrigger aria-label={t('settings.openchamber.visual.field.selectWeekStartAria')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
+                                                    <SelectValue>{selectedWeekStartLabel}</SelectValue>
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {WEEK_START_OPTIONS.map((option) => (
+                                                        <SelectItem key={option.id} value={option.id}>{tUnsafe(option.labelKey)}</SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </SettingsStackedField>
+                                    )}
+                                </div>
+                            )}
+                        </SettingsTwoColumn>
+                    </SettingsSection>
+                )}
+
                 {shouldShow('animatedActivityIndicators') && (
                     <SettingsSection
                         title={t('settings.openchamber.visual.section.sessionActivity')}
@@ -1065,6 +827,228 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                     </SettingsSection>
                 )}
 
-            </div>
+                {showWindowControlsPositionSetting && (
+                    <SettingsSection
+                        title={t('settings.openchamber.desktopNetwork.field.windowControls')}
+                        info={t('settings.openchamber.desktopNetwork.field.windowControlsPositionDescription')}
+                    >
+                        <SettingsTwoColumn>
+                            <SettingsStackedField
+                                label={t('settings.openchamber.desktopNetwork.field.windowControlsPosition')}
+                                settingsItem="sessions.desktop-window-controls-position"
+                            >
+                                <SettingsChipGroup
+                                    value={desktopWindowControlsPosition}
+                                    options={WINDOW_CONTROLS_POSITION_OPTIONS.map((option) => ({
+                                        value: option.id,
+                                        label: tUnsafe(option.labelKey),
+                                    }))}
+                                    onChange={handleWindowControlsPositionChange}
+                                    aria-label={t('settings.openchamber.desktopNetwork.field.windowControlsPositionAria')}
+                                />
+                            </SettingsStackedField>
+                            <SettingsStackedField
+                                label={t('settings.openchamber.desktopNetwork.field.windowControlsStyle')}
+                                settingsItem="sessions.desktop-window-controls-style"
+                            >
+                                <SettingsChipGroup
+                                    value={desktopWindowControlsStyle}
+                                    options={WINDOW_CONTROLS_STYLE_OPTIONS.map((option) => ({
+                                        value: option.id,
+                                        label: tUnsafe(option.labelKey),
+                                    }))}
+                                    onChange={handleWindowControlsStyleChange}
+                                    aria-label={t('settings.openchamber.desktopNetwork.field.windowControlsStyleAria')}
+                                />
+                            </SettingsStackedField>
+                        </SettingsTwoColumn>
+                    </SettingsSection>
+                )}
+
+                {showWindowMaterialSetting && (
+                    <SettingsSection
+                        title={t('settings.openchamber.desktopNetwork.field.windowMaterial')}
+                        info={t('settings.openchamber.desktopNetwork.field.windowMaterialDescription')}
+                    >
+                        <SettingsTwoColumn>
+                            <SettingsStackedField
+                                label={t('settings.openchamber.desktopNetwork.field.windowMaterial')}
+                                settingsItem="appearance.window-material"
+                            >
+                                <SettingsChipGroup
+                                    value={desktopWindowMaterial}
+                                    options={WINDOW_MATERIAL_OPTIONS.map((option) => ({
+                                        value: option.id,
+                                        label: tUnsafe(option.labelKey),
+                                    }))}
+                                    onChange={handleWindowMaterialChange}
+                                    aria-label={t('settings.openchamber.desktopNetwork.field.windowMaterialAria')}
+                                />
+                            </SettingsStackedField>
+                            <SettingsStackedField
+                                label={t('settings.openchamber.desktopNetwork.field.windowMaterialOpacity')}
+                                info={t('settings.openchamber.desktopNetwork.field.windowMaterialOpacityDescription')}
+                                settingsItem="appearance.window-material-opacity"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <input
+                                        type="range"
+                                        min={MIN_DESKTOP_WINDOW_MATERIAL_OPACITY}
+                                        max={MAX_DESKTOP_WINDOW_MATERIAL_OPACITY}
+                                        step={1}
+                                        value={desktopWindowMaterialOpacity}
+                                        onChange={(event) => handleWindowMaterialOpacityChange(Number(event.target.value))}
+                                        disabled={desktopWindowMaterial === 'off'}
+                                        aria-label={t('settings.openchamber.desktopNetwork.field.windowMaterialOpacityAria')}
+                                        className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-[var(--interactive-border)] disabled:cursor-not-allowed disabled:opacity-50 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[var(--primary-base)] [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--primary-base)]"
+                                    />
+                                    <span className="typography-meta w-11 shrink-0 text-end text-muted-foreground" aria-hidden>
+                                        {desktopWindowMaterialOpacity}%
+                                    </span>
+                                </div>
+                            </SettingsStackedField>
+                        </SettingsTwoColumn>
+                    </SettingsSection>
+                )}
+
+                {(showPwaInstallNameSetting || showPwaOrientationSetting || showMobileKeyboardModeSetting) && (
+                    <SettingsSection title={t('settings.openchamber.visual.section.appInstall')} contentClassName={SETTINGS_FIELDS_STACK_CLASS}>
+
+                    {showPwaInstallNameSetting && (
+                        <SettingsFieldRow
+                            label={t('settings.openchamber.visual.field.installAppName')}
+                            info={t('settings.openchamber.visual.field.installAppNameHint')}
+                            settingsItem="appearance.pwa-install-name"
+                            alignEnd={false}
+                            controlClassName={SETTINGS_CONTROL_CLUSTER_CLASS}
+                        >
+                            <Input
+                                value={pwaInstallName}
+                                onChange={(event) => {
+                                    setPwaInstallName(event.target.value);
+                                }}
+                                onBlur={() => {
+                                    void applyPwaInstallName(pwaInstallName);
+                                }}
+                                onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                        event.preventDefault();
+                                        void applyPwaInstallName(pwaInstallName);
+                                    }
+                                }}
+                                className="min-w-0 flex-1"
+                                maxLength={64}
+                                aria-label={t('settings.openchamber.visual.field.pwaInstallAppNameAria')}
+                            />
+                            <Button size="sm"
+                                type="button"
+                                variant="ghost"
+                                onClick={() => {
+                                    setPwaInstallName(DEFAULT_PWA_INSTALL_NAME);
+                                    void applyPwaInstallName('');
+                                }}
+                                className={SETTINGS_ICON_BUTTON_CLASS}
+                                aria-label={t('settings.openchamber.visual.actions.resetInstallAppNameAria')}
+                                title={t('settings.common.actions.reset')}
+                            >
+                                <Icon name="restart" className="h-3.5 w-3.5" />
+                            </Button>
+                        </SettingsFieldRow>
+                    )}
+
+                    {showPwaOrientationSetting && (
+                        <SettingsFieldRow
+                            label={t('settings.openchamber.visual.field.installOrientation')}
+                            description={t('settings.openchamber.visual.field.installOrientationHint')}
+                            settingsItem="appearance.pwa-orientation"
+                            alignEnd={false}
+                            controlClassName={SETTINGS_CONTROL_CLUSTER_CLASS}
+                        >
+                            <Select
+                                value={pwaOrientation}
+                                onValueChange={(value) => {
+                                    const orientation = normalizePwaOrientation(value);
+                                    setPwaOrientation(orientation);
+                                    void applyPwaOrientation(orientation);
+                                }}
+                            >
+                                <SelectTrigger aria-label={t('settings.openchamber.visual.field.pwaInstallOrientationAria')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
+                                    <SelectValue placeholder={t('settings.openchamber.visual.field.selectOrientationPlaceholder')}>
+                                        {selectedPwaOrientationLabel}
+                                    </SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {PWA_ORIENTATION_OPTIONS.map((option) => (
+                                        <SelectItem key={option.id} value={option.id}>
+                                            {tUnsafe(option.labelKey)}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Button size="sm"
+                                type="button"
+                                variant="ghost"
+                                onClick={() => {
+                                    setPwaOrientation('system');
+                                    void applyPwaOrientation('system');
+                                }}
+                                disabled={pwaOrientation === 'system'}
+                                className={SETTINGS_ICON_BUTTON_CLASS}
+                                aria-label={t('settings.openchamber.visual.actions.resetInstallOrientationAria')}
+                                title={t('settings.common.actions.reset')}
+                            >
+                                <Icon name="restart" className="h-3.5 w-3.5" />
+                            </Button>
+                        </SettingsFieldRow>
+                    )}
+
+                    {showMobileKeyboardModeSetting && (
+                        <SettingsFieldRow
+                            label={t('settings.openchamber.visual.field.mobileKeyboardMode')}
+                            info={t('settings.openchamber.visual.field.mobileKeyboardModeHint')}
+                            settingsItem="appearance.mobile-keyboard-mode"
+                            alignEnd={false}
+                            controlClassName={SETTINGS_CONTROL_CLUSTER_CLASS}
+                        >
+                            <Select
+                                value={mobileKeyboardMode}
+                                onValueChange={(value) => {
+                                    const mode = normalizeMobileKeyboardMode(value);
+                                    setMobileKeyboardMode(mode);
+                                    void updateDesktopSettings({ mobileKeyboardMode: mode });
+                                }}
+                            >
+                                <SelectTrigger aria-label={t('settings.openchamber.visual.field.mobileKeyboardModeAria')} className={SETTINGS_SELECT_TRIGGER_CLASS}>
+                                    <SelectValue placeholder={t('settings.openchamber.visual.field.selectMobileKeyboardModePlaceholder')}>
+                                        {selectedMobileKeyboardModeLabel}
+                                    </SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {MOBILE_KEYBOARD_MODE_OPTIONS.map((option) => (
+                                        <SelectItem key={option.id} value={option.id}>
+                                            {tUnsafe(option.labelKey)}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Button size="sm"
+                                type="button"
+                                variant="ghost"
+                                onClick={() => {
+                                    setMobileKeyboardMode('native');
+                                    void updateDesktopSettings({ mobileKeyboardMode: 'native' });
+                                }}
+                                disabled={mobileKeyboardMode === 'native'}
+                                className={SETTINGS_ICON_BUTTON_CLASS}
+                                aria-label={t('settings.openchamber.visual.actions.resetMobileKeyboardModeAria')}
+                                title={t('settings.common.actions.reset')}
+                            >
+                                <Icon name="restart" className="h-3.5 w-3.5" />
+                            </Button>
+                        </SettingsFieldRow>
+                    )}
+                    </SettingsSection>
+                )}
+        </>
     );
 };

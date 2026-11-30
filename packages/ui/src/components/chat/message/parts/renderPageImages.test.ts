@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { ImageGrantRequestError, type PreparedMarkdownImage } from '../../markdown/markdownImageAssets';
-import { inlineRenderPageImages, prepareRenderPageImages, renderPageImageSources } from './renderPageImages';
+import { inlineRenderPageImages, prepareRenderPageImages, renderPageImageSources, runBeforeDeadline } from './renderPageImages';
 
 const PAGE = [
     '<img src="/Users/me/Screen Shot 1.png">',
@@ -38,6 +38,24 @@ describe('renderPageImageSources', () => {
         const page = Array.from({ length: 19 }, (_, index) => `<img src="/tmp/${index}.png">`).join('');
         expect(renderPageImageSources(page)).toHaveLength(19);
     });
+
+    test('reads a quoted path that holds a quote other than the one around it, as a folder name can', () => {
+        const page = [
+            '<img src="C:/preview/chef\'s/icon.png">',
+            '<img src=\'C:/preview/chef"s/icon.png\'>',
+            '<script>const shot = `/tmp/it\'s.png`;</script>',
+        ].join('');
+        expect(renderPageImageSources(page)).toEqual([
+            "C:/preview/chef's/icon.png",
+            'C:/preview/chef"s/icon.png',
+            "/tmp/it's.png",
+        ]);
+    });
+
+    test('needs the closing quote of the string it opened, so prose before a path is not one', () => {
+        expect(renderPageImageSources('<p>Don\'t look at /tmp/a.png here</p>')).toEqual([]);
+        expect(renderPageImageSources('<img src="/tmp/unclosed.png')).toEqual([]);
+    });
 });
 
 describe('inlineRenderPageImages', () => {
@@ -48,6 +66,13 @@ describe('inlineRenderPageImages', () => {
         ]);
         const inlined = inlineRenderPageImages('<div style="background:url(/tmp/bg.webp)"></div><img src="/a/b.png"><img src="/x/a/b.png"><img src="/a/b.png">', images);
         expect(inlined).toBe('<div style="background:url(data:image/webp;base64,BG)"></div><img src="data:image/png;base64,AB"><img src="/x/a/b.png"><img src="data:image/png;base64,AB">');
+    });
+
+    test('keeps the quotes around a path that holds a quote of its own', () => {
+        const inlined = inlineRenderPageImages('<img src="C:/preview/chef\'s/icon.png">', new Map([
+            ["C:/preview/chef's/icon.png", 'data:image/png;base64,AA'],
+        ]));
+        expect(inlined).toBe('<img src="data:image/png;base64,AA">');
     });
 });
 
@@ -77,5 +102,34 @@ describe('prepareRenderPageImages', () => {
             await expect(prepareRenderPageImages(request, server.prepare)).rejects.toBeInstanceOf(ImageGrantRequestError);
             expect(server.calls).toHaveLength(1);
         }
+    });
+});
+
+describe('runBeforeDeadline', () => {
+    const untilAborted = (signal: AbortSignal) => new Promise<never>((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+    const readImages = async (signal: AbortSignal) => {
+        const images = new Map<string, string>([['/tmp/a.png', 'data:image/png;base64,A']]);
+        await untilAborted(signal).catch(() => undefined);
+        return images;
+    };
+
+    test('stops a read that never answers at the deadline and keeps the images that arrived', async () => {
+        const result = await runBeforeDeadline(new AbortController().signal, 20, readImages);
+        expect([...result.value.keys()]).toEqual(['/tmp/a.png']);
+        expect(result.timedOut).toBe(true);
+    });
+
+    test('reports a read that answers in time as complete', async () => {
+        const result = await runBeforeDeadline(new AbortController().signal, 60_000, async () => 'done');
+        expect(result).toEqual({ value: 'done', timedOut: false });
+    });
+
+    test('stops the read when the page goes away, which is not a missed deadline', async () => {
+        const page = new AbortController();
+        const pending = runBeforeDeadline(page.signal, 60_000, readImages);
+        page.abort();
+        expect((await pending).timedOut).toBe(false);
     });
 });

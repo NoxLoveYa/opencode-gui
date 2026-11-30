@@ -21,7 +21,7 @@
       "background": "#FDF4F8",
       "foreground": "#4d3941",
       "muted": "#F1E7EB",
-      "mutedForeground": "#7d6470",
+      "mutedForeground": "#7b626e",
       "elevated": "#F9EFF3"
     },
     "interactive": {

@@ -43,7 +43,7 @@ const createdSessions: Array<{
 const magicPromptsModule = await import("@/lib/magicPrompts");
 mock.module("@/lib/magicPrompts", () => ({
   ...magicPromptsModule,
-  renderMagicPrompt: async (id: string) => `PROMPT:${id}`,
+  loadMagicPrompts: async () => ({ render: (id: string) => `PROMPT:${id}` }),
 }));
 const gitApiHttpModule = await import("@/lib/gitApiHttp");
 mock.module("@/lib/gitApiHttp", () => ({

@@ -13,11 +13,13 @@ Object.assign(globalThis, {
   window: browser,
   document: browser.document,
   navigator: browser.navigator,
+  localStorage: browser.localStorage,
   Node: browser.Node,
   Element: browser.Element,
   HTMLElement: browser.HTMLElement,
   HTMLInputElement: browser.HTMLInputElement,
   Event: browser.Event,
+  CustomEvent: browser.CustomEvent,
   FocusEvent: browser.FocusEvent,
   MouseEvent: browser.MouseEvent,
   KeyboardEvent: browser.KeyboardEvent,
@@ -27,6 +29,8 @@ Object.assign(globalThis, {
   cancelAnimationFrame: browser.cancelAnimationFrame.bind(browser),
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+
+globalThis.fetch = (async () => new Response('{}', { status: 503 })) as unknown as typeof fetch;
 
 const React = await import('react');
 const { act } = React;

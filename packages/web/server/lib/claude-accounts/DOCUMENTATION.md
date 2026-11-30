@@ -13,17 +13,17 @@ This module attaches a saved login to a row id.
 
 | File | Owns |
 | --- | --- |
-| `claude-files.js` | Every read and write of the live login: `.credentials.json`, the `oauthAccount` key of `~/.claude.json`, and the lock directories around them. |
-| `login.js` | The shape of a login and its fingerprint, shared by the live-file layer and the store. |
-| `store.js` | The saved logins under `<OPENCHAMBER_DATA_DIR>`: `claude-accounts.json` (metadata, no secrets), `claude-accounts/logins/<credentialId>.json` (the tokens), `backups/` (logins replaced without being saved) and `pending/` (captured logins waiting for their OpenCode row). |
-| `swap.js` | `switchTo` and the live → store copies, one operation at a time. |
-| `claude-cli.js` | `claude auth login` run against a temporary config folder, then `claude auth status` there to check what was captured. |
-| `usage-guard.js` | The usage guard's decisions: what is over a threshold, who is eligible, when to read again, when to stay still. Pure; reading usage, switching, announcing and keeping readings are injected. |
-| `usage-scheduler.js` | When the guard looks: once as a Claude Agent session goes idle → busy, then every 60 s while one stays busy (a round that has nothing to read does nothing), and not at all otherwise. |
-| `exhaustion.js` | What the guard and limit failover tell each other: which accounts are out until when, and which one was just switched to. |
-| `runtime.js` | The state the page reads, sign-in flows, adopting or saving the live login, and the interface limit failover uses. |
-| `routes.js` | `/api/openchamber/claude-accounts/*`, plus the middleware that makes OpenCode's `POST /api/credential/:id/activate` and `DELETE /api/credential/:id` move or drop the login. Registered before the generic OpenCode proxy (`../opencode/feature-routes-runtime.js`). |
-| `errors.js` | The redactor and the error type routes answer with. |
+| `claude-files.ts` | Every read and write of the live login: `.credentials.json`, the `oauthAccount` key of `~/.claude.json`, and the lock directories around them. |
+| `login.ts` | The shape of a login and its fingerprint, shared by the live-file layer and the store. |
+| `store.ts` | The saved logins under `<OPENCHAMBER_DATA_DIR>`: `claude-accounts.json` (metadata, no secrets), `claude-accounts/logins/<credentialId>.json` (the tokens), `backups/` (logins replaced without being saved) and `pending/` (captured logins waiting for their OpenCode row). |
+| `swap.ts` | `switchTo` and the live → store copies, one operation at a time. |
+| `claude-cli.ts` | `claude auth login` run against a temporary config folder, then `claude auth status` there to check what was captured. |
+| `usage-guard.ts` | The usage guard's decisions: what is over a threshold, who is eligible, when to read again, when to stay still. Pure; reading usage, switching, announcing and keeping readings are injected. |
+| `usage-scheduler.ts` | When the guard looks: once as a Claude Agent session goes idle → busy, then every 60 s while one stays busy (a round that has nothing to read does nothing), and not at all otherwise. |
+| `exhaustion.ts` | What the guard and limit failover tell each other: which accounts are out until when, and which one was just switched to. |
+| `runtime.ts` | The state the page reads, sign-in flows, adopting or saving the live login, and the interface limit failover uses. |
+| `routes.ts` | `/api/openchamber/claude-accounts/*`, plus the middleware that makes OpenCode's `POST /api/credential/:id/activate` and `DELETE /api/credential/:id` move or drop the login. Registered before the generic OpenCode proxy (`../opencode/feature-routes-runtime.js`). |
+| `errors.ts` | The redactor and the error type routes answer with. |
 
 Neighbours: `../limit-failover` calls `runtime.failover` before it answers the
 plugin; `../quota/providers/claude/auth.js` reads whatever login is live and
@@ -333,7 +333,7 @@ Next to failover: both switch through the swapper's queue. The guard decides fro
 what it read, then passes `onlyIfLiveCredentialId` with the account it read. If
 failover (or the user) moved the login first, the swap is refused inside the
 queue and the guard decides again from the new live account, up to twice. They
-also tell each other what they know (`exhaustion.js`): an account either marked
+also tell each other what they know (`exhaustion.ts`): an account either marked
 out is skipped by the other, and the account the guard switched to is excused for
 a minute for a failure in flight on the one it left, so that failure is not
 counted against the new account.
@@ -504,4 +504,4 @@ processes. Not yet observed live: whether a running `claude.exe` picks up a
 swapped file for its next request, which error type the Claude subscription limit
 reaches the failover plugin with, and what `claude auth login` prints and
 whether it works without a terminal (the URL and prompt patterns in
-`claude-cli.js` are guesses).
+`claude-cli.ts` are guesses).

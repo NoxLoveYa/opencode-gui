@@ -2,7 +2,7 @@
 
 ## Steps
 
-- [x] 1. Live-login file layer: locks, `.credentials.json`, `oauthAccount`, macOS Keychain (`lib/claude-accounts/claude-files.js`)
+- [x] 1. Live-login file layer: locks, `.credentials.json`, `oauthAccount`, macOS Keychain (`lib/claude-accounts/claude-files.ts`)
 - [x] 2. Saved logins store and the swap (`store.js`, `swap.js`)
 - [x] 3. Claude CLI wrapper: status and login capture in a temp folder (`claude-cli.js`)
 - [x] 4. Runtime and routes: adopt, add, sign in again, list, reconcile (`runtime.js`, `routes.js`)
@@ -202,7 +202,7 @@ The toggle "Switch account on limit" (`ProviderAccountSwitchToggle.tsx`) shows f
 
 ### Usage guard: switching before extra usage starts
 
-An account with extra usage (paid overage) is not rate-limited at 100% of its 5-hour or weekly window: the API starts billing. Limit failover reacts to rate-limit errors, so it never fires there. The usage guard (step 12, `lib/claude-accounts/usage-guard.js`, `usage-scheduler.js`) reads the usage percentages instead.
+An account with extra usage (paid overage) is not rate-limited at 100% of its 5-hour or weekly window: the API starts billing. Limit failover reacts to rate-limit errors, so it never fires there. The usage guard (step 12, `lib/claude-accounts/usage-guard.ts`, `usage-scheduler.ts`) reads the usage percentages instead.
 
 - **Setting.** Settings → Providers → Claude Agent, under "Switch account on limit": "Switch before extra usage", off by default, with a 5-hour and a weekly threshold (whole percents, 50 to 100, default 100). Stored as `claudeUsageGuardEnabled`, `claudeUsageGuardFiveHour`, `claudeUsageGuardWeekly` in the profile settings, the way `accountSwitchProviders` is.
 - **Trigger.** The live account's `5h` or `7d` window is at or over its threshold, and still running. The weekly figure is the fullest of the account's own window and each model's (Opus has its own cap). Default threshold 100: the switch comes shortly after it is reached, so a little extra usage may still be billed; the settings text says so.
