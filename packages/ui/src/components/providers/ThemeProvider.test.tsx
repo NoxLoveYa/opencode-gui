@@ -82,3 +82,66 @@ test('zoom works without App menu listeners and routes by focused content', asyn
     await dom.happyDOM.close();
   }
 });
+
+test('desktop ctrl+wheel zooms the UI font and leaves handled events alone', async () => {
+  const dom = new Window({ url: 'http://localhost' });
+  const originals = new Map<string, PropertyDescriptor | undefined>();
+  for (const [name, value] of Object.entries({
+    window: dom, document: dom.document, navigator: dom.navigator,
+    Element: dom.Element, HTMLElement: dom.HTMLElement, Node: dom.Node,
+    Event: dom.Event, CustomEvent: dom.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true,
+  })) {
+    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  }
+  Object.assign(dom, { __OPENCHAMBER_ELECTRON__: { runtime: 'electron' } });
+  const { createRoot } = await import('react-dom/client');
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  useUIStore.setState({ fontSize: 100 });
+  const wheel = (deltaY: number, ctrlKey = true, target: InstanceType<typeof dom.HTMLElement> = dom.document.body) => {
+    const event = new dom.WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
+    // happy-dom's WheelEvent drops the modifier flags from its init dict.
+    Object.defineProperty(event, 'ctrlKey', { value: ctrlKey });
+    target.dispatchEvent(event);
+    return event;
+  };
+  try {
+    await act(async () => root.render(<ThemeProvider><div /></ThemeProvider>));
+    const zoomIn = wheel(-100);
+    expect(zoomIn.defaultPrevented).toBe(true);
+    expect(useUIStore.getState().fontSize).toBe(110);
+
+    wheel(-100, false);
+    expect(useUIStore.getState().fontSize).toBe(110);
+
+    const handler = (event: Event) => event.preventDefault();
+    document.body.addEventListener('wheel', handler);
+    wheel(-100);
+    document.body.removeEventListener('wheel', handler);
+    expect(useUIStore.getState().fontSize).toBe(110);
+
+    // Small trackpad-pinch deltas accumulate: 40px makes one step.
+    wheel(-10); wheel(-10); wheel(-10);
+    expect(useUIStore.getState().fontSize).toBe(110);
+    wheel(-10);
+    expect(useUIStore.getState().fontSize).toBe(120);
+
+    // The wheel target picks the font, not the focused element.
+    const editor = dom.document.createElement('div');
+    editor.className = 'cm-editor';
+    dom.document.body.append(editor);
+    useUIStore.setState({ editorFontSize: 13 });
+    wheel(-100, true, editor);
+    expect(useUIStore.getState().editorFontSize).toBe(14);
+    expect(useUIStore.getState().fontSize).toBe(120);
+  } finally {
+    await act(async () => root.unmount());
+    for (const [name, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+    await dom.happyDOM.close();
+  }
+});

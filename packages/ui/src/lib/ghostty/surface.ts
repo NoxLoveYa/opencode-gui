@@ -1940,6 +1940,7 @@ export class GhosttyTerminalSurface {
   };
 
   private readonly onWheel = (event: WheelEvent) => {
+    if (event.ctrlKey) return;
     if (event.deltaY === 0) return;
     event.preventDefault();
     const delta = terminalWheelDeltaRows(

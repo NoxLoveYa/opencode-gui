@@ -493,6 +493,11 @@ The server (`packages/web/server/lib/fs/ripgrep.js`) looks for ripgrep in this o
   API server origin. Bundled mode keeps `openchamber-ui://` assets. Native zoom
   targets the focused window directly; composer focus adjusts interface scale,
   while terminal and file-editor focus adjust their own font sizes.
+- Ctrl + mouse wheel and trackpad pinch zoom the same way as the zoom
+  shortcuts, routed by the element under the pointer instead of focus. Wheel
+  zoom handled by a component itself, such as Mermaid diagrams or the image
+  viewer, stays with that component. Web and VS Code keep the browser's own
+  Ctrl + wheel page zoom.
 - New Mini Chat windows default to the managed Chats target. Explicit project/worktree drafts retain their target, existing managed chat sessions reopen in their own directory, and the compact header omits project/branch metadata for Chats. Opening a managed draft back in the main window preserves that target.
 - Multiple native windows.
 - Main-window Mica/Acrylic backdrop on Windows (`desktop_set_window_material`, main window only; remote pages cannot drive it). The choice persists as a shell-owned boot hint so cold starts paint it before the renderer loads.
