@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1348,8 +1349,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.actions.clear': 'Effacer',
   'settings.openchamber.keyboardShortcuts.actions.confirm': 'Confirmer',
   'settings.openchamber.keyboardShortcuts.dialog.title': 'Modifier {action}',
-  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Appuyez sur deux combinaisons de touches au maximum, avec trois touches au plus chacune. Après la première, attendez jusqu’à 3 secondes une seconde combinaison. Utilisez Confirmer pour appliquer ou Annuler pour abandonner. Retour arrière supprime la dernière.',
-  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Appuyez sur une combinaison de touches, avec trois touches au plus. Utilisez Confirmer pour appliquer ou Annuler pour abandonner. Retour arrière la supprime.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Appuyez sur deux combinaisons de touches au maximum, avec trois touches au plus chacune. Après la première, attendez jusqu’à 3 secondes une seconde combinaison. Utilisez Confirmer pour appliquer ou Annuler pour abandonner. Retour arrière sans modificateur supprime la dernière, sauf si vous l’utilisez comme seconde combinaison.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Appuyez sur une combinaison de touches, avec trois touches au plus. Utilisez Confirmer pour appliquer ou Annuler pour abandonner. Retour arrière sans modificateur la supprime.',
   'settings.openchamber.keyboardShortcuts.dialog.firstChord': 'Première combinaison',
   'settings.openchamber.keyboardShortcuts.dialog.secondChord': 'Deuxième combinaison',
   'settings.openchamber.keyboardShortcuts.dialog.recording': 'Appuyez sur les touches…',
@@ -2832,6 +2833,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.fr,
   ...extensionPowersI18n.fr,
   ...guestIntegrationsI18n.fr,
+  ...customProviderPricesI18n.fr,
   ...extensionsSettingsI18n.fr,
   ...settingsLayoutI18n.fr,
   ...mobileAppSettingsI18n.fr,

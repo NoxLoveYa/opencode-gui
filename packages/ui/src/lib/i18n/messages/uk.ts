@@ -13,6 +13,7 @@ import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
+import { browserAuthI18n } from './browser-auth.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
@@ -66,6 +67,7 @@ import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
 import { diffReviewedI18n } from './diff-reviewed.i18n';
+import { gitRepositoriesI18n } from './git-repositories.i18n';
 import { contextWindowI18n } from './context-window.i18n';
 import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
@@ -230,6 +232,7 @@ export const dict: Record<I18nKey, string> = {
   ...fileContentSearchI18n.uk,
   ...fileEditorAidsI18n.uk,
   ...htmlRenderI18n.uk,
+  ...browserAuthI18n.uk,
   ...documentToolbarI18n.uk,
   ...uiBlocksI18n.uk,
   ...updateDialogCanaryI18n.uk, ...updateIdleI18n.uk,
@@ -282,6 +285,7 @@ export const dict: Record<I18nKey, string> = {
   ...integrationsCatalogI18n['uk'],
   ...diffFindI18n['uk'],
   ...diffReviewedI18n['uk'],
+  ...gitRepositoriesI18n['uk'],
   ...contextWindowI18n['uk'],
   ...markdownOutlineI18n['uk'],
   ...markdownGithubI18n['uk'],
@@ -1276,7 +1280,7 @@ export const dict: Record<I18nKey, string> = {
   "gitView.stashes.actions.pop": "Pop",
   "gitView.stashes.actions.stashCurrent": "Сховати поточні зміни",
   "gitView.stashes.actions.stashCurrentWithCount": "Сховати файлів: {count}",
-  "gitView.stashes.confirm.drop": "Видалити {ref}?",
+  "gitView.stashes.confirm.drop": "Видалити {name}?",
   "gitView.stashes.description": "Зберігайте, відновлюйте й очищайте Git stashes для цього репозиторію.",
   "gitView.stashes.empty.list": "Stashes ще немає.",
   "gitView.stashes.empty.search": "Збігів не знайдено.",
@@ -2628,7 +2632,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.btw.expandAria': 'Розгорнути панель btw',
   'chat.btw.promoteAria': 'Залишити як окрему сесію',
   'chat.btw.toast.promoteFailed': 'Не вдалося залишити сесію btw',
-  "chat.container.readOnlySubagentPromptBanner": "Сесії субагентів не можна запитувати.",
+  "chat.container.readOnlySubagentPromptBanner": "Сесіям субагентів не можна надсилати повідомлення.",
   "chat.container.sessionLoadError.title": "Не вдалося завантажити сесію",
   "chat.container.sessionLoadError.description": "Не вдалося отримати розмову — сервер може бути вимкнений або недосяжний. Нічого не втрачено; спробуй знову, коли він повернеться.",
   "chat.container.sessionLoadError.authDescription": "Сесія завершилась, тож сервер відхилив запит. Увійди — і розмова завантажиться.",
@@ -3296,6 +3300,7 @@ export const dict: Record<I18nKey, string> = {
   "relayConnection.limitReached.title": "Relay відхилив з'єднання",
   "relayConnection.limitReached.description": "Забагато пристроїв або перепідключень до цього інстансу. Закрийте OpenChamber на іншому пристрої або зачекайте хвилину, потім спробуйте знову.",
   "relayConnection.limitReached.retry": "Спробувати знову",
+  "miniChat.window.title": "Міні-чат",
   "miniChat.header.newSession": "Нова сесія",
   "miniChat.header.session": "Сесія",
   "miniChat.header.defaultAgent": "Агент за замовчуванням",

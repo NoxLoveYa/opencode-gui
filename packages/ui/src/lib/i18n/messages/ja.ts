@@ -13,6 +13,7 @@ import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
+import { browserAuthI18n } from './browser-auth.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
@@ -66,6 +67,7 @@ import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
 import { diffReviewedI18n } from './diff-reviewed.i18n';
+import { gitRepositoriesI18n } from './git-repositories.i18n';
 import { contextWindowI18n } from './context-window.i18n';
 import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
@@ -220,6 +222,7 @@ export const dict: Record<I18nKey, string> = {
   ...fileContentSearchI18n.ja,
   ...fileEditorAidsI18n.ja,
   ...htmlRenderI18n.ja,
+  ...browserAuthI18n.ja,
   ...documentToolbarI18n.ja,
   ...uiBlocksI18n.ja,
   ...updateDialogCanaryI18n.ja, ...updateIdleI18n.ja,
@@ -272,6 +275,7 @@ export const dict: Record<I18nKey, string> = {
   ...integrationsCatalogI18n['ja'],
   ...diffFindI18n['ja'],
   ...diffReviewedI18n['ja'],
+  ...gitRepositoriesI18n['ja'],
   ...contextWindowI18n['ja'],
   ...markdownOutlineI18n['ja'],
   ...markdownGithubI18n['ja'],
@@ -1278,7 +1282,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.stashes.actions.pop': '取り出し',
   'gitView.stashes.actions.stashCurrent': '現在の変更をスタッシュ',
   'gitView.stashes.actions.stashCurrentWithCount': '{count}ファイルをスタッシュ',
-  'gitView.stashes.confirm.drop': '{ref}を削除しますか？',
+  'gitView.stashes.confirm.drop': '{name}を削除しますか？',
   'gitView.stashes.description': 'このリポジトリのGitスタッシュを保存、復元、クリーンアップします。',
   'gitView.stashes.empty.list': 'まだスタッシュがありません。',
   'gitView.stashes.empty.search': '一致するスタッシュがありません。',
@@ -3339,6 +3343,7 @@ export const dict: Record<I18nKey, string> = {
   'relayConnection.limitReached.title': "Relay が接続を拒否しました",
   'relayConnection.limitReached.description': "このインスタンスへのデバイスまたは再接続が多すぎます。別のデバイスで OpenChamber を閉じるか 1 分待ってから、もう一度お試しください。",
   'relayConnection.limitReached.retry': "再試行",
+  'miniChat.window.title': 'ミニチャット',
   'miniChat.header.newSession': '新しいセッション',
   'miniChat.header.session': 'セッション',
   'miniChat.header.defaultAgent': 'デフォルトエージェント',

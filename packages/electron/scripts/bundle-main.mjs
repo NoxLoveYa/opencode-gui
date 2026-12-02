@@ -47,3 +47,11 @@ for (const output of result.outputs) {
 }
 
 console.log(`[electron] main process bundled -> dist-bundle/{entry,main,early-startup}.mjs (updater E2E=${updaterE2eBuild})`);
+
+if (process.argv.includes('--bundle-web-server')) {
+  const { bundleWebServer } = await import('./bundle-web-server.mjs');
+  await bundleWebServer(
+    path.resolve(root, '../web/build/server'),
+    await Promise.all(result.outputs.map((output) => output.text())),
+  );
+}

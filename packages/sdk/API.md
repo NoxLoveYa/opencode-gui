@@ -263,7 +263,7 @@ Call it from a click inside your frame, because the audio inside the frame start
 
 `host.storage.get(key, options?)` returns JSON or `undefined` for a missing key. JSON `null` is a stored value. `set(key, value, options?)` and `delete(key, options?)` return `Promise<void>`; `keys(options?)` returns `Promise<string[]>` in sorted order.
 
-Storage belongs to the extension on the connected server and needs no extra capability. Keys contain 1 to 128 characters, each serialized value is at most 64 KiB UTF-8, and the complete namespace is at most 2 MiB and 2,000 keys. Use a project ID in your key when data belongs to one project. Concurrent operations serialize on the server, writes are atomic, and read/write failures preserve existing data. Uninstall deletes the namespace, including for folder installs.
+Storage belongs to the extension on the connected server and needs no extra capability. Keys contain 1 to 128 characters, each serialized value is at most 64 KiB UTF-8, and the complete namespace is at most 2 MiB and 2,000 keys. Use a project ID in your key when data belongs to one project. Concurrent operations serialize on the server, writes are atomic, and read/write failures preserve existing data. An update or a reinstall keeps the namespace; uninstall deletes it, including for folder installs.
 
 Omit `options`, or pass `{ scope: 'instance' }`, for this existing server-owned storage. `{ scope: 'device' }` stores data in the current browser profile, scoped by the host runtime, guest ID, and server-issued installation identity. Use it only after `onReady` reports `features.deviceStorage: true`. Older hosts reject device requests with `UNSUPPORTED`; the SDK never changes them into instance requests. Different runtime identities keep separate preferences even when a server copies an installation identity. URL aliases are not guaranteed to share data; saved host and relay connections follow the host's existing runtime identity rules. Device namespaces have the same 2 MiB and 2,000-key limits, and serialized preference content across the browser database has a 16 MiB limit; browser metadata has separate overhead. A successful uninstall makes an installation namespace inaccessible, but an offline profile may retain those bytes until site data is removed. Device storage is for preferences, not secrets, credentials, or SSO state.
 
@@ -279,7 +279,9 @@ Omit `options`, or pass `{ scope: 'instance' }`, for this existing server-owned 
 
 #### Sections the app draws
 
-With `source`, the app draws the section itself and loads no frame: `{ source: { path: '/status', interval?: 2000 }, title?: 'Resources' }`. It needs `contributes.service`; a section with a source and no `entry` needs no `panel.entry` either. While the section is shown and expanded, the app sends `GET /status` to your service, then again `interval` ms (1000 to 60000, default 2000) after each answer. The query carries `locale` (the app's language, such as `uk` or `pt-BR`) and `directory` when the panel shows a project. Answer with JSON:
+With `source`, the app draws the section itself and loads no frame: `{ source: { path: '/status', interval?: 2000 }, title?: 'Resources' }`. It needs `contributes.service`; a section with a source and no `entry` needs no `panel.entry` either. While the section is shown and expanded, the app sends `GET /status` to your service, then again `interval` ms (1000 to 60000, default 2000) after each answer. Switching sessions starts a new read even when the directory stays the same.
+
+Both `GET` and `POST` carry `locale` (the app's language, such as `uk` or `pt-BR`), `directory` when Work Status has a directory, and `sessionId` when it shows an open session. The host owns `sessionId` and drops any value in the source path for a draft without a session. Older hosts may omit `sessionId` for open sessions too. Answer `GET` with JSON:
 
 ```json
 {
@@ -298,7 +300,7 @@ With `source`, the app draws the section itself and loads no frame: `{ source: {
 
 A `line` has a `label` and optionally an `icon` (a Remixicon name; an unknown one is left out), a status `dot`, one `content`, a `value` with `valueTone`, a `badge` `{ label, tone? }`, a `tooltip`, and up to two `actions`. `content` is a `bar` (`value` 0 to 100), a `chart` (`values` oldest first, at most 120; `max`; `unit` `bytes`, `percent` or `count` for the hover label; `step` seconds between points), `chips` (one to six, each with an optional `http(s)` `url` the chip opens), `text`, or a `segmented` choice of two to four options. Actions are a `button` (`variant` `default`, `outline` or `destructive`; `confirm` asks on the first click and acts on the second), a `switch` (`checked`), or a `select`. A `note` is a line of text, `muted` by default or tinted `info`, `warning` or `error`. `controls` are header controls in the `setStatusControls` shape. Tones are `default`, `muted`, `accent`, `success`, `warning`, `error` and `info`; the app takes their colours from its theme. At most 16 rows. Row ids are unique, and so are control ids across the whole answer. Types: `GuestStatusView` and friends in `@openchamber/sdk`; the app checks answers with `guestStatusViewSchema` from `@openchamber/sdk/schemas` and shows an error instead of an answer that does not parse.
 
-When the user activates a control, the app posts `{ "id": "stop-web" }` to the same path, with `value` for a choice (`on` or `off` for a switch), and reads the section again as soon as you answer. Answer 2xx when it worked; otherwise the app shows an error toast with your `{ "message": "..." }` when the body has one. The choice shows at once and stays until a reading taken after your answer.
+When the user activates a control, the app posts `{ "id": "stop-web" }` to the same path, with `value` for a choice (`on` or `off` for a switch). While the original section remains open, the app reads it again after your reply. Answer 2xx when it worked. A non-2xx reply can provide `{ "message": "..." }` for the app's error toast. The choice shows at once and stays until a reading taken after your answer.
 
 Keep `entry` beside `source` to support OpenChamber versions that predate it: they ignore `source` and load the frame. Web, desktop and the phone, like every status section; VS Code remains unsupported.
 
@@ -557,7 +559,7 @@ Used by the OpenChamber host and by tools that validate packages. Guests rarely 
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `version`             | Semver required on install (`1.0.0`)                                                                                                                                                 |
 | `apiVersion`          | Must be `1`                                                                                                                                                                          |
-| `engines.openchamber` | Optional. Only `1.22.0` or `>=1.22.0`. Older host → `host-too-old`                                                                                                                   |
+| `engines.openchamber` | Optional minimum host version. `X.Y.Z` and `>=X.Y.Z` both mean at least `X.Y.Z`. |
 | `id`, `name`, `icon`  | Beside `contributes`. Older packages keep them in `panel`, and that still works. `id` is kebab-case                                                                                                                                                                           |
 | `icon`                | Remixicon kebab name (`window`) **or** package `.svg` path. Remixicon needs no file. An `.svg` path must exist on disk or install fails (`invalid-manifest`). No URLs/absolute paths |
 | `panel.entry` | Optional visible-panel HTML path inside the package. No `..`, absolute path, or URL. Its scripts must be built. Omitting it removes the rail icon and visible views; `background.entry` can still run code. With neither entry, only `tools` and `providerLogos` plus package identity/version/engines are allowed. `hasGuestPage` means a visible panel, not background execution |
@@ -584,6 +586,8 @@ Used by the OpenChamber host and by tools that validate packages. Guests rarely 
 
 
 Extra keys are dropped, not forwarded.
+
+In `package.json`, declare the floor inside `openchamber`. In a bare manifest, declare it at the root. OpenChamber checks a valid floor before validating the manifest during install and when applying an update. Update discovery still validates the full manifest first, so an update whose manifest this host refuses is not offered. A host below the floor returns `host-too-old`. Hosts that validate the manifest first can report `invalid-manifest` if they encounter fields they do not support.
 
 #### Tool cards
 
@@ -620,7 +624,7 @@ At least one of `label`, `title`, `status`, `fields`. Unknown keys are refused. 
 - An object output is one card. An array, or an object with an `items` array, is a list: one row per item with its label, title, first field and status, the first 200 items, no link. In a row `{output.path}` reads the item.
 - A path that is absent, or holds `null`, a blank string, an object or an array, is missing. A part with nothing resolved is hidden. When no label, title, status or field resolves, or the output is not JSON, the chat shows the output as it would without the rule.
 - The link shows only for an `https` address without a user name or password, at most 2,048 characters. In a written address every placeholder has to resolve and each value is percent-encoded, so a value cannot change the host or path the manifest wrote; a value that would be a `.` or `..` path step gives no link. In the host a placeholder stands between dots or at either end: `https://tracker.example{output.path}` is refused, and a placeholder that ends the host lets its value choose the host. `https://{settings.site}/browse/{output.key}` works when `site` is a bare host name; a full address, a port or a path in the setting gives no link.
-- `card` ships in the first OpenChamber release after 2.7.0. An older one refuses the package with `invalid-tools`, whatever `engines.openchamber` says.
+- `card` requires a release newer than 2.7.0. OpenChamber 2.7.0 and earlier can reject the tool rule before checking the floor.
 
 ### 3.2 Parse / version helpers
 
@@ -629,6 +633,7 @@ At least one of `label`, `title`, `status`, `fields`. Unknown keys are refused. 
 | -------------------------------------------------- | --------------------------------------------------------- |
 | `parseManifest(document)` (`@openchamber/sdk/schemas`) | Typed document → success/failure (does not throw on junk) |
 | `parseManifestJson(json)` (`@openchamber/sdk/schemas`) | String → same result                                      |
+| `parseManifestJson(json, { hostVersion })` (`@openchamber/sdk/schemas`) | Also checks the host floor before manifest validation. Returns `{ ok: false, code: 'host-too-old', required }` when the host does not meet it. |
 | `guestToolCardSchema` (`@openchamber/sdk/schemas`) | The zod schema of a tool rule's `card`, for a host that re-reads a catalog row |
 | `resolveAttachMode(attach)`                        | Normalize to `'panel'                                     |
 | `resolveAttachEntry(contributes)`                  | Dialog page from the object form, or `null` when the dialog reuses `panel.entry` |

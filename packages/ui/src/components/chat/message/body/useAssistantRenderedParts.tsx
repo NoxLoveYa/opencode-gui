@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Part, ToolPart as ToolPartType } from '@/lib/opencode/model';
+import type { Part } from '@/lib/opencode/model';
 import type { StreamPhase, ToolPopupContent } from '../types';
 import type { TurnGroupingContext } from '../../lib/turns/types';
 import ToolPart from '../parts/ToolPart';
@@ -173,7 +173,7 @@ export const useAssistantRenderedParts = ({
             }
 
             if (part.type === 'tool') {
-                const toolPart = part as ToolPartType;
+                const toolPart = part;
                 const toolName = toolPart.tool?.toLowerCase() ?? '';
 
                 const notice = readSessionNoticePart(toolPart);

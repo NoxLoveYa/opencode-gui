@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1477,8 +1478,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.actions.clear': 'مسح',
   'settings.openchamber.keyboardShortcuts.actions.confirm': 'تأكيد',
   'settings.openchamber.keyboardShortcuts.dialog.title': 'تعديل {action}',
-  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'اضغط حتى تركيبتي مفاتيح، بحد أقصى ثلاثة مفاتيح لكل منهما. بعد الأولى، انتظر حتى 3 ثوانٍ للتركيبة الثانية. استخدم «تأكيد» للتطبيق أو «إلغاء» للتجاهل. يزيل Backspace التركيبة الأخيرة.',
-  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'اضغط تركيبة مفاتيح واحدة، بحد أقصى ثلاثة مفاتيح. استخدم «تأكيد» للتطبيق أو «إلغاء» للتجاهل. يزيلها Backspace.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'اضغط حتى تركيبتي مفاتيح، بحد أقصى ثلاثة مفاتيح لكل منهما. بعد الأولى، انتظر حتى 3 ثوانٍ للتركيبة الثانية. استخدم «تأكيد» للتطبيق أو «إلغاء» للتجاهل. يزيل Backspace دون مفاتيح تعديل التركيبة الأخيرة، إلا إذا ضغطته كتركيبة ثانية.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'اضغط تركيبة مفاتيح واحدة، بحد أقصى ثلاثة مفاتيح. استخدم «تأكيد» للتطبيق أو «إلغاء» للتجاهل. يزيلها Backspace دون مفاتيح تعديل.',
   'settings.openchamber.keyboardShortcuts.dialog.firstChord': 'التركيبة الأولى',
   'settings.openchamber.keyboardShortcuts.dialog.secondChord': 'التركيبة الثانية',
   'settings.openchamber.keyboardShortcuts.dialog.recording': 'اضغط المفاتيح…',
@@ -2877,6 +2878,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.ar,
   ...extensionPowersI18n.ar,
   ...guestIntegrationsI18n.ar,
+  ...customProviderPricesI18n.ar,
   ...extensionsSettingsI18n.ar,
   ...settingsLayoutI18n.ar,
   ...mobileAppSettingsI18n.ar,

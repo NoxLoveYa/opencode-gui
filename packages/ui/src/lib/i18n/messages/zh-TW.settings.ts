@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1323,8 +1324,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.actions.clear': '清除',
   'settings.openchamber.keyboardShortcuts.actions.confirm': '確認',
   'settings.openchamber.keyboardShortcuts.dialog.title': '編輯 {action}',
-  'settings.openchamber.keyboardShortcuts.dialog.instructions': '最多輸入兩個按鍵組合，每個組合最多同時按下三個按鍵。輸入第一個組合後，最多等待 3 秒以輸入第二個組合。點擊確認套用，或點擊取消放棄；按 Backspace 刪除最後一個組合。',
-  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': '輸入一個按鍵組合，最多同時按下三個按鍵。點擊確認套用，或點擊取消放棄；按 Backspace 刪除該組合。',
+  'settings.openchamber.keyboardShortcuts.dialog.instructions': '最多輸入兩個按鍵組合，每個組合最多同時按下三個按鍵。輸入第一個組合後，最多等待 3 秒以輸入第二個組合。點擊確認套用，或點擊取消放棄；單獨按 Backspace（不帶修飾鍵）刪除最後一個組合；若作為第二個組合按下，則會記錄 Backspace。',
+  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': '輸入一個按鍵組合，最多同時按下三個按鍵。點擊確認套用，或點擊取消放棄；單獨按 Backspace（不帶修飾鍵）刪除該組合。',
   'settings.openchamber.keyboardShortcuts.dialog.firstChord': '第一個組合',
   'settings.openchamber.keyboardShortcuts.dialog.secondChord': '第二個組合',
   'settings.openchamber.keyboardShortcuts.dialog.recording': '按下按鍵…',
@@ -2832,6 +2833,7 @@ export const settingsDict = {
   ...extensionCatalogI18n['zh-TW'],
   ...extensionPowersI18n['zh-TW'],
   ...guestIntegrationsI18n['zh-TW'],
+  ...customProviderPricesI18n['zh-TW'],
   ...extensionsSettingsI18n['zh-TW'],
   ...settingsLayoutI18n['zh-TW'],
   ...mobileAppSettingsI18n['zh-TW'],

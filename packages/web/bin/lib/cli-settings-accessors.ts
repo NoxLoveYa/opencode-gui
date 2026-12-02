@@ -1,21 +1,20 @@
 import type { promises as FsPromises } from 'node:fs';
 import type Path from 'node:path';
 import type { JsonValue } from '../../server/lib/shared/json-values.js';
-import type { RelayLegacySettings } from '../../server/lib/relay/key-store.js';
-import { writeFileDurable, type DurableFsPromises } from '../../server/lib/shared/durable-write.js';
+import type { SettingsDocument } from '../../server/lib/settings/settings-helpers.js';
+import { withSettingsFileLock } from '../../server/lib/settings/settings-lock.js';
+import { publishSettingsFile } from '../../server/lib/settings/settings-publication.js';
+import { createSettingsFileReplace } from '../../server/lib/settings/settings-file-replace.js';
+import { isPlainObject } from '../../server/lib/shared/guards.js';
 
 export interface SettingsAccessorsDependencies {
-  fsPromises: Pick<typeof FsPromises, 'readFile' | 'chmod'> & DurableFsPromises;
-  path: Pick<typeof Path, 'join' | 'dirname'>;
+  fsPromises: Pick<typeof FsPromises, 'readFile' | 'mkdir' | 'rename' | 'copyFile' | 'rm' | 'writeFile' | 'chmod' | 'open'>;
+  path: Pick<typeof Path, 'join'>;
   dataDir: string;
   settingsFileName: string;
 }
 
 function hasSettingsErrorCode(value: unknown): value is { code?: unknown } {
-  return Boolean(value) && typeof value === 'object';
-}
-
-function isSettingsObject(value: unknown): value is object {
   return Boolean(value) && typeof value === 'object';
 }
 
@@ -49,19 +48,24 @@ export const createSettingsAccessors = ({ fsPromises, path, dataDir, settingsFil
     } catch (error) {
       throw corruptSettingsError(error);
     }
-    if (!isSettingsObject(parsed)) {
+    if (!isPlainObject(parsed)) {
       throw corruptSettingsError(new Error('non-object payload'));
     }
     return parsed;
   };
 
-  const writeSettingsToDisk = async (settings: JsonValue | RelayLegacySettings) => {
-    await fsPromises.mkdir(path.dirname(settingsPath), { recursive: true });
-    await writeFileDurable(settingsPath, JSON.stringify(settings, null, 2), { mode: 0o600, fsPromises });
-    if (process.platform !== 'win32') {
-      await fsPromises.chmod(settingsPath, 0o600);
-    }
-  };
+  const { replaceFile } = createSettingsFileReplace(fsPromises);
 
-  return { readSettingsFromDiskMigrated, readSettingsStrict, writeSettingsToDisk };
+  const updateSettings = (update: (settings: SettingsDocument) => boolean | void) => withSettingsFileLock(settingsPath, async () => {
+    const settings = await readSettingsStrict();
+    if (update(settings) === false) return;
+    await publishSettingsFile(settingsPath, JSON.stringify(settings, null, 2), { fsPromises, replaceFile });
+  });
+
+  const removeLegacySettings = (keys: ('relaySigningKey' | 'relayEncryptionKey')[]) => updateSettings((settings) => {
+    if (!keys.some((key) => Object.hasOwn(settings, key))) return false;
+    for (const key of keys) delete settings[key];
+  });
+
+  return { readSettingsFromDiskMigrated, readSettingsStrict, updateSettings, removeLegacySettings };
 };

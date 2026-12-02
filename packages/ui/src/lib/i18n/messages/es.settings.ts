@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1445,8 +1446,8 @@ export const settingsDict = {
   "settings.openchamber.keyboardShortcuts.actions.clear": "Borrar",
   "settings.openchamber.keyboardShortcuts.actions.confirm": "Confirmar",
   "settings.openchamber.keyboardShortcuts.dialog.title": "Editar {action}",
-  "settings.openchamber.keyboardShortcuts.dialog.instructions": "Pulse hasta dos combinaciones de teclas, con un máximo de tres teclas cada una. Tras la primera, espere hasta 3 segundos por una segunda combinación. Use Confirmar para aplicar o Cancelar para descartar. Retroceso elimina la última.",
-  "settings.openchamber.keyboardShortcuts.dialog.instructionsSingle": "Pulse una combinación de teclas con un máximo de tres teclas. Use Confirmar para aplicar o Cancelar para descartar. Retroceso la elimina.",
+  "settings.openchamber.keyboardShortcuts.dialog.instructions": "Pulse hasta dos combinaciones de teclas, con un máximo de tres teclas cada una. Tras la primera, espere hasta 3 segundos por una segunda combinación. Use Confirmar para aplicar o Cancelar para descartar. Retroceso sin modificadores elimina la última, salvo si se pulsa como segunda combinación.",
+  "settings.openchamber.keyboardShortcuts.dialog.instructionsSingle": "Pulse una combinación de teclas con un máximo de tres teclas. Use Confirmar para aplicar o Cancelar para descartar. Retroceso sin modificadores la elimina.",
   "settings.openchamber.keyboardShortcuts.dialog.firstChord": "Primera combinación",
   "settings.openchamber.keyboardShortcuts.dialog.secondChord": "Segunda combinación",
   "settings.openchamber.keyboardShortcuts.dialog.recording": "Pulse las teclas…",
@@ -2832,6 +2833,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.es,
   ...extensionPowersI18n.es,
   ...guestIntegrationsI18n.es,
+  ...customProviderPricesI18n.es,
   ...extensionsSettingsI18n.es,
   ...settingsLayoutI18n.es,
   ...mobileAppSettingsI18n.es,

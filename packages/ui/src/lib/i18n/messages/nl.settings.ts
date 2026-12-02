@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1478,8 +1479,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.actions.clear': 'Wissen',
   'settings.openchamber.keyboardShortcuts.actions.confirm': 'Bevestigen',
   'settings.openchamber.keyboardShortcuts.dialog.title': '{action} bewerken',
-  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Druk maximaal twee toetscombinaties in, met elk maximaal drie toetsen. Wacht na de eerste tot 3 seconden op een tweede combinatie. Gebruik Bevestigen om toe te passen of Annuleren om te verwerpen. Backspace verwijdert de laatste.',
-  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Druk één toetscombinatie in, met maximaal drie toetsen. Gebruik Bevestigen om toe te passen of Annuleren om te verwerpen. Backspace verwijdert hem.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Druk maximaal twee toetscombinaties in, met elk maximaal drie toetsen. Wacht na de eerste tot 3 seconden op een tweede combinatie. Gebruik Bevestigen om toe te passen of Annuleren om te verwerpen. Backspace zonder modificatietoetsen verwijdert de laatste, behalve als je hem als tweede combinatie indrukt.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Druk één toetscombinatie in, met maximaal drie toetsen. Gebruik Bevestigen om toe te passen of Annuleren om te verwerpen. Backspace zonder modificatietoetsen verwijdert hem.',
   'settings.openchamber.keyboardShortcuts.dialog.firstChord': 'Eerste combinatie',
   'settings.openchamber.keyboardShortcuts.dialog.secondChord': 'Tweede combinatie',
   'settings.openchamber.keyboardShortcuts.dialog.recording': 'Druk toetsen…',
@@ -2822,6 +2823,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.nl,
   ...extensionPowersI18n.nl,
   ...guestIntegrationsI18n.nl,
+  ...customProviderPricesI18n.nl,
   ...extensionsSettingsI18n.nl,
   ...settingsLayoutI18n.nl,
   ...mobileAppSettingsI18n.nl,

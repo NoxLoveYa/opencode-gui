@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1416,8 +1417,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.actions.clear': 'Löschen',
   'settings.openchamber.keyboardShortcuts.actions.confirm': 'Bestätigen',
   'settings.openchamber.keyboardShortcuts.dialog.title': '{action} bearbeiten',
-  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Drücken Sie bis zu zwei Tastenkombinationen mit jeweils höchstens drei Tasten. Warten Sie nach der ersten bis zu 3 Sekunden auf eine zweite Kombination. Wählen Sie Bestätigen zum Anwenden oder Abbrechen zum Verwerfen. Mit der Rücktaste entfernen Sie die letzte.',
-  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Drücken Sie eine Tastenkombination mit höchstens drei Tasten. Wählen Sie Bestätigen zum Anwenden oder Abbrechen zum Verwerfen. Mit der Rücktaste entfernen Sie sie.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Drücken Sie bis zu zwei Tastenkombinationen mit jeweils höchstens drei Tasten. Warten Sie nach der ersten bis zu 3 Sekunden auf eine zweite Kombination. Wählen Sie Bestätigen zum Anwenden oder Abbrechen zum Verwerfen. Mit der Rücktaste ohne Zusatztasten entfernen Sie die letzte, außer Sie drücken sie als zweite Kombination.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Drücken Sie eine Tastenkombination mit höchstens drei Tasten. Wählen Sie Bestätigen zum Anwenden oder Abbrechen zum Verwerfen. Mit der Rücktaste ohne Zusatztasten entfernen Sie sie.',
   'settings.openchamber.keyboardShortcuts.dialog.firstChord': 'Erste Kombination',
   'settings.openchamber.keyboardShortcuts.dialog.secondChord': 'Zweite Kombination',
   'settings.openchamber.keyboardShortcuts.dialog.recording': 'Tasten drücken…',
@@ -2823,6 +2824,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.de,
   ...extensionPowersI18n.de,
   ...guestIntegrationsI18n.de,
+  ...customProviderPricesI18n.de,
   ...extensionsSettingsI18n.de,
   ...settingsLayoutI18n.de,
   ...mobileAppSettingsI18n.de,

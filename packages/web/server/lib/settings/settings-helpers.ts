@@ -5,7 +5,7 @@ import { isOverviewFeatureAvailable } from '../overview/feature-flag.js';
 import { isPermissionMode } from '../permission-auto-accept/modes.js';
 import type { PermissionMode } from '../permission-auto-accept/modes.js';
 import { asNonEmptyString } from '../shared/guards.js';
-import { isBoolean, isString } from '../shared/object-guards.js';
+import { isBoolean, isRecord, isString } from '../shared/object-guards.js';
 import type { JsonValue } from '../shared/json-values.js';
 import type { createSettingsNormalizationRuntime } from './settings-normalization-runtime.js';
 import type { normalizeTunnelProvider, normalizeTunnelMode, normalizeOptionalPath } from '../tunnels/types.js';
@@ -347,7 +347,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
       count += 1;
       if (count >= RECENT_EFFORTS_MAX_KEYS) break;
     }
-    return count > 0 ? result : null;
+    return count > 0 || Object.keys(value).length === 0 ? result : null;
   };
 
   const sanitizeLastUsedEfforts = (value: SettingsDocument[string]) => {
@@ -365,7 +365,27 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
       count += 1;
       if (count >= LAST_USED_EFFORTS_MAX_KEYS) break;
     }
-    return count > 0 ? result : null;
+    return count > 0 || Object.keys(parsed.data).length === 0 ? result : null;
+  };
+
+  const sanitizeUsageProviderLists = (value: SettingsDocument[string]): Record<string, string[]> | undefined => {
+    if (!isRecord(value)) {
+      return undefined;
+    }
+    const sanitized: Record<string, string[]> = {};
+    let hasValidEntry = false;
+    for (const [providerId, entries] of Object.entries(value)) {
+      if (Array.isArray(entries)) {
+        const validEntries = entries.filter((entry) => isString(entry) && entry.length > 0);
+        if (validEntries.length > 0) {
+          sanitized[providerId] = validEntries;
+          hasValidEntry = true;
+        } else if (entries.length === 0) {
+          hasValidEntry = true;
+        }
+      }
+    }
+    return hasValidEntry || Object.keys(value).length === 0 ? sanitized : undefined;
   };
 
   const normalizePwaAppName = (value: SettingsDocument[string], fallback = '') => {
@@ -678,9 +698,6 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (isBoolean(candidate.showReasoningTraces)) {
       result.showReasoningTraces = candidate.showReasoningTraces;
     }
-    if (isBoolean(candidate.streamingAutoFollowEnabled)) {
-      result.streamingAutoFollowEnabled = candidate.streamingAutoFollowEnabled;
-    }
     if (isBoolean(candidate.expandReasoningWhileStreaming)) {
       result.expandReasoningWhileStreaming = candidate.expandReasoningWhileStreaming;
     }
@@ -984,7 +1001,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (candidate.mobileReturnKeySends === true || candidate.mobileReturnKeySends === false) {
       result.mobileReturnKeySends = candidate.mobileReturnKeySends;
     }
-    for (const key of ['showOpenCodeUpdateNotifications', 'keepModelOnAgentSwitch', 'useGlobalOpenCodeService', 'agentWebToolEnabled', 'diffWrapLines', 'diffHideWhitespace', 'referencePreviewNewestFirst', 'referencePreviewCollapseDescription', 'showLiveActivityPreview'] as const) {
+    for (const key of ['showOpenCodeUpdateNotifications', 'keepModelOnAgentSwitch', 'useGlobalOpenCodeService', 'agentWebToolEnabled', 'diffWrapLines', 'diffHideWhitespace', 'referencePreviewNewestFirst', 'referencePreviewCollapseDescription', 'showLiveActivityPreview', 'streamingAutoFollowEnabled'] as const) {
       if (isBoolean(candidate[key])) result[key] = candidate[key];
     }
     if (isString(candidate.browserProvider) && candidate.browserProvider.trim()) {
@@ -1197,58 +1214,29 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
       result.skillCatalogs = skillCatalogs;
     }
 
-    if (hasSettingsFields(candidate.usageSelectedModels)) {
-      const sanitized: Record<string, string[]> = {};
-      for (const [providerId, models] of Object.entries(candidate.usageSelectedModels)) {
-        if (Array.isArray(models)) {
-          const validModels = models.filter((m) => isString(m) && m.length > 0);
-          if (validModels.length > 0) {
-            sanitized[providerId] = validModels;
-          }
-        }
-      }
-      if (Object.keys(sanitized).length > 0) {
-        result.usageSelectedModels = sanitized;
+    for (const key of ['usageSelectedModels', 'usageCollapsedFamilies', 'usageExpandedFamilies'] as const) {
+      const sanitized = sanitizeUsageProviderLists(candidate[key]);
+      if (sanitized) {
+        result[key] = sanitized;
       }
     }
 
-    if (hasSettingsFields(candidate.usageCollapsedFamilies)) {
-      const sanitized: Record<string, string[]> = {};
-      for (const [providerId, families] of Object.entries(candidate.usageCollapsedFamilies)) {
-        if (Array.isArray(families)) {
-          const validFamilies = families.filter((f) => isString(f) && f.length > 0);
-          if (validFamilies.length > 0) {
-            sanitized[providerId] = validFamilies;
-          }
-        }
-      }
-      if (Object.keys(sanitized).length > 0) {
-        result.usageCollapsedFamilies = sanitized;
-      }
-    }
-
-    if (hasSettingsFields(candidate.usageExpandedFamilies)) {
-      const sanitized: Record<string, string[]> = {};
-      for (const [providerId, families] of Object.entries(candidate.usageExpandedFamilies)) {
-        if (Array.isArray(families)) {
-          const validFamilies = families.filter((f) => isString(f) && f.length > 0);
-          if (validFamilies.length > 0) {
-            sanitized[providerId] = validFamilies;
-          }
-        }
-      }
-      if (Object.keys(sanitized).length > 0) {
-        result.usageExpandedFamilies = sanitized;
-      }
-    }
-
-    if (hasSettingsFields(candidate.usageModelGroups)) {
+    if (isRecord(candidate.usageModelGroups)) {
       const sanitized: Record<string, UsageModelGroups> = {};
+      let hasValidGroupConfig = false;
       for (const [providerId, rawConfig] of Object.entries(candidate.usageModelGroups)) {
         if (!hasUsageModelGroupFields(rawConfig)) {
           throw new TypeError(`Cannot read properties of ${rawConfig} (reading 'customGroups')`);
         }
         const config = rawConfig;
+        if (isRecord(config) && (
+          Object.keys(config).length === 0
+          || (Array.isArray(config.customGroups) && config.customGroups.length === 0)
+          || (isRecord(config.modelAssignments) && Object.keys(config.modelAssignments).length === 0)
+          || (isRecord(config.renamedGroups) && Object.keys(config.renamedGroups).length === 0)
+        )) {
+          hasValidGroupConfig = true;
+        }
 
         const providerConfig: UsageModelGroups = {};
 
@@ -1294,9 +1282,10 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
 
         if (Object.keys(providerConfig).length > 0) {
           sanitized[providerId] = providerConfig;
+          hasValidGroupConfig = true;
         }
       }
-      if (Object.keys(sanitized).length > 0) {
+      if (hasValidGroupConfig || Object.keys(candidate.usageModelGroups).length === 0) {
         result.usageModelGroups = sanitized;
       }
     }

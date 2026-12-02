@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1445,8 +1446,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.actions.clear': '해제',
   'settings.openchamber.keyboardShortcuts.actions.confirm': '확인',
   'settings.openchamber.keyboardShortcuts.dialog.title': '{action} 편집',
-  'settings.openchamber.keyboardShortcuts.dialog.instructions': '키 조합을 최대 두 개까지 누르세요. 각 조합에는 최대 세 개의 키를 사용할 수 있습니다. 첫 번째 조합 뒤에는 두 번째 조합을 위해 최대 3초 동안 기다립니다. 적용하려면 확인을, 취소하려면 취소를 선택하세요. Backspace로 마지막 조합을 삭제합니다.',
-  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': '키 조합을 하나 누르세요. 각 조합에는 최대 세 개의 키를 사용할 수 있습니다. 적용하려면 확인을, 취소하려면 취소를 선택하세요. Backspace로 삭제합니다.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructions': '키 조합을 최대 두 개까지 누르세요. 각 조합에는 최대 세 개의 키를 사용할 수 있습니다. 첫 번째 조합 뒤에는 두 번째 조합을 위해 최대 3초 동안 기다립니다. 적용하려면 확인을, 취소하려면 취소를 선택하세요. 보조 키 없이 Backspace를 누르면 마지막 조합을 삭제합니다. 단, 두 번째 조합으로 누르면 Backspace가 기록됩니다.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': '키 조합을 하나 누르세요. 각 조합에는 최대 세 개의 키를 사용할 수 있습니다. 적용하려면 확인을, 취소하려면 취소를 선택하세요. 보조 키 없이 Backspace를 누르면 삭제합니다.',
   'settings.openchamber.keyboardShortcuts.dialog.firstChord': '첫 번째 조합',
   'settings.openchamber.keyboardShortcuts.dialog.secondChord': '두 번째 조합',
   'settings.openchamber.keyboardShortcuts.dialog.recording': '키를 누르세요…',
@@ -2832,6 +2833,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.ko,
   ...extensionPowersI18n.ko,
   ...guestIntegrationsI18n.ko,
+  ...customProviderPricesI18n.ko,
   ...extensionsSettingsI18n.ko,
   ...settingsLayoutI18n.ko,
   ...mobileAppSettingsI18n.ko,

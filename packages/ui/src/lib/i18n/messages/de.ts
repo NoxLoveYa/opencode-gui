@@ -12,6 +12,7 @@ import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
+import { browserAuthI18n } from './browser-auth.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
@@ -65,6 +66,7 @@ import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
 import { diffReviewedI18n } from './diff-reviewed.i18n';
+import { gitRepositoriesI18n } from './git-repositories.i18n';
 import { contextWindowI18n } from './context-window.i18n';
 import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
@@ -219,6 +221,7 @@ export const dict = {
   ...fileContentSearchI18n.de,
   ...fileEditorAidsI18n.de,
   ...htmlRenderI18n.de,
+  ...browserAuthI18n.de,
   ...documentToolbarI18n.de,
   ...uiBlocksI18n.de,
   ...updateDialogCanaryI18n.de, ...updateIdleI18n.de,
@@ -271,6 +274,7 @@ export const dict = {
   ...integrationsCatalogI18n['de'],
   ...diffFindI18n['de'],
   ...diffReviewedI18n['de'],
+  ...gitRepositoriesI18n['de'],
   ...contextWindowI18n['de'],
   ...markdownOutlineI18n['de'],
   ...markdownGithubI18n['de'],
@@ -1179,7 +1183,7 @@ export const dict = {
   'gitView.stashes.actions.pop': 'Pop',
   'gitView.stashes.actions.stashCurrent': 'Aktuelle Änderungen stashen',
   'gitView.stashes.actions.stashCurrentWithCount': '{count} Dateien stashen',
-  'gitView.stashes.confirm.drop': '{ref} verwerfen?',
+  'gitView.stashes.confirm.drop': '{name} verwerfen?',
   'gitView.stashes.description': 'Speichern, wiederherstellen und aufräumen von Git-Stashes für dieses Repository.',
   'gitView.stashes.empty.list': 'Noch keine Stashes.',
   'gitView.stashes.empty.search': 'Keine passenden Stashes gefunden.',
@@ -2388,7 +2392,7 @@ export const dict = {
   'chat.btw.expandAria': 'btw-Panel ausklappen',
   'chat.btw.promoteAria': 'Als eigene Sitzung behalten',
   'chat.btw.toast.promoteFailed': 'Die btw-Sitzung konnte nicht behalten werden',
-  'chat.container.readOnlySubagentPromptBanner': 'Subagent-Sitzungen können nicht abgefragt werden.',
+  'chat.container.readOnlySubagentPromptBanner': 'An Subagent-Sitzungen können keine Nachrichten gesendet werden.',
   'chat.unifiedControls.title': 'Steuerung',
   'chat.unifiedControls.model.title': 'Modell',
   'chat.unifiedControls.model.noRecent': 'Keine kürzlichen Modelle',
@@ -3048,6 +3052,7 @@ export const dict = {
   'relayConnection.limitReached.title': "Das Relay hat die Verbindung abgelehnt",
   'relayConnection.limitReached.description': "Zu viele Geräte oder Neuverbindungen für diese Instanz. Schließen Sie OpenChamber auf einem anderen Gerät oder warten Sie eine Minute und versuchen Sie es dann erneut.",
   'relayConnection.limitReached.retry': "Erneut versuchen",
+  'miniChat.window.title': 'Mini-Chat',
   'miniChat.header.newSession': 'Neue Sitzung',
   'miniChat.header.session': 'Sitzung',
   'miniChat.header.defaultAgent': 'Standard-Agent',

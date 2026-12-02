@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1445,8 +1446,8 @@ export const settingsDict = {
   "settings.openchamber.keyboardShortcuts.actions.clear": "Limpar",
   "settings.openchamber.keyboardShortcuts.actions.confirm": "Confirmar",
   "settings.openchamber.keyboardShortcuts.dialog.title": "Editar {action}",
-  "settings.openchamber.keyboardShortcuts.dialog.instructions": "Pressione até duas combinações de teclas, com no máximo três teclas em cada uma. Após a primeira, aguarde até 3 segundos por uma segunda combinação. Use Confirmar para aplicar ou Cancelar para descartar. Backspace remove a última.",
-  "settings.openchamber.keyboardShortcuts.dialog.instructionsSingle": "Pressione uma combinação de teclas, com no máximo três teclas. Use Confirmar para aplicar ou Cancelar para descartar. Backspace a remove.",
+  "settings.openchamber.keyboardShortcuts.dialog.instructions": "Pressione até duas combinações de teclas, com no máximo três teclas em cada uma. Após a primeira, aguarde até 3 segundos por uma segunda combinação. Use Confirmar para aplicar ou Cancelar para descartar. Backspace sem modificadores remove a última, exceto quando pressionado como segunda combinação.",
+  "settings.openchamber.keyboardShortcuts.dialog.instructionsSingle": "Pressione uma combinação de teclas, com no máximo três teclas. Use Confirmar para aplicar ou Cancelar para descartar. Backspace sem modificadores a remove.",
   "settings.openchamber.keyboardShortcuts.dialog.firstChord": "Primeira combinação",
   "settings.openchamber.keyboardShortcuts.dialog.secondChord": "Segunda combinação",
   "settings.openchamber.keyboardShortcuts.dialog.recording": "Pressione as teclas…",
@@ -2832,6 +2833,7 @@ export const settingsDict = {
   ...extensionCatalogI18n['pt-BR'],
   ...extensionPowersI18n['pt-BR'],
   ...guestIntegrationsI18n['pt-BR'],
+  ...customProviderPricesI18n['pt-BR'],
   ...extensionsSettingsI18n['pt-BR'],
   ...settingsLayoutI18n['pt-BR'],
   ...mobileAppSettingsI18n['pt-BR'],

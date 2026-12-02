@@ -13,37 +13,6 @@ const isTransientWindowsFileError = (error, platform) => {
   const code = error?.code;
   return code === 'EPERM' || code === 'EACCES' || code === 'EBUSY';
 };
-
-// Writes through a handle and fsyncs before closing. A rename can reach the
-// disk before the data blocks do, and a crash then leaves a file of NUL bytes.
-export const writeFileSynced = async (filePath, text, mode, options = {}) => {
-  const open = options.open ?? fsp.open;
-  const handle = await open(filePath, 'w', mode);
-  try {
-    await handle.writeFile(text, 'utf8');
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-};
-
-// Makes a rename durable. Windows cannot open a directory, and a filesystem may
-// not support the flush, so this is skipped there and best-effort elsewhere.
-export const syncDirectory = async (directory, options = {}) => {
-  if ((options.platform ?? process.platform) === 'win32') return;
-  const open = options.open ?? fsp.open;
-  try {
-    const handle = await open(directory, 'r');
-    try {
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  } catch {
-    // The file is already replaced; a failed directory flush must not fail the save.
-  }
-};
-
 export const replaceFileWithRetry = async (source, target, options = {}) => {
   const platform = options.platform ?? process.platform;
   const rename = options.rename ?? fsp.rename;
@@ -76,22 +45,5 @@ export const readJsonObjectForUpdate = async (filePath, options = {}) => {
       if (delay === undefined) throw error;
       await wait(delay);
     }
-  }
-};
-
-export const writeJsonFile = async (filePath, data) => {
-  const directory = path.dirname(filePath);
-  const created = await fsp.mkdir(directory, { recursive: true, mode: 0o700 });
-  if (created && process.platform !== 'win32') await fsp.chmod(directory, 0o700);
-  const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  try {
-    await writeFileSynced(tmp, JSON.stringify(data, null, 2), 0o600);
-    if (process.platform !== 'win32') await fsp.chmod(tmp, 0o600);
-    await replaceFileWithRetry(tmp, filePath);
-    await syncDirectory(directory);
-    if (process.platform !== 'win32') await fsp.chmod(filePath, 0o600);
-  } catch (error) {
-    await fsp.rm(tmp, { force: true }).catch(() => {});
-    throw error;
   }
 };

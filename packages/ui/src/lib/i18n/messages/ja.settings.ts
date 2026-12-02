@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1478,8 +1479,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.actions.clear': '解除',
   'settings.openchamber.keyboardShortcuts.actions.confirm': '確認',
   'settings.openchamber.keyboardShortcuts.dialog.title': '{action} を編集',
-  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'キーの組み合わせを最大2つ入力でき、各組み合わせは最大3キーです。最初の組み合わせの後、2つ目の組み合わせを最大3秒待ちます。適用するには確認、破棄するにはキャンセルを選択してください。Backspace で最後の組み合わせを削除します。',
-  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'キーの組み合わせを1つ入力できます。各組み合わせは最大3キーです。適用するには確認、破棄するにはキャンセルを選択してください。Backspace で削除します。',
+  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'キーの組み合わせを最大2つ入力でき、各組み合わせは最大3キーです。最初の組み合わせの後、2つ目の組み合わせを最大3秒待ちます。適用するには確認、破棄するにはキャンセルを選択してください。修飾キーなしの Backspace で最後の組み合わせを削除します。ただし、2つ目の組み合わせとして押した場合は Backspace が記録されます。',
+  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'キーの組み合わせを1つ入力できます。各組み合わせは最大3キーです。適用するには確認、破棄するにはキャンセルを選択してください。修飾キーなしの Backspace で削除します。',
   'settings.openchamber.keyboardShortcuts.dialog.firstChord': '最初の組み合わせ',
   'settings.openchamber.keyboardShortcuts.dialog.secondChord': '2番目の組み合わせ',
   'settings.openchamber.keyboardShortcuts.dialog.recording': 'キーを押してください…',
@@ -2832,6 +2833,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.ja,
   ...extensionPowersI18n.ja,
   ...guestIntegrationsI18n.ja,
+  ...customProviderPricesI18n.ja,
   ...extensionsSettingsI18n.ja,
   ...settingsLayoutI18n.ja,
   ...mobileAppSettingsI18n.ja,

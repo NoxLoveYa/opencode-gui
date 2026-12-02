@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1445,8 +1446,8 @@ export const settingsDict = {
   "settings.openchamber.keyboardShortcuts.actions.clear": "Очистити",
   "settings.openchamber.keyboardShortcuts.actions.confirm": "Підтвердити",
   "settings.openchamber.keyboardShortcuts.dialog.title": "Редагувати {action}",
-  "settings.openchamber.keyboardShortcuts.dialog.instructions": "Натисніть до двох комбінацій клавіш, не більше трьох клавіш у кожній. Після першої зачекайте до 3 секунд на другу комбінацію. Виберіть Підтвердити, щоб застосувати, або Скасувати, щоб відхилити. Backspace видаляє останню.",
-  "settings.openchamber.keyboardShortcuts.dialog.instructionsSingle": "Натисніть одну комбінацію клавіш, не більше трьох клавіш. Виберіть Підтвердити, щоб застосувати, або Скасувати, щоб відхилити. Backspace видаляє її.",
+  "settings.openchamber.keyboardShortcuts.dialog.instructions": "Натисніть до двох комбінацій клавіш, не більше трьох клавіш у кожній. Після першої зачекайте до 3 секунд на другу комбінацію. Виберіть Підтвердити, щоб застосувати, або Скасувати, щоб відхилити. Backspace без клавіш-модифікаторів видаляє останню, крім випадку, коли його натиснуто як другу комбінацію.",
+  "settings.openchamber.keyboardShortcuts.dialog.instructionsSingle": "Натисніть одну комбінацію клавіш, не більше трьох клавіш. Виберіть Підтвердити, щоб застосувати, або Скасувати, щоб відхилити. Backspace без клавіш-модифікаторів видаляє її.",
   "settings.openchamber.keyboardShortcuts.dialog.firstChord": "Перша комбінація",
   "settings.openchamber.keyboardShortcuts.dialog.secondChord": "Друга комбінація",
   "settings.openchamber.keyboardShortcuts.dialog.recording": "Натисніть клавіші…",
@@ -2832,6 +2833,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.uk,
   ...extensionPowersI18n.uk,
   ...guestIntegrationsI18n.uk,
+  ...customProviderPricesI18n.uk,
   ...extensionsSettingsI18n.uk,
   ...settingsLayoutI18n.uk,
   ...mobileAppSettingsI18n.uk,

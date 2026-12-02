@@ -40,6 +40,7 @@ const FILE_ACTIONS_MASK_ON_REVEAL_CLASS = [
     'group-has-[:focus-visible]/header:[mask-image:var(--file-actions-mask)]',
     'group-focus-visible/header:[mask-image:var(--file-actions-mask)]',
 ].join(' ');
+const END_SLOTS_OFFSET = ['end-0 pe-3', 'end-11', 'end-19'] as const;
 const FILE_ACTIONS_REVEAL_CLASS = 'pointer-events-none opacity-0 group-hover/header:pointer-events-auto group-hover/header:opacity-100 group-has-[:focus-visible]/header:pointer-events-auto group-has-[:focus-visible]/header:opacity-100 group-focus-visible/header:pointer-events-auto group-focus-visible/header:opacity-100';
 interface MultiFileDiffEntryProps {
     visible?: boolean;
@@ -64,17 +65,19 @@ interface MultiFileDiffEntryProps {
     initialDiffData?: DiffData | null;
     comparisonDiff?: ComparisonDiffResult;
     commentOrigin?: DiffCommentOrigin;
+    commentLabel?: string;
     onRetryComparisonDiff?: () => void;
     loadFullComparisonDiff?: (filePath: string) => Promise<ComparisonDiffResult>;
     fullContext?: boolean;
     readOnlyActions?: boolean;
     hunkActionsEnabled?: boolean;
+    onHunkAction?: (path: string, action: HunkDiffAction) => void;
     contentRevision?: number;
     registerViewerRef?: (path: string, handle: PierreDiffViewerHandle | null) => void;
     onFindWordRequest?: (path: string, request: DiffFindWordRequest) => void;
     onFullContextChange?: (path: string, full: boolean) => void;
     findReveal?: DiffFindReveal | null;
-    leadingAction?: React.ReactNode;
+    trailingAction?: React.ReactNode;
     extraFileActions?: React.ReactNode;
     hideExpandChevron?: boolean;
     isReviewed?: boolean;
@@ -104,17 +107,19 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
     initialDiffData = null,
     comparisonDiff: rangeComparisonDiff,
     commentOrigin,
+    commentLabel,
     onRetryComparisonDiff,
     loadFullComparisonDiff,
     fullContext = false,
     readOnlyActions = false,
     hunkActionsEnabled = false,
+    onHunkAction,
     contentRevision = 0,
     registerViewerRef,
     onFindWordRequest,
     onFullContextChange,
     findReveal = null,
-    leadingAction,
+    trailingAction,
     extraFileActions,
     hideExpandChevron = false,
     isReviewed = false,
@@ -122,13 +127,14 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
 }) => {
     const { t } = useI18n();
     const { git } = useRuntimeAPIs();
-    const wholeFileComment = useWholeFileComment({ fileLabel: file.path, origin: commentOrigin });
+    const wholeFileComment = useWholeFileComment({ fileLabel: commentLabel ?? file.path, origin: commentOrigin });
     const cachedDiff = useGitStore(
         React.useCallback((state) => {
             return state.directories.get(directory)?.diffCache.get(file.path) ?? null;
         }, [directory, file.path])
     );
     const setDiff = useGitStore((state) => state.setDiff);
+    const beginDiffRead = useGitStore((state) => state.beginDiffRead);
     const fetchStatus = useGitStore((state) => state.fetchStatus);
     const setDiffFileLayout = useUIStore((state) => state.setDiffFileLayout);
 
@@ -300,7 +306,8 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
         const canonicalRequest = hunkEligible && loadFullFiles && actionPatch === null && git.getGitDiff
             ? git.getGitDiff(directory, { path: file.path, staged, contextLines: DEFAULT_CONTEXT_DIFF_LINES, previousPath: file.previousPath }).then((response) => response.diff)
             : Promise.resolve(actionPatch);
-        const fetchPromise = Promise.all([displayRequest, canonicalRequest]);
+        const endRead = staged ? undefined : beginDiffRead(directory, file.path);
+        const fetchPromise = Promise.all([displayRequest, canonicalRequest]).finally(endRead);
         const timeoutMs = DIFF_REQUEST_TIMEOUT_MS;
         let timeout: ReturnType<typeof setTimeout> | undefined;
         const timeoutPromise = new Promise<never>((_, reject) => {
@@ -357,12 +364,13 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
 
         return () => {
             cancelled = true;
+            endRead?.();
             clearTimeout(timeout);
             if (lastDiffRequestRef.current === requestKey) {
                 lastDiffRequestRef.current = null;
             }
         };
-    }, [actionPatch, actionSubmodule, contentRevision, diffVersion, hunkEligible, isDiffCurrent, patchScope, comparisonDiff, desiredContextMode, diffData, diffDataMatchesContextMode, diffRetryNonce, directory, fetchStatus, file.path, file.previousPath, fileStatusKey, git, initialDiffData, isExpanded, isMounted, loadFullFiles, localDiffLoadFailure, setDiff, staged, t, visible]);
+    }, [actionPatch, actionSubmodule, beginDiffRead, contentRevision, diffVersion, hunkEligible, isDiffCurrent, patchScope, comparisonDiff, desiredContextMode, diffData, diffDataMatchesContextMode, diffRetryNonce, directory, fetchStatus, file.path, file.previousPath, fileStatusKey, git, initialDiffData, isExpanded, isMounted, loadFullFiles, localDiffLoadFailure, setDiff, staged, t, visible]);
 
     const handleToggle = React.useCallback(() => {
         handleOpenChange(!isExpanded);
@@ -401,6 +409,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
         if (mutationInFlight.current) return;
         mutationInFlight.current = true;
         const runtimeKey = getRuntimeKey();
+        onHunkAction?.(file.path, action);
         setHunkAction({ index: hunkIndex, action });
         try {
             const hunkMutation = action === 'stage'
@@ -425,7 +434,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
             mutationInFlight.current = false;
             setHunkAction((current) => (current?.index === hunkIndex && current.action === action ? null : current));
         }
-    }, [actionPatch, confirmDiscard, hunkEligible, isLoading, diffLoadFailure, directory, fetchStatus, file.path, git, hunkAction, invalidatePatch, staged, t]);
+    }, [actionPatch, confirmDiscard, hunkEligible, isLoading, diffLoadFailure, directory, fetchStatus, file.path, git, hunkAction, invalidatePatch, onHunkAction, staged, t]);
 
     const hunkAnchors = React.useMemo(() => hunkEligible && actionPatch !== null ? getPatchHunkAnchors(actionPatch) : [], [actionPatch, hunkEligible]);
     const renderHunkActions = React.useCallback((index: number, revealed: boolean) => (
@@ -500,6 +509,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
             className="scroll-mt-9"
             data-review-file-path={onToggleReviewed ? file.path : undefined}
             data-review-file-staged={onToggleReviewed && staged ? '' : undefined}
+            data-review-file-directory={onToggleReviewed ? directory : undefined}
         >
             <div className={cn(
                 isExpanded
@@ -534,12 +544,11 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                     <div className={cn(
                         'grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-2',
                         FILE_ACTIONS_MASK,
-                        reviewAtEnd && '[--file-actions-end-padding:0rem]',
+                        (reviewAtEnd || trailingAction) && '[--file-actions-end-padding:0rem]',
                         actionsPinned ? '[mask-image:var(--file-actions-mask)]' : FILE_ACTIONS_MASK_ON_REVEAL_CLASS,
                         '[@media(hover:none)]:![mask-image:none]',
                     )}>
                     <div className="relative flex min-w-0 flex-1 items-center gap-2">
-                        {leadingAction}
                         {!hideExpandChevron && (
                             <span className="flex size-5 items-center justify-center opacity-70 group-hover/header:opacity-100">
                                 {isExpanded ? (
@@ -580,7 +589,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                         ref={setFileActionsElement}
                         className={cn(
                             'absolute inset-y-0 z-10 flex items-center gap-2 transition-opacity [@media(hover:none)]:hidden',
-                            reviewAtEnd ? 'end-11' : 'end-0 pe-3',
+                            END_SLOTS_OFFSET[(reviewAtEnd ? 1 : 0) + (trailingAction ? 1 : 0)],
                             !actionsPinned && FILE_ACTIONS_REVEAL_CLASS,
                         )}
                     >
@@ -594,6 +603,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                             {isReviewed || actionsArmed || actionsPinned || hasTouchOnlyPointer ? reviewButton : null}
                         </span>
                     )}
+                    {trailingAction ? <span className="ms-2 flex w-6 shrink-0 items-center">{trailingAction}</span> : null}
                 </div>
                 {wholeFileComment.editor}
             </div>
@@ -696,6 +706,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                             <InlineDiffViewer
                                 filePath={file.path}
                                 diff={diffData}
+                                commentLabel={commentLabel}
                                 commentOrigin={commentOrigin}
                                 staged={staged}
                                 renderSideBySide={renderSideBySide}

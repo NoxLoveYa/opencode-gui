@@ -13,6 +13,7 @@ import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
+import { browserAuthI18n } from './browser-auth.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
@@ -66,6 +67,7 @@ import { pluginsGridI18n } from './plugins-grid.i18n';
 import { integrationsCatalogI18n } from './integrations-catalog.i18n';
 import { diffFindI18n } from './diff-find.i18n';
 import { diffReviewedI18n } from './diff-reviewed.i18n';
+import { gitRepositoriesI18n } from './git-repositories.i18n';
 import { contextWindowI18n } from './context-window.i18n';
 import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
@@ -220,6 +222,7 @@ export const dict: Record<I18nKey, string> = {
   ...fileContentSearchI18n.ko,
   ...fileEditorAidsI18n.ko,
   ...htmlRenderI18n.ko,
+  ...browserAuthI18n.ko,
   ...documentToolbarI18n.ko,
   ...uiBlocksI18n.ko,
   ...updateDialogCanaryI18n.ko, ...updateIdleI18n.ko,
@@ -272,6 +275,7 @@ export const dict: Record<I18nKey, string> = {
   ...integrationsCatalogI18n['ko'],
   ...diffFindI18n['ko'],
   ...diffReviewedI18n['ko'],
+  ...gitRepositoriesI18n['ko'],
   ...contextWindowI18n['ko'],
   ...markdownOutlineI18n['ko'],
   ...markdownGithubI18n['ko'],
@@ -1282,7 +1286,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.stashes.actions.pop': 'Pop',
   'gitView.stashes.actions.stashCurrent': 'Stash current changes',
   'gitView.stashes.actions.stashCurrentWithCount': 'Stash {count} files',
-  'gitView.stashes.confirm.drop': 'Drop {ref}?',
+  'gitView.stashes.confirm.drop': 'Drop {name}?',
   'gitView.stashes.description': 'Save, restore, and clean up Git stashes for this repository.',
   'gitView.stashes.empty.list': 'No stashes yet.',
   'gitView.stashes.empty.search': 'No matching stashes.',
@@ -3340,6 +3344,7 @@ export const dict: Record<I18nKey, string> = {
   'relayConnection.limitReached.title': "Relay가 연결을 거부했습니다",
   'relayConnection.limitReached.description': "이 인스턴스에 연결된 기기 또는 재연결이 너무 많습니다. 다른 기기에서 OpenChamber를 닫거나 1분 기다린 뒤 다시 시도하세요.",
   'relayConnection.limitReached.retry': "다시 시도",
+  'miniChat.window.title': '미니 채팅',
   'miniChat.header.newSession': '새 세션',
   'miniChat.header.session': '세션',
   'miniChat.header.defaultAgent': '기본 에이전트',

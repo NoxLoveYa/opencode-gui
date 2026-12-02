@@ -193,6 +193,11 @@ stdenv.mkDerivation {
       executable="$tree/openchamber"
     ''}
     mkdir -p "$resources"
+    ${lib.optionalString stdenv.hostPlatform.isDarwin ''
+      mkdir -p "$resources/opencode-server"
+      $CC -O2 packages/electron/scripts/opencode-process-probe.c \
+        -o "$resources/opencode-server/opencode-process-probe"
+    ''}
 
     # resources/app = the unpacked equivalent of app.asar: the electron
     # package.json (main: dist-bundle/entry.mjs), the bundled main process,
@@ -201,7 +206,7 @@ stdenv.mkDerivation {
     mkdir -p "$app"
     cp "${self}/packages/electron/package.json" "$app/package.json"
     cp -a ./app/packages/electron/dist-bundle "$app/dist-bundle"
-    cp "${self}/packages/electron/preload.mjs" "$app/preload.mjs"
+    cp "${self}/packages/electron/preload.cjs" "$app/preload.cjs"
     cp -a ./app/node_modules "$app/node_modules"
 
     # Keep the workspace geometry (root package.json + node_modules +

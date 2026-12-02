@@ -17,7 +17,7 @@ import { installDownloadedDesktopUpdate } from './update-install.mjs';
 import { z } from 'zod';
 import { ElectronSshManager } from './ssh-manager.mjs';
 import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@openchamber/web/server/lib/diagnostics/local-files.js';
-import { readJsonObjectForUpdate, writeJsonFile } from './windows-file-replace.mjs';
+import { mutateDesktopSettings } from './settings-writer.mjs';
 import { persistMainWindowState } from './window-state.mjs';
 import { createContextWindowController } from './context-window-controller.mjs';
 import { createWindowGeometryState } from './window-geometry-state.mjs';
@@ -82,6 +82,7 @@ import {
 } from './desktop-hosts-storage.mjs';
 import { createBrowserPanelAgentActions } from './browser-panel-agent-actions.mjs';
 import { createBrowserPanelWindowOpen } from './browser-panel-window-open.mjs';
+import { createBrowserPanelChallenges } from './browser-panel-challenges.mjs';
 import { COMMANDS_SAFE_FOR_REMOTE, isSplashColor, parseTrayLocale, redactHostsConfigForRemote } from './remote-page-policy.mjs';
 import { connectDefaultSshInstanceAtStartup, resolveDefaultSshInstanceId } from './startup-ssh.mjs';
 import { findReusableHostWindowIndex, normalizeNotificationInput, readTrimmedString, resolveHostEntryForRuntimeKey, resolveWindowHostId, runtimeKeyForDeepLinkHost, stampForwardedNotification, windowRouteEvent, withWindowRoute } from './notification-host-routing.mjs';
@@ -146,7 +147,6 @@ import { keepSessionCookies } from './browser-panel-cookies.mjs';
 import {
   applyBrowserPanelUserAgent,
   browserPanelPermissionAuditDetails,
-  shouldAllowBrowserPanelCertificateError,
   shouldAllowBrowserPanelPermission,
 } from './browser-panel-security.mjs';
 import { browserPanelKeyAction, browserPanelMouseAction, runBrowserPanelAction } from './browser-panel-navigation.mjs';
@@ -645,17 +645,10 @@ const sshManager = new ElectronSshManager({
 
 let settingsMutationChain = Promise.resolve();
 const mutateSettingsRoot = (mutator) => {
-  const next = settingsMutationChain.then(async () => {
-    const current = await readJsonObjectForUpdate(settingsFilePath());
-    const result = await mutator(current);
-    const nextRoot = result ?? current;
-    await writeJsonFile(settingsFilePath(), nextRoot);
-  });
+  const next = settingsMutationChain.then(() => mutateDesktopSettings(settingsFilePath(), mutator));
   settingsMutationChain = next.catch(() => {});
   return next;
 };
-
-const writeSettingsRoot = async (root) => writeJsonFile(settingsFilePath(), root);
 
 const desktopDeviceMetadata = () => {
   const platformMap = { darwin: 'macos', win32: 'windows', linux: 'linux' };
@@ -1015,6 +1008,7 @@ const stageBrowserUpload = async (files) => {
 
 const panelSessions = new Set();
 const isPanelSession = (candidate) => panelSessions.has(candidate);
+const browserPanelChallenges = createBrowserPanelChallenges({ app, isPanelSession, canAnswer: (host) => isLocalSender(host) });
 
 const hardenPanelSession = (panelSession) => {
   if (panelSessions.has(panelSession)) return;
@@ -1055,15 +1049,6 @@ const hardenBrowserPanelSession = () => {
     hardenPanelSession(panelSession);
     panelSession.registerPreloadScript({ type: 'frame', filePath: resolveBrowserPanelPreloadPath() });
   }
-
-  app.on('certificate-error', (event, contents, url, error, _certificate, callback) => {
-    if (isPanelSession(contents.session) && shouldAllowBrowserPanelCertificateError({ url, error })) {
-      event.preventDefault();
-      callback(true);
-      return;
-    }
-    callback(false);
-  });
 };
 
 const spacePreviews = new Map();
@@ -2894,7 +2879,7 @@ const createMiniChatWindow = async ({ mode, sessionId = '', directory = '', proj
       contextIsolation: true,
       nodeIntegration: false,
       webviewTag: true,
-      sandbox: false,
+      sandbox: true,
     },
   });
   browserWindow.__ocLabel = nextWindowLabel();
@@ -3641,6 +3626,7 @@ const contextWindows = createContextWindowController({ BrowserWindow, createBrow
 
 const handleInvoke = async (browserWindow, command, args = {}) => {
   if (contextWindows.handles(command)) return contextWindows.invoke(browserWindow, command, args);
+  if (browserPanelChallenges.handles(command)) return browserPanelChallenges.invoke(browserWindow, command, args);
   switch (command) {
     case 'desktop_collect_local_diagnostics':
       {
@@ -4928,7 +4914,7 @@ const buildMacMenu = (locale = 'en') => {
       ],
     },
     {
-      label: t('window'),
+      ...roleItem('windowMenu', 'window'),
       submenu: [
         roleItem('minimize', 'minimize'),
         roleItem('zoom', 'zoom'),

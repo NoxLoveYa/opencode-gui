@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1003,8 +1004,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.actions.clear': 'Wyczyść',
   'settings.openchamber.keyboardShortcuts.actions.confirm': 'Potwierdź',
   'settings.openchamber.keyboardShortcuts.dialog.title': 'Edytuj: {action}',
-  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Naciśnij maksymalnie dwie kombinacje klawiszy, po najwyżej trzy klawisze każda. Po pierwszej odczekaj do 3 sekund na drugą kombinację. Wybierz Potwierdź, aby zastosować, lub Anuluj, aby odrzucić. Backspace usuwa ostatnią.',
-  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Naciśnij jedną kombinację klawiszy, po najwyżej trzy klawisze. Wybierz Potwierdź, aby zastosować, lub Anuluj, aby odrzucić. Backspace ją usuwa.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Naciśnij maksymalnie dwie kombinacje klawiszy, po najwyżej trzy klawisze każda. Po pierwszej odczekaj do 3 sekund na drugą kombinację. Wybierz Potwierdź, aby zastosować, lub Anuluj, aby odrzucić. Backspace bez modyfikatorów usuwa ostatnią, chyba że naciśniesz go jako drugą kombinację.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Naciśnij jedną kombinację klawiszy, po najwyżej trzy klawisze. Wybierz Potwierdź, aby zastosować, lub Anuluj, aby odrzucić. Backspace bez modyfikatorów ją usuwa.',
   'settings.openchamber.keyboardShortcuts.dialog.firstChord': 'Pierwsza kombinacja',
   'settings.openchamber.keyboardShortcuts.dialog.secondChord': 'Druga kombinacja',
   'settings.openchamber.keyboardShortcuts.dialog.recording': 'Naciśnij klawisze…',
@@ -2825,6 +2826,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.pl,
   ...extensionPowersI18n.pl,
   ...guestIntegrationsI18n.pl,
+  ...customProviderPricesI18n.pl,
   ...extensionsSettingsI18n.pl,
   ...settingsLayoutI18n.pl,
   ...mobileAppSettingsI18n.pl,

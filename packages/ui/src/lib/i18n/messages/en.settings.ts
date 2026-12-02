@@ -2,6 +2,7 @@ import { settingsLayoutI18n } from './settings-layout.i18n';
 import { mobileAppSettingsI18n } from './mobile-app-settings.i18n';
 import { extensionsSettingsI18n } from './extensions.settings.i18n';
 import { guestIntegrationsI18n } from './guest-integrations.i18n';
+import { customProviderPricesI18n } from './custom-provider-prices.i18n';
 import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
@@ -1477,8 +1478,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.actions.clear': 'Clear',
   'settings.openchamber.keyboardShortcuts.actions.confirm': 'Confirm',
   'settings.openchamber.keyboardShortcuts.dialog.title': 'Edit {action}',
-  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Press up to two key combinations, with at most three keys each. After the first, wait up to 3 seconds for a second combination. Use Confirm to apply or Cancel to discard. Backspace removes the last one.',
-  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Press one key combination, with at most three keys. Use Confirm to apply or Cancel to discard. Backspace removes it.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructions': 'Press up to two key combinations, with at most three keys each. After the first, wait up to 3 seconds for a second combination. Use Confirm to apply or Cancel to discard. Backspace without modifiers removes the last one, except when pressed as the second combination.',
+  'settings.openchamber.keyboardShortcuts.dialog.instructionsSingle': 'Press one key combination, with at most three keys. Use Confirm to apply or Cancel to discard. Backspace without modifiers removes it.',
   'settings.openchamber.keyboardShortcuts.dialog.firstChord': 'First combination',
   'settings.openchamber.keyboardShortcuts.dialog.secondChord': 'Second combination',
   'settings.openchamber.keyboardShortcuts.dialog.recording': 'Press keys…',
@@ -2822,6 +2823,7 @@ export const settingsDict = {
   ...extensionCatalogI18n.en,
   ...extensionPowersI18n.en,
   ...guestIntegrationsI18n.en,
+  ...customProviderPricesI18n.en,
   ...extensionsSettingsI18n.en,
   ...settingsLayoutI18n.en,
   ...mobileAppSettingsI18n.en,

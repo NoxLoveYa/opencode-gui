@@ -2,8 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { writeFileDurableSync } from '../shared/durable-write.js';
-import { readSettingsFileForUpdateSync } from '../settings/settings-update-read.js';
-import type { SettingsDocument } from '../settings/settings-helpers.js';
+import { updateRawSettingsFile } from '../settings/settings-update-read.js';
 import { isPlainObject, readEnv, readFiniteNumber, readTrimmedString } from './parse.js';
 
 export interface LinearUser {
@@ -272,10 +271,6 @@ function readSettings(): LinearSettings {
   return readJsonFile(settingsFile()) || {};
 }
 
-function writeSettings(settings: SettingsDocument) {
-  writeJsonFile(settingsFile(), settings);
-}
-
 function readSettingString(key: keyof LinearSettings) {
   const stored = readSettings()[key];
   return readTrimmedString(stored);
@@ -485,11 +480,11 @@ export function getLinearSessionCommentsEnabled() {
   return readSettings()[SESSION_COMMENTS_SETTING_KEY] === true;
 }
 
-export function setLinearSessionCommentsEnabled(enabled: boolean) {
+export async function setLinearSessionCommentsEnabled(enabled: boolean) {
   const next = enabled === true;
-  const settings = readSettingsFileForUpdateSync(settingsFile());
-  settings[SESSION_COMMENTS_SETTING_KEY] = next;
-  writeSettings(settings);
+  await updateRawSettingsFile(settingsFile(), (settings) => {
+    settings[SESSION_COMMENTS_SETTING_KEY] = next;
+  });
   return next;
 }
 

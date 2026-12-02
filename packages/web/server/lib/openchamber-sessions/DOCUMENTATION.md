@@ -9,6 +9,9 @@ This module owns server-side session creation, dispatch, forking, archive and me
 - The OpenCode session record is authoritative for metadata and archive state after migration. A pending legacy entry overrides that record in reads and proxy responses until migration succeeds. Archive entries distinguish a timestamp, an explicit unarchive represented by `null`, and an absent entry represented by `undefined`.
 - Archive-file mutations, persistence, and rollback form one serialized transaction. Serializing only disk writes lets an older rollback erase a later committed batch from memory and from the next snapshot. Temporary files share the destination directory so rename exposes a complete snapshot atomically.
 - Archive writes remain disabled until the file is known. A missing file permits writes; a failed read preserves memory and permits a later retry. Loading merges into memory so changes made during loading survive. Malformed archive and metadata files are moved aside for recovery.
+- The session index and lead inventory need a complete archive overlay. They use
+  `getAll({ requireComplete: true })` so an I/O failure cannot look like absence
+  of a legacy archive or restore.
 - Archive migration and user archive operations share a per-session queue. Migration reads the entry inside its turn so an older archive cannot overwrite a newer restore. Unknown sessions lose their legacy entries; failed pushes retain them for a later migration.
 - Archive batches bound request work and return per-session partial results. Callers split larger sets into batches. `archiveState` preserves an unknown read result for callers that might wake a session; the display-oriented `archivedAt` falls back to active on read failure.
 - Restoring an archived top-level session discovers archived descendants across every directory and uses OpenChamber lineage as well as OpenCode parentage. Moved parents can leave children in another worktree. Parents precede children, and repeated pagination cursors terminate the walk.
@@ -23,7 +26,7 @@ This module owns server-side session creation, dispatch, forking, archive and me
 - Stored link identity prefers the id even when the stored number is unusable. Older repository links can match by kind, number, and normalized address. UI re-link operations remove matching identities and append the refreshed entry; agent re-links preserve the original time, position, and fields the agent cannot know.
 - Link URLs determine service and thread kind because an agent-supplied kind can be wrong. Native GitHub issue and pull entries exist only for github.com; discussions remain external entries that every UI can retain. Provider thread patterns canonicalize tab and query URLs so repeated links name one thread.
 - Tracker matching follows registry order. A tracker that fails to load leaves its links usable as external entries. Unlinking accepts canonical thread URLs and case-insensitive identifiers; an ambiguous identifier removes nothing and requests a URL. `#N` identifies GitHub entries, while GitLab merge requests use `!N`.
-- Explicit agent and model validation precedes session, worktree, and goal side effects. An empty catalogue is not authoritative absence and cannot reject an otherwise valid explicit choice. A new session's defaults require directory-scoped inputs to become ready within their deadline.
+- Explicit agent and model validation precedes session, worktree, and goal side effects. A create checks a named concrete model in the session's own directory and returns 503 while the catalogue stays empty. Send and fork still accept an explicit choice on an empty catalogue. A new session's defaults require directory-scoped inputs to become ready within their deadline.
 - Catalogue id wins over upstream `modelID` regardless of catalogue order so a base reference cannot select a derived entry accidentally. Saved upstream names remain accepted. Hidden-model keys and selection objects use catalogue ids, including the selection object's `modelID` field.
 - Selection precedence matches the composer. A named agent's model binding outranks defaults; an existing session retains its selection when dispatch supplies no replacement. Project defaults outrank global defaults, and a chat's Chats defaults take the project's place; legacy agent display names still resolve to agent ids.
 - A nonempty catalogue skips configured models it no longer offers. An empty catalogue preserves configured models and saved variants. Hidden models are skipped for remembered and fallback picks, while explicit configured defaults stay valid; an all-hidden catalogue still supplies a fallback model.
@@ -58,6 +61,8 @@ fails, so a wrong model is still refused. A default is treated the same: a
 list holding only OpenCode's own provider counts no other provider's model as
 missing, and when no named model is listed the create waits, then refuses.
 Only a user who named no model gets the fallback.
+
+A prompted create with a concrete model also rereads an initially empty list. It checks the destination after setup because setup can make the model available. So for a new worktree or pull request checkout, an empty source list does not stop the checkout, while a model missing from a nonempty source list is still refused before it. If the destination list stays empty, the create returns 503 with the `worktree-created` retry directory and no session exists.
 
 ### Why a server-side unread baseline and not marking all old turns unread
 

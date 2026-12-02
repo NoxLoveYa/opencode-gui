@@ -64,6 +64,14 @@ on disk. Once the entity exists, the page switches to the autosave rules above.
 
 `skills/` follows the same split for supporting files: editing an existing file
 writes when the dialog closes, while a new file is only created on confirm.
+`skills/useSupportingFileDialog.ts` owns that dialog's state.
+Every way of closing that dialog writes only if the text differs from what was
+loaded, so looking at a file never rewrites it. The editor holds LF, so the
+comparison ignores line endings. An edited file whose every line break was CRLF
+is written back as CRLF; a file with mixed endings is written with LF. A file
+that fails to load, or whose response carries no string `content`, closes the
+dialog with an error: `readSupportingFile` throws, and an empty editor never
+stands in for the file. An empty file opens normally.
 
 The skill page fills its create form from the draft once per draft and editor
 (`skills/useDraftFill.ts`). Its details effect also runs on every skill list
@@ -244,6 +252,31 @@ editable categories OpenCode resolved for each missing list. Unchecking one
 inherited category keeps the other editable categories, and the list stays out
 of the config until changed. Unknown entries survive in lists the model already
 stores.
+
+Each model row has four optional prices in USD per million tokens (input,
+output, cache read, cache write), written as the model's `cost` in OpenCode's
+shape (`input`, `output`, `cache.read`, `cache.write`); OpenCode bills sessions
+and the model picker shows the price from it. OpenCode requires input and output
+in a `cost`, so once any price is filled those two are required; a comma
+works as the decimal separator, as a phone's decimal keypad types it. The row
+shows only the price the stored config entry holds, never the one OpenCode
+resolved: that may come from the "Model defaults from" provider, and writing it
+back would pin a catalog price into the config. A row sends its prices only when
+the user changed them (or the model ID): an untouched stored price is neither
+checked nor sent, so a value the form would refuse never blocks saving other
+fields, and a form left open in another window cannot restore a price cleared
+since. Clearing all four sends `cost: null`, and only for a row that showed a
+stored price; a row whose entry the form could not read sends nothing, so the
+server keeps what is there. A stored list with context-size tiers shows its base
+entry (the one without `tier`); a new base price keeps the tiers, a lone tier
+included, and clearing removes only the base price: tiers the form does not show
+are never deleted, and with no tiers the whole `cost` goes. A cleared price is
+gone from config only: when the model ID exactly matches a models.dev model,
+OpenCode still resolves that catalog price, and the model picker shows it. Tiers
+left behind replace that catalog price in OpenCode, which bills a request below
+the smallest tier at zero; the picker then shows no price rather than a tier's. There
+is no tier editor (a maintainer decision). The row's number fields, limits and prices,
+are parsed, checked and turned into config in `providers/model-numbers.ts`.
 
 Custom-provider icons are OpenChamber profile preferences, keyed by provider
 ID. They are not written into OpenCode config because OpenCode has no provider
@@ -922,6 +955,23 @@ A user who closed the toast already said no to it, so About is a quiet place
 to find the update instead of a toast that comes back. A second update item
 in the sessions footer was rejected: that item belongs to server updates in
 the browser, and a second meaning there confuses both.
+
+## External tunnel
+
+The server treats `managedRemoteTunnelPresets` in a settings write as the complete
+set and deletes every saved tunnel and token it does not name. Only adding,
+removing and selecting a saved tunnel, and starting one, send the list. Until the
+page has read the saved tunnels once, it hides the saved-tunnel list and reads
+again after a tunnel type is picked, with Start off until that read lands so its
+status snapshot cannot overwrite a tunnel started meanwhile. A type saved on the
+page stays selected
+when a later read completes: while a tunnel runs, status reports the running
+tunnel's type, which shows only in the active status.
+
+### Why hide the list and not show it empty after a failed load
+
+An empty list says nothing is saved, and Create on it would save a one-entry list
+that deletes the tunnels the page never read.
 
 ## Invariants
 
