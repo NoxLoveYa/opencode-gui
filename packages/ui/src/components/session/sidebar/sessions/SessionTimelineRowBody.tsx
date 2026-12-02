@@ -22,6 +22,7 @@ type Props = {
   projectLabel: string | null;
   title: React.ReactNode;
   titleMark?: React.ReactNode;
+  leadStatus?: React.ReactNode;
   titleClassName: string;
   branchLabel: string | null;
   spaceMark?: string | null;
@@ -99,6 +100,7 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
   projectLabel,
   title,
   titleMark = null,
+  leadStatus = null,
   titleClassName,
   branchLabel,
   spaceMark = null,
@@ -155,11 +157,14 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
   ) : maskedLead ? (
     <span className="absolute inset-y-0 start-0 z-10 inline-flex w-3 items-center justify-center">{leadToggle}</span>
   ) : leadIcon;
+  const leadingMarks = (leadStatus ? 1 : 0) + (titleMark && !compact ? 1 : 0);
   const titleLine = (
-    <div dir="auto" className={cn('oc-ui-start-align min-w-0 flex-1 truncate typography-ui-label font-normal', titleMark && !compact && '[--oc-actions-inset:1.125rem]', actionsMaskClass, titleClassName)}>{title}</div>
+    <div dir="auto" className={cn('oc-ui-start-align min-w-0 flex-1 truncate typography-ui-label font-normal', leadingMarks === 1 && '[--oc-actions-inset:1.125rem]', leadingMarks === 2 && '[--oc-actions-inset:2.25rem]', actionsMaskClass, titleClassName)}>{title}</div>
   );
+  const statusSlot = leadStatus ? <span className="inline-flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center">{leadStatus}</span> : null;
   if (compact) {
     return <div className={cn('@container relative flex w-full min-w-0 items-center gap-1', actionsReserveClass)}>
+      {statusSlot}
       {titleLine}
       {meta(true, !endBadges, metaActionsRoomClass)}
       {endBadges ? <span className={cn('flex flex-shrink-0 items-center gap-1', metaPaddingClass)}>{endBadges}</span> : null}
@@ -168,6 +173,7 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
   const secondLine = Boolean(leadToggle || leadIcon || branchLine || goal || zombieIndicator || prBadge || badges);
   return <div className="flex w-full min-w-0 flex-col gap-px">
     <div className={cn('@container relative flex h-5 w-full min-w-0 items-center gap-1', actionsReserveClass)}>
+      {statusSlot}
       {titleMark}
       {titleLine}
       {meta(!secondLine, true)}

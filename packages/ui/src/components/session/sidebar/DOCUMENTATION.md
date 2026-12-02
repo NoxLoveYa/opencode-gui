@@ -189,9 +189,10 @@ stopped on the user, and blue beside blue hid the request (maintainer,
 back at the right time. Colors carry state only: info while it runs, success
 once it waits to be read, warning while it waits on the user; the pin and
 other non-state marks are muted. A session
-row's title carries its state too: semibold at full strength while a finished
-turn is unseen or a permission or question waits on the user, full strength
-while it runs, a step below otherwise (`oc-title-rest`); the active row keeps the selection colors. The display
+row's title carries its state too: semibold while a finished turn is unseen or
+a permission or question waits on the user, medium otherwise, always at full
+strength (`text-foreground`; a project row's state mark and badges say the
+rest, see "Why session rows are flat"); the active row keeps the selection colors. The display
 store is at version 10 (v10 dropped the Recent toggle): missing preferences inherit the default during hydration,
 while an explicitly saved choice survives reload.
 
@@ -1541,12 +1542,16 @@ rest it is as quiet as the button was.
   icon (see Works). Its label therefore starts where root session titles start,
   and its sessions sit one level in. On a session row the slot holds the
   chevron of a session with subsessions and stays empty otherwise, so titles
-  line up. The slot says what a row is and never its state: every row's live
-  state (running kind, unread, the move/rename spinner) sits on the right
-  before the time. With the state in the slot a running worktree read as a
-  chat, its branch mark gone (maintainer, 2026-10-26). Session rows use the
+  line up. The slot says what a row is and never its state: a worktree,
+  space, run or draft row's live state (running kind, unread, the move/rename
+  spinner) sits on the right before the time. With the state in the slot a
+  running worktree read as a chat, its branch mark gone (maintainer,
+  2026-10-26). A session row of a project is the one exception: its state
+  stands in a slot of its own right before the title, beside the chevron and
+  never in it (see "Why session rows are flat"). Session rows use the
   one-line form of `SessionTimelineRowBody`: done hint, pin, the live state
-  and, while a turn runs or until it is read, the turn's duration on the
+  (at the end in a zone, before the title in a project) and, while a turn runs
+  or until it is read, the turn's duration on the
   right. No row shows a date:
   every list is ordered by recency, the list by time heads its days, and the
   whole-row tooltip has the time.
@@ -1556,8 +1561,8 @@ rest it is as quiet as the button was.
   `'mixed-compact'`, session and run rows) take the same geometry at level 0,
   so titles read down one edge from the zones into the projects. Detailed
   rows have no slot: their state is on the right too and
-  their chevron swaps in for the second line's first icon. Session, run and draft titles rest a step below full strength
-  (`oc-title-rest`). Everything
+  their chevron swaps in for the second line's first icon. Run and draft titles rest a step below full strength
+  (`oc-title-rest`); session titles do not (see "Why session rows are flat"). Everything
   else on a row (time, branch, counts, icons, a PR's number) is metadata in the
   muted text colour at full strength, never a fraction of it. Only the mark of
   a PR or an issue carries its state's colour; its number stays neutral. Session, run, worktree and space work
@@ -1715,7 +1720,7 @@ rest it is as quiet as the button was.
 - List loading and workspace initialization have separate states. The spinner follows only the list queue; config, MCP, LSP, and live-state recovery cannot keep a successful empty list spinning. A core initialization failure has a separate localized notice and reuses the retry/native-access actions without clearing loaded sessions.
 - Directory permission failures remain visible even when stale sessions are retained. Flat groups inspect every represented root/worktree directory; local Desktop may open the native picker for the exact failed directory, while other runtimes keep the ordinary Retry action.
 - Pins and folder assignments are not pruned from the first startup snapshot or from optimistic mutations. Confirmed local deletion and routed external deletion clean immediately; a later authoritative omission after an established baseline covers missed external delete events.
-- Pending-permission/question row badges are buttons, and a one-line row keeps them past its meta cluster at the row's end, outside what hides on hover or while the row menu is open. The hover actions then sit beside them: `resolveSessionRowActionLayout` moves the actions in by the badges' width (`endBadgeCount`) and widens the title's actions reserve by the same amount, so a row's text does not move when the pointer arrives and the badge stays under it. Rows without a badge keep the plain layout. Always-visible-actions rows already reserve the actions' room, as padding on the row or on the cluster at its end, so they keep their actions where they are. VS Code shows its actions only on hover even under `alwaysShowActions`, and it makes room for them with hover padding on the row; with badges at the end that padding would pull the badges out from under the pointer, so there the actions move in beside the badges as above, and the hover padding goes on the meta cluster before the badges instead (`endBadgeActionsRoomClass`). A detailed row shows the badges on its second line, which the actions never cover. In multi-select the badges are plain marks inside the meta cluster again and hide with it. Like the phone's, the badge buttons opt out of the 36px minimum a touch layout gives buttons (`mobile.css`), so a tablet's desktop rows keep the 12px glyph in line.
+- Pending-permission/question row badges are buttons, and a one-line row keeps them past its meta cluster at the row's end, outside what hides on hover or while the row menu is open. The hover actions then sit beside them: `resolveSessionRowActionLayout` moves the actions in by the badges' width (`endBadgeCount`) and widens the title's actions reserve by the same amount, so a row's text does not move when the pointer arrives and the badge stays under it. Rows without a badge keep the plain layout. Always-visible-actions rows already reserve the actions' room, as padding on the row or on the cluster at its end, so they keep their actions where they are. VS Code shows its actions only on hover even under `alwaysShowActions`, and it makes room for them with hover padding on the row; with badges at the end that padding would pull the badges out from under the pointer, so there the actions move in beside the badges as above, and the hover padding goes on the meta cluster before the badges instead (`endBadgeActionsRoomClass`). A detailed row shows the badges on its second line, which the actions never cover. In multi-select the badges are plain marks, but they keep that place and stay visible on hover like any other row's. Like the phone's, the badge buttons opt out of the 36px minimum a touch layout gives buttons (`mobile.css`), so a tablet's desktop rows keep the 12px glyph in line.
 - A row's menu (session, worktree, run, project header) is its right-click menu. With a mouse there is no "⋯" button for it: it only repeated the right click and took room the title fades under. Touch screens keep the button: always shown in touch layouts (`alwaysShowActions`: the phone surface and tablets), and revealed like the other row actions on a touch screen elsewhere, such as the desktop app on a touch laptop (`pointer-fine:hidden` hides it for a mouse). The hover reserves count it only where it always shows, since a hover comes from a mouse. VS Code's webview leaves the right click to the page, so it has no button either. From the keyboard, Shift+F10 on a focused row opens the same menu under it (`components/ui/contextMenuKeyboard.ts`, wired into `ContextMenuTrigger`); Mac browsers do not turn that key into a right click themselves. The reserve the hover actions take is counted from the buttons actually shown.
 - Hover-revealed actions on session rows, worktree headers and project headers swap in over the row's end (the right, or the left in a right-to-left layout) at once, without a fade; they do not re-lay the row out. What they cover (date, branch, badges, indicators) hides in the same step, and the title or label's tail fades away under them through the `oc-actions-mask` utility (`index.css`): the row's text line is an `@container`, `--oc-actions-reserve` says how far the actions reach in from its end edge, `--oc-actions-inset` how far the masked text starts from its start edge. A title whose own direction differs from the interface (`dir="auto"`) starts under the actions, so it takes `padding-inline-start` of the reserve instead of the fade. Reserves, insets and the mask's own gradient stops are rem so they track the interface font size, and the mask multiplies reserves and insets by `--padding-scale` because the buttons and offsets they describe are spacing tokens that grow with the density setting; a pixel reserve would stop short of the buttons at larger sizes and let the title show through. Change a reserve whenever an action's size, count or offset changes. Only permanently shown actions (`alwaysShowActions`) take layout room.
 - Tooltips that list PRs or issues (session rows, timeline PR badges, worktree headers) render them as links through `sessions/SidebarRefLinks.tsx`. A link into a repository that is none of the project's names it after the number (`#118826 · dotnet/runtime · Completed`), since numbers are per repository; the repository is the part that truncates, and it is asked only while the tooltip is open. The chat's Context sources rows name it the same way (`useOutsideRepository`), where the title is what truncates. The PR badge and header tooltips close 750 ms after the pointer leaves, so the pointer can travel in; the whole-row tooltip closes at once and relies on the popup staying open while the pointer heads into it. The row and header action buttons sit in their own `TooltipProvider`: the pointer crosses them on the way, and a same-group tooltip would replace the open one at once. Every row but VS Code's has the whole-row tooltip, opening to the right (title, time, project, branch, links, recap); every other tooltip on a row, a header's folder name included, opens above its element (`sessions/RowMarkTooltip.tsx` for status marks), so it never covers the neighbouring marks and actions. A session menu item that opens a submenu explains itself only while disabled: the hint would cover the open submenu.
@@ -1748,11 +1753,40 @@ hover, keyboard focus, and always-visible action buttons move them left without 
 
 The per-directory status cache (`getSessionLiveActivity`) answers "unknown" for a directory whose child store was evicted, which happens after 20 minutes nobody looks at it. A worktree waiting for its PR to merge is exactly that directory, so a cleanup gated on "confirmed idle" from the cache waited forever. `readWorktreeUse` asks the host's active-session map, one request that covers every directory, and treats a failed request as unknown, so the next pass retries.
 
+### Why session rows are flat and mark their state before the title
+
+A session row is a flat list row: transparent at rest, the faint hover fill,
+the selection fill (`oc-selected`) when open, and no border, inset shadow or
+tile of its own. Its title is always at full strength, medium weight and
+semibold for news: the state mark and the badges carry the state, so the title
+has no need to dim. A session row of a project marks its
+state before the title, in a 14px slot of its own that exists only while there
+is a mark (the move spinner, else the live state, else the pin; the pin gives way to
+a running or unread mark). The title starts after the slot (and after a lead mark
+on a detailed row), so its hover fade moves in by 1.125rem per mark, the 14px
+mark and its 4px gap (`--oc-actions-inset`). The chevron keeps the gutter, so mark and chevron
+never overlap or swap on hover, and the mark stays under the pointer when the
+hover actions arrive, because it is not at the end they cover. A zone row has
+its project's icon at the start, so its mark stays at the end before the time.
+The pending-request badges keep their place at the end on every row, on hover,
+with the menu open and in multi-select, and the actions move in beside them.
+
+Rejected: the mark at the end of every row, which upstream moved to (a
+worktree's slot said what the row is, and a state in it read as a chat). That
+reasoning stands for worktree, space, run and draft rows, whose slot holds
+their mark, and those keep their state at the end. A session row has no mark of
+its own to protect. Also rejected: a session title one step below full
+strength (`oc-title-rest`) at rest, which the three-level text scale below
+gives the other rows; run, worktree and draft titles keep it. Also not
+restored: a second meta line on every project row
+(goal, branch, date): Detailed rows own the second line and are a setting, and
+no row shows a date.
+
 ### Why row text has three levels and metadata is never faded
 
 A row's text takes three levels: a title that needs the user (full strength,
 semibold for news), a title at rest (`oc-title-rest`, halfway between body and
-muted text), and metadata (the theme's muted text colour). Metadata used to stack opacity on top of the muted
+muted text; session rows keep it at full strength, see above), and metadata (the theme's muted text colour). Metadata used to stack opacity on top of the muted
 colour (`/40` to `/80`, eight levels across the sidebar); at `/50` the time and
 branch measured 2.4:1 in OpenChamber Dark and 2:1 in Light, under the 4.5:1
 readable minimum. Themes already keep the muted colour readable on their

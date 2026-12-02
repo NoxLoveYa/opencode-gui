@@ -143,6 +143,25 @@ test('a title mark stands right before the title on the first line, with or with
   expect(document.querySelector('.h-4')).toBeNull();
 });
 
+test('a lead status stands in its own slot before the title, moves the hover fade in with it, and opens no second line', async () => {
+  const leadStatus = <span data-lead-status />;
+  const titleOf = () => document.querySelector('[data-lead-status]')?.parentElement?.nextElementSibling;
+  for (const compact of [true, false]) {
+    await act(async () => renderRow(compact, false, { leadStatus }));
+    expect(titleOf()?.textContent).toBe(title);
+    expect(titleOf()?.className).toContain('[--oc-actions-inset:1.125rem]');
+    expect(document.querySelector('.h-4')).toBeNull();
+  }
+  // Beside a title mark, the title starts after both.
+  const titleMark = <span data-title-mark />;
+  await act(async () => renderRow(false, false, { leadStatus, titleMark }));
+  expect(document.querySelector('[data-title-mark]')?.nextElementSibling?.className).toContain('[--oc-actions-inset:2.25rem]');
+  // Without one, the title keeps its own start and the row has no empty slot.
+  await act(async () => renderRow(true));
+  expect(document.querySelector('[class*="h-3.5"]')).toBeNull();
+  expect(document.querySelector('[class*="--oc-actions-inset"]')).toBeNull();
+});
+
 test('a branch name opens its line without an icon, and the chevron sits over it on hover', async () => {
   const toggle = <button data-toggle>Expand</button>;
   for (const withProject of [false, true]) {

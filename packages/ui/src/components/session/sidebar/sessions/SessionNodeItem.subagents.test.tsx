@@ -3,6 +3,8 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
 import { I18nProvider } from '@/lib/i18n';
+import { getRuntimeKey } from '@/lib/runtime-switch';
+import { getPinnedSessionKey } from '@/lib/sessionPins';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { ChildStoreManager } from '@/sync/child-store';
@@ -224,9 +226,32 @@ test('in multi-select the badge is a plain mark, and a click on it selects the r
   expect(host.querySelector<HTMLElement>(PERMISSION_BADGE)).toBeNull();
   const mark = host.querySelector<HTMLElement>('[aria-label="Permission required"]');
   expect(mark?.tagName).toBe('SPAN');
+  // Passive or not, the mark stays out of what hides under the hover actions.
+  const row = host.querySelector('[data-session-row]');
+  for (let element = mark?.parentElement; element && element !== row; element = element.parentElement) {
+    expect(element.className).not.toContain('group-hover:opacity-0');
+  }
   await click(mark);
   expect(selected).toEqual([]);
   expect(useSessionMultiSelectStore.getState().selectedIds.has('ses_parent')).toBe(true);
+});
+
+const rowTitle = () => Array.from(host.querySelectorAll('[data-session-row-main] div'))
+  .find((node) => node.getAttribute('dir') === 'auto' && node.textContent === 'Ship the release');
+
+test('a project row marks its state before the title and a zone row at the end, and both titles rest at full strength', async () => {
+  const pinned = { ...rowProps(), pinnedSessionIds: new Set([getPinnedSessionKey(getRuntimeKey(), '/project-a', 'ses_parent') ?? '']) };
+  await render(pinned);
+  const pin = host.querySelector('[aria-label="Pinned session"]');
+  expect(pin).not.toBeNull();
+  expect(rowTitle()?.previousElementSibling?.contains(pin ?? null)).toBe(true);
+  expect(rowTitle()?.className).toContain('text-foreground');
+  expect(rowTitle()?.className).not.toContain('oc-title-rest');
+
+  await render({ ...pinned, renderContext: 'tree-chat' });
+  expect(rowTitle()?.nextElementSibling?.contains(host.querySelector('[aria-label="Pinned session"]'))).toBe(true);
+  expect(rowTitle()?.className).toContain('text-foreground');
+  expect(rowTitle()?.className).not.toContain('oc-title-rest');
 });
 
 test('the row stands in for an open session it hides, and only for that one', async () => {

@@ -215,7 +215,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
   const { isRowSelected, selectionModeEnabled } = interactions;
   const pendingBadgeCount = (hasPendingPermission ? 1 : 0) + (hasPendingForm ? 1 : 0);
   const badgesOpenRequests = !selectionModeEnabled;
-  const badgesAtRowEnd = badgesOpenRequests && !isTwoLineRow && pendingBadgeCount > 0;
+  const badgesAtRowEnd = !isTwoLineRow && pendingBadgeCount > 0;
   const hoverRevealsActions = !alwaysShowActions || isVSCode;
   const vscodeRoomBesideBadges = isVSCode && alwaysShowActions && badgesAtRowEnd;
   const actionLayout = resolveSessionRowActionLayout({
@@ -276,6 +276,8 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
   const liveStateMark = isSessionActionPending
     ? <SessionActionSpinner aiRenaming={isAiRenaming} />
     : showStatusMarker && !waitingOnUser ? <SessionActivityIndicator state={turnActivity ?? (isFailed ? 'failed' : 'unread')} tooltip /> : null;
+  const pinnedMark = isPinnedSession && !isSessionActionPending && !hidePinnedMarker ? <PinnedMark /> : null;
+  const statusBeforeTitle = renderContext === 'project';
   const toggleSubsessions = () => toggleParent(expansionKey);
   const treeChevron = hasChildren && !isTwoLineRow
     ? <SessionTreeChevron expanded={isExpanded} onToggle={toggleSubsessions} />
@@ -330,17 +332,16 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
       projectLabel={tooltipProjectLabel}
       title={sessionTitle}
       titleMark={isTwoLineRow && isLead ? <SessionLeadSlot chevron={null} alwaysShowActions={alwaysShowActions} /> : null}
+      leadStatus={statusBeforeTitle ? liveStateMark ?? pinnedMark : null}
       titleClassName={isRowSelected || (isHighlighted && !repeat)
-        ? 'text-interactive-selection-foreground'
-        : isHighlighted
-          ? 'text-foreground'
-          : showUnreadStatus || hasPendingPermission || hasPendingForm
+        ? 'font-medium text-interactive-selection-foreground'
+        : !isHighlighted && (showUnreadStatus || hasPendingPermission || hasPendingForm)
           ? 'font-semibold text-foreground'
-          : isStreaming ? 'text-foreground' : 'oc-title-rest'}
+          : 'font-medium text-foreground'}
       branchLabel={tooltipBranchLabel}
       spaceMark={branchInSpace ? t('sessions.sidebar.group.space') : null}
-      statusDot={liveStateMark}
-      pinnedMarker={isPinnedSession && !isSessionActionPending && !hidePinnedMarker ? <PinnedMark /> : null}
+      statusDot={statusBeforeTitle ? null : liveStateMark}
+      pinnedMarker={statusBeforeTitle ? null : pinnedMark}
       timeSlot={showActivityDuration && !waitingOnUser
         ? <SessionActivityDuration sessionId={session.id} running={isStreaming} className="typography-micro" />
         : null}
