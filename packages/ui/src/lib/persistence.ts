@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { DesktopSettings } from '@/lib/desktop';
 import { useUIStore } from '@/stores/useUIStore';
 import { loadAppearancePreferences, applyAppearancePreferences } from '@/lib/appearancePersistence';
@@ -387,17 +386,6 @@ const settleServerSettings = (sentKeys: SettingsKey[], response: Partial<Desktop
   rememberServerSettings(response);
 };
 
-// The part of a write response that sits beside the settings document.
-const settingsWriteReportSchema = z.object({ droppedKeys: z.array(z.string()).optional() });
-
-/**
- * The sent keys a write response reports as refused (`droppedKeys`, beside the
- * document, never inside it). Absent means none. A key the server only
- * normalised — trimmed, or emptied into "unset" — is stored, so it is not listed.
- */
-const refusedSettingsKeys = (dropped: string[] | undefined, sentKeys: SettingsKey[]): SettingsKey[] => (
-  sentKeys.filter((key) => dropped?.includes(key))
-);
 const withoutRedundantSettings = (changes: Partial<DesktopSettings>): Partial<DesktopSettings> => {
   const next: Partial<DesktopSettings> = {};
   for (const key of settingsKeysOf(changes)) {
@@ -680,13 +668,12 @@ async function _flushSettingsUpdate({ keepalive = false }: { keepalive?: boolean
           const updated = sanitizeWebSettings(response);
           if (!isSettingsRuntimeContextCurrent(context)) return;
           if (updated) {
-            const refused = refusedSettingsKeys(settingsWriteReportSchema.safeParse(response).data?.droppedKeys, settingsKeysOf(changes));
             settleServerSettings(settingsKeysOf(changes), updated);
             const reconciled = _settingsMutationTracker.reconcile(updated, operation);
             applyServerSettings(reconciled);
             dispatchSettingsSynced(reconciled, false);
             _settingsCache = null;
-            ok = refused.length === 0;
+            ok = true;
           }
           if (!updated) forgetSentSettings();
           dispatchSettingsSaveState(ok ? 'saved' : 'error');
@@ -721,13 +708,12 @@ async function _flushSettingsUpdate({ keepalive = false }: { keepalive?: boolean
         const updated = sanitizeWebSettings(body);
         if (!isSettingsRuntimeContextCurrent(context)) return;
         if (updated) {
-          const refused = refusedSettingsKeys(settingsWriteReportSchema.safeParse(body).data?.droppedKeys, settingsKeysOf(changes));
           settleServerSettings(settingsKeysOf(changes), updated);
           const reconciled = _settingsMutationTracker.reconcile(updated, operation);
           applyServerSettings(reconciled);
           dispatchSettingsSynced(reconciled, false);
-          ok = refused.length === 0;
-          dispatchSettingsSaveState(ok ? 'saved' : 'error');
+          ok = true;
+          dispatchSettingsSaveState('saved');
           _settingsCache = null;
         } else {
           forgetSentSettings();

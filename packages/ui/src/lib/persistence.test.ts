@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+﻿import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import type { RuntimeAPIs, SettingsPayload } from '@/lib/api/types';
 import { registerRuntimeAPIs } from '@/contexts/runtimeAPIRegistry';
@@ -126,7 +126,7 @@ const deferred = <T>() => {
 };
 
 const registerSettingsApi = (
-  save: (changes: Partial<SettingsPayload>, options?: { keepalive?: boolean }) => Promise<SettingsPayload & { droppedKeys?: string[] }>,
+  save: (changes: Partial<SettingsPayload>, options?: { keepalive?: boolean }) => Promise<SettingsPayload>,
   load: () => Promise<{ settings: SettingsPayload; source: 'web' | 'vscode' }> = async () => ({ settings: {}, source: 'web' }),
 ): void => {
   registerRuntimeAPIs({
@@ -138,7 +138,7 @@ const registerSettingsApi = (
   } as unknown as RuntimeAPIs);
 };
 
-const registerSettingsSave = (save: (changes: Partial<SettingsPayload>, options?: { keepalive?: boolean }) => Promise<SettingsPayload & { droppedKeys?: string[] }>): void => {
+const registerSettingsSave = (save: (changes: Partial<SettingsPayload>, options?: { keepalive?: boolean }) => Promise<SettingsPayload>): void => {
   registerSettingsApi(save);
 };
 
@@ -1546,81 +1546,35 @@ describe('updateDesktopSettings', () => {
     }
   });
 
-  test('a sent key the server reports in droppedKeys resolves not ok, reports an error and is sent again', async () => {
+  test('a save the server refuses resolves not ok, reports an error and is sent again', async () => {
     getWindow();
     invalidateSettingsCache();
-    const saveCalls: Array<Partial<SettingsPayload>> = [];
-    let dropped = true;
-    registerSettingsSave(async (changes) => {
-      saveCalls.push(changes);
-      return dropped ? { droppedKeys: ['defaultModel'] } : { ...changes };
-    });
+    const previousFetch = globalThis.fetch;
+    const bodies: unknown[] = [];
+    let refuse = true;
+    const answerFromServer: typeof fetch = async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return refuse
+        ? new Response('{}', { status: 400, headers: { 'Content-Type': 'application/json' } })
+        : new Response(String(init?.body), { headers: { 'Content-Type': 'application/json' } });
+    };
     const states: string[] = [];
     const unsubscribe = subscribeToSettingsSaveState(() => {
       states.push(getSettingsSaveState());
     });
-
-    try {
-      const refused = await updateDesktopSettings({ defaultModel: 'provider/m20' });
-      expect(refused).toEqual({ ok: false });
-      expect(states).toEqual(['saving', 'error']);
-
-      dropped = false;
-      expect(await updateDesktopSettings({ defaultModel: 'provider/m20' })).toEqual({ ok: true });
-      expect(saveCalls).toEqual([{ defaultModel: 'provider/m20' }, { defaultModel: 'provider/m20' }]);
-    } finally {
-      unsubscribe();
-    }
-  });
-
-  test('droppedKeys over HTTP resolves not ok for the refused key only and stays out of the settings', async () => {
-    getWindow();
-    invalidateSettingsCache();
-    const previousFetch = globalThis.fetch;
-    const syncedSettings: SettingsPayload[] = [];
-    const handleSettingsSynced = (event: Event) => {
-      if (event instanceof CustomEvent) syncedSettings.push(event.detail.settings);
-    };
-    const answerFromServer: typeof fetch = async () => new Response(
-      JSON.stringify({ defaultAgent: 'build', droppedKeys: ['defaultModel'] }),
-      { headers: { 'Content-Type': 'application/json' } },
-    );
-    getWindow().addEventListener('openchamber:settings-synced', handleSettingsSynced);
     try {
       globalThis.fetch = answerFromServer;
 
-      const result = await updateDesktopSettings({ defaultModel: 'provider/m21', defaultAgent: 'build' });
+      expect(await updateDesktopSettings({ defaultModel: 'provider/m20' })).toEqual({ ok: false });
+      expect(states).toEqual(['saving', 'error']);
 
-      expect(result).toEqual({ ok: false });
-      expect(syncedSettings.at(-1)).toEqual({ defaultAgent: 'build' });
-      // The stored key is known to the server; the refused one is not.
-      expect(await updateDesktopSettings({ defaultAgent: 'build' })).toEqual({ ok: true });
+      refuse = false;
+      expect(await updateDesktopSettings({ defaultModel: 'provider/m20' })).toEqual({ ok: true });
+      expect(bodies).toEqual([{ defaultModel: 'provider/m20' }, { defaultModel: 'provider/m20' }]);
     } finally {
-      getWindow().removeEventListener('openchamber:settings-synced', handleSettingsSynced);
+      unsubscribe();
       globalThis.fetch = previousFetch;
     }
-  });
-
-  test('a refused key whose old value the server echoes keeps that value known', async () => {
-    getWindow();
-    invalidateSettingsCache();
-    const saveCalls: Array<Partial<SettingsPayload>> = [];
-    registerSettingsApi(async (changes) => {
-      saveCalls.push(changes);
-      // Refused, and the document still carries the old value (legacy copy).
-      return { defaultModel: 'provider/old', droppedKeys: ['defaultModel'] };
-    }, async () => ({
-      settings: { defaultModel: 'provider/old', draftStartersCraftGoalAdded: true, draftStartersScheduleTaskAdded: true },
-      source: 'web',
-    }));
-    await syncDesktopSettings();
-
-    expect(await updateDesktopSettings({ defaultModel: 'provider/new' })).toEqual({ ok: false });
-    expect(saveCalls).toEqual([{ defaultModel: 'provider/new' }]);
-
-    // The server still holds the old value, so writing it back needs no request.
-    expect(await updateDesktopSettings({ defaultModel: 'provider/old' })).toEqual({ ok: true });
-    expect(saveCalls).toHaveLength(1);
   });
 
   test('a value the server normalised away is still a successful write', async () => {
@@ -1749,7 +1703,7 @@ describe('unload lifecycle flush (#2197)', () => {
     getWindow().dispatchEvent(new Event('pagehide'));
 
     // The flush must hand the pending changes to the settings backend
-    // synchronously inside the lifecycle listener — an unloading window has
+    // synchronously inside the lifecycle listener â€” an unloading window has
     // no later turn for the debounce timer.
     expect(saveCalls).toEqual([{ showDeletionDialog: false }]);
 
