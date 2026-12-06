@@ -51,7 +51,15 @@ Behavior only normalizes the submitted prompt if the user has not changed it.
 
 Scope reconciliation to the selected entity and Settings directory. Selecting
 another entity hydrates its form, and an older save completion must not replace
-its baseline. Runtime endpoint changes remount Settings through the keyed
+its baseline. Until the newly selected agent's config has been read, its
+form stays disabled: the fields still show the previous agent, a save has no
+baseline to compare against, and the read would overwrite whatever was typed, so
+an edit made then was lost or written next to stale values (the
+`agents.edit.autosave` and `agents.model.override-clear` failures under load). The model picker is disabled with it, a save checks the same
+readiness, and opening a new-agent draft clears it, so coming back to an agent
+waits for that agent to be read again. A read that fails says so with Retry and
+keeps the form disabled: saving fields that were never read would overwrite the
+agent's file with whatever the form still showed. Runtime endpoint changes remount Settings through the keyed
 `SyncProvider` in `App.tsx`.
 
 ### Creating an entity
@@ -114,6 +122,35 @@ which showed "Connect provider" with only the custom provider card; the read
 first waits for the location's plugins (`requireLocationPlugins`, up to 5 s)
 and fails rather than returning an empty catalog.
 
+### Why the block notice reads each config document
+
+A `provider.use` deny removes the provider from OpenCode's model and provider
+lists. The grid takes names from configured providers and connected provider
+integrations, since the integration list also includes unconnected entries.
+The selected project's config documents give the deciding rule and its file.
+Policy and integration reads belong to the selected project and runtime.
+The reads are independent so configured providers can still show when the
+integrations read fails.
+
+The names come from connected model sources, plus OpenCode Zen signed out,
+which still activates its free models without a connection. Zen and Claude Agent
+also register a web search provider under their integration ID, and a
+`provider.use` deny leaves that search provider in place, so the search list
+alone does not mark an integration as search-only. OpenCode's built-in search
+integrations (Exa, Tavily and the like) carry no search metadata and leave the
+search list under a `websearch.use` deny or in a cold location, so they are
+named and stay out.
+
+OpenCode translates the app's Disable action to an exact `provider.use` deny.
+An exact deny waits for the Disabled providers list to identify its owner.
+Entries in that list keep their Enable action. Disable is offered only after
+that list was read; a runtime without the route (VS Code, which has no disable
+route, or a server answering 404) offers no Disable and treats every exact deny
+as a config rule, while a pending or failed read hides both. A failed refresh
+keeps the entries already listed, so their Enable action stays reachable.
+After Enable, OpenCode keeps the old exact deny until it reloads the config, so
+that provider's exact deny stays unattributed until the next list read.
+
 After saving a custom provider, OpenCode accepts its key only once that location
 has loaded the new provider, and a location nobody opened yet first waits for
 its plugins to start: 5.6 s with a plugin that takes 5 s, past the old 3.75 s of
@@ -158,6 +195,30 @@ OpenCode takes from the environment or the config, or credentials on the
 server machine, mark their own card In use, or the key card when the provider
 has no card of that kind. In enterprise mode the cards keep the stored accounts and
 offer nothing new.
+
+OpenCode Go keeps keys under its own `opencode-go` integration, and reads only
+the Console's `opencode` integration once a Console account serves it. So
+while that holds, the key card saves into the Console integration
+(`getKeyIntegrationId`), where the key lists beside the sign-ins with its own
+Use. A key stranded under `opencode-go` from before keeps its Use too: the
+server moves it among the Console accounts when picked
+(`packages/web/server/lib/guests/provider-accounts.ts`). VS Code has no such
+server and the native mobile app can meet an older one, so there a stranded
+key reads "not in use" (`serverMovesStrandedKeys`). Other providers the
+Console routes keep their key under their own integration: that key belongs to
+another service than the Console's gateway.
+
+The usage-limit checkbox reads "Use the next account…" for a provider the
+Console serves, where failover borrows the next account and the active one
+stays, and "Switch accounts…" elsewhere, where the next account becomes
+active (`borrowsAccountsOnLimit`,
+`packages/web/server/lib/limit-failover/DOCUMENTATION.md`).
+
+Accounts in one card that share a name show the day each was added under the
+name ("Signed in · added Oct 22, 2026"); two sign-ins to one Console workspace
+both carry the workspace's name. OpenCode does not report when a credential
+was made, so the day is read from its id (`ascendingIdCreatedAt`), which keeps
+the low bits of the creation clock and is right for 2.2 years.
 
 The cards replaced a separate account list over an "Add account" panel that
 stacked the key form and the sign-in buttons. That panel read as steps to
@@ -205,7 +266,7 @@ maintainer decision; never add a recurring refresh). Provider metadata wins
 field by field and models.dev fills the gaps. Discovery failure never removes
 rows or blocks saving.
 
-The custom-provider form recognizes the bundled OpenCode adapters for its three protocols, including `anthropic-compatible`. An edit keeps the stored bundled provider package while its protocol stays the same. Changing the protocol selects that protocol's default AI SDK package. The live catalog fills missing display fields but never supplies a package to persist; retained model packages belong to the server's merge.
+The custom-provider form recognizes the bundled OpenCode adapters for its three protocols, including `anthropic-compatible`. An edit keeps the stored bundled provider package while its protocol stays the same. A stored package the form has no protocol for, such as a hand-written `@opencode/ai/providers/google`, is kept the same way (the protocol field shows Chat Completions), and a reasoning level typed for it is saved as a bare id, since the form knows no settings spelled for that adapter; the server accepts such a package only as the value already stored. While the stored entry is unread, the form keeps such a package from the live provider too: OpenCode reports a built-in implementation for an `aisdk:` package, so a built-in live package says nothing about the stored one, but a package outside the form's list is the stored one. A bundled package spelled with `aisdk:` is a broken earlier save and is replaced by the protocol's adapter. Picking a protocol selects that protocol's default AI SDK package and drops a kept package the form has no protocol for, Chat Completions included, since the picker shows Chat Completions for it (`custom-provider-package.ts`). The live catalog fills missing display fields but never supplies a package to persist; retained model packages belong to the server's merge.
 
 The custom-provider form has a "Client certificate" section (certificate,
 private key, passphrase) for gateways that require mutual TLS; "Find models"
@@ -267,7 +328,13 @@ checked nor sent, so a value the form would refuse never blocks saving other
 fields, and a form left open in another window cannot restore a price cleared
 since. Clearing all four sends `cost: null`, and only for a row that showed a
 stored price; a row whose entry the form could not read sends nothing, so the
-server keeps what is there. A stored list with context-size tiers shows its base
+server keeps what is there. A model added from "Find models" arrives with the
+price its gateway declares, filling the same four fields once, and saves through
+that same path like a typed price. Discovery and saved config are read by
+different parsers: a discovered price (`providers/discovered-model.ts`) is used only when it is a complete
+non-negative base price (input and output, with optional cache amounts), and
+anything else leaves that row's price fields empty while the model stays
+selectable; a gateway's tiered price is not imported. A stored list with context-size tiers shows its base
 entry (the one without `tier`); a new base price keeps the tiers, a lone tier
 included, and clearing removes only the base price: tiers the form does not show
 are never deleted, and with no tiers the whole `cost` goes. A cleared price is
@@ -340,6 +407,15 @@ runtime is ignored.
 ### Why an edit keeps the stored provider adapter
 
 Two adapters can implement the same API protocol and still load through different OpenCode paths. Replacing a bundled adapter with the form's AI SDK default during an unrelated edit changes the provider the user configured.
+
+### Why a discovered price has no stored baseline
+
+A model added from "Find models" fills the row's price fields from the cost its
+gateway declares, but leaves the row's saved baseline empty, so a save writes
+that price. Reusing the stored-price path would mark it unchanged and send
+nothing, because "unchanged" there means the config already holds it. The
+baseline also stays the only source for showing a price: what OpenCode resolved
+from the canonical provider is never copied into a discovered row either.
 
 ### Why runtime-only MCP rows wait for the config read
 
@@ -1006,7 +1082,7 @@ that deletes the tunnels the page never read.
 - A provider routes through one integration. Credentials under another integration stay removable but cannot be selected for that provider; environment-backed credentials cannot be removed here.
 - A single usable account has no Use action. Its Active mark still distinguishes it from other unusable stored accounts.
 - Automatic account switching is opt-in per provider because another account can intentionally belong to work. Updates start from the latest stored list to preserve other providers' choices.
-- Provider-policy warnings require known config and Console status. Console workspace policies are absent from config reads, so a connected Console prevents a definite claim that policy is missing.
+- Provider-policy warnings require a successful policy read. That read includes a connected Console workspace's config document, so a read without a `provider.use` deny is a definite claim that policy is missing.
 - Disabled providers remain reachable because OpenCode omits them from its live list. Source-read failure removes only the Project chip, and uncertain credentials never hide a configured custom provider's model editor.
 
 ### MCP and source control
@@ -1030,7 +1106,8 @@ that deletes the tunnels the page never read.
 
 ### Desktop, models and status
 
-- Either desktop Save + restart action writes every pending restart draft together. Invalid network drafts block restart so another section's restart cannot discard them.
+- Either desktop restart action (the network section's Save + restart, Restart now under a changed app option) writes every pending restart draft together. Invalid network drafts block restart so another section's restart cannot discard them. Restart now appears only under the option that changed, so a section at rest shows no disabled button.
+- The Server section exists only while the desktop server runs as its own process; otherwise Start at login stays in Desktop app. Its status says loading, running since, restarting, not responding or unavailable, and an unanswered status read is "unavailable", never "running".
 - The network password is write-only and omitted when unchanged. LAN access requires a valid password draft, and enterprise restrictions remain server-enforced.
 - Global Mini Chat and Quake combos participate in in-app conflict checks. Replacement releases an in-app binding only after the global combo is stored, preserving the working action on failure.
 - Releasing a global combo stores it as unassigned because clearing the setting restores its default and takes the combo back.

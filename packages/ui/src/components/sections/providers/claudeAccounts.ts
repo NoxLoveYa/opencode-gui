@@ -186,10 +186,10 @@ export const toClaudeAccountsView = (state: ClaudeAccountsState): ClaudeAccounts
 
 /**
  * Reads the saved logins while `enabled`, and again when `revision` changes
- * (a credential changed). A failed read is its own state; the last good view
+ * (the integration list was read again). A failed read is its own state; the last good view
  * stays on screen until the next read lands.
  */
-export const useClaudeAccounts = (enabled: boolean, revision: number) => {
+export const useClaudeAccounts = (enabled: boolean, revision: unknown) => {
   const [view, setView] = React.useState<ClaudeAccountsView>({ status: 'loading' });
   const [reads, setReads] = React.useState(0);
   const refresh = React.useCallback(() => setReads((count) => count + 1), []);

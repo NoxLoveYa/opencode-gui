@@ -5,10 +5,10 @@ import type { SyncEvent } from "@/lib/opencode/events"
 import type { FormRequest, PermissionRequest, Session } from "@/lib/opencode/model"
 
 // The sync layer announces what waits for the user and how a turn ended. These
-// tests pin which events reach the sounds module: only live events do, and a
-// request the server may answer by itself stays silent until it is left for the user.
+// tests pin which events reach the sounds module: only live events do. OpenCode
+// answers an automatically answered permission before it is asked, so it never arrives.
 
-// The mode the server answers the session's permission requests in: `auto` is answered without the user.
+// The mode of the session's permission requests, which VS Code's extension host reads to answer them.
 let sessionMode: "ask" | "auto" = "ask"
 
 mock.module("@/components/ui", () => ({
@@ -59,10 +59,6 @@ const session = (id: string, patch: Partial<Session> = {}): Session => ({
 })
 
 const asked = (id: string): SyncEvent => ({ type: "permission.asked", properties: permission(id) })
-const leftForUser = (permissionId: string): SyncEvent => ({
-  type: "openchamber.permission-left-for-user",
-  properties: { permissionId, sessionId: "ses_a", directory: "/repo" },
-})
 
 describe("sounds announced by the sync layer", () => {
   const announced: Array<{ kind: string; requestId: string; sessionId: string; directory: string }> = []
@@ -119,39 +115,7 @@ describe("sounds announced by the sync layer", () => {
       })
     })
 
-    // Request ids are module state in the sync layer, so each test names its own.
-    test(`announces a request the server left for the user once, in ${where}`, () => {
-      const id = `per_held_${store}`
-      setSessionMode("auto")
-      withDirectory({ store }, (send) => {
-        send(asked(id))
-        expect(announced).toEqual([])
-
-        send(leftForUser(id))
-        send(leftForUser(id))
-        expect(announced.map((request) => request.requestId)).toEqual([id])
-      })
-    })
-
-    test(`never announces a request that was answered automatically, in ${where}`, () => {
-      const id = `per_auto_${store}`
-      setSessionMode("auto")
-      withDirectory({ store }, (send) => {
-        send(asked(id))
-        send({ type: "permission.replied", properties: { sessionID: "ses_a", requestID: id } })
-        expect(announced).toEqual([])
-      })
-    })
   }
-
-  test("announces a request whose left-for-user report arrived first", () => {
-    setSessionMode("auto")
-    withDirectory({ store: true }, (send) => {
-      send(leftForUser("per_early"))
-      send(asked("per_early"))
-      expect(announced.map((request) => request.requestId)).toEqual(["per_early"])
-    })
-  })
 
   test("reports how a turn ended from the idle and error events", () => {
     withDirectory({ store: true }, (send) => {

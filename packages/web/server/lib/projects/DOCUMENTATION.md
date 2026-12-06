@@ -61,7 +61,16 @@ served. It is never treated as "no shared setup". `resolveSharedPlansDir`
 throws `shared_config_invalid` when that file leaves the plans folder unknown
 (unreadable, not JSON, an unsupported version, or an invalid `plansDir`): the
 default folder there would show and change the wrong plans. A mistake in another
-key leaves the folder known.
+key leaves the folder known. The folder must also lead somewhere inside the
+project's real root (`plans-directory.ts`): every existing part of its path is
+resolved through symbolic links on each call, a part still to be created hangs
+under a resolved parent, and a folder that resolves outside, or through a
+dangling link, throws `plans_dir_outside_project`. A link that stays inside the
+project is followed; the returned path keeps the registered project path. This
+guards against links a repository carries, checked on every operation; a link
+swapped into a parent folder between that check and the file operation is not
+caught, because Node's `fs` has no `openat`-style calls to pin a verified
+directory, and pinning it by real path would change the paths the panel shows.
 
 ### Writing the shared file
 
@@ -116,17 +125,13 @@ in `packages/ui/src/lib/sharedTrustConfirmation.ts`).
 
 ## Modules
 
-`session-directory.js` serves `POST /api/projects/session-directory` for a
+`session-directory.ts` serves `POST /api/projects/session-directory` for a
 session's unregistered host destination. It validates the directory, verifies
 the session still lives there, and checks the existing OpenCode fingerprint
 trust before appending. Empty configurations and already trusted fingerprints
-need no new answer. Untrusted code answers 403 `opencode_trust_required`; a
-changed destination answers 409; failed writes answer 503. A session OpenCode
-recorded under a symlinked spelling of the folder (`/tmp` for `/private/tmp`)
-is no changed destination: after registering, the route moves it in OpenCode
-to the canonical folder. The answer always names the session's canonical
-folder as `directory`. It creates no folder,
-runs no project code, and never changes active-project or directory pointers.
+need no new answer. Untrusted code answers 403 `opencode_trust_required` and names the path to approve. The route checks the recorded and canonical spellings of a symlinked path before registering or moving the session. Success returns the canonical `directory`. A changed destination answers 409 and failed writes answer 503.
+
+The route creates no folder, runs no project code, and never changes active-project or directory pointers.
 A destination inside a registered project returns that project. A linked
 worktree whose repository (the trust assessment's `repositoryKey`) matches a
 registered project's also returns that project, appends nothing, and emits
@@ -145,6 +150,18 @@ through its workspace-folder bridge instead.
 
 `project-directory-runtime.js` resolves and validates the project directory of
 a request, from the request itself or from settings.
+
+`restorable-workspace.ts` judges whether a saved directory is still a place to
+restore after a restart (`restorable`, `stale` or `unknown`); the warmup in
+`../opencode/default-directory.ts` acts on it. It resolves and refuses the path
+the way the server does before it reads anything, and the nearest `.git` at or
+above the folder decides first: a directory or a pointer whose Git directory
+exists keeps it, a pointer whose Git directory is gone makes it `stale`. The
+pointer is read as Git reads it (`../git/gitfile.ts`): spaces in the path are
+part of it. Without a checkout, a folder at or inside a registered project or a
+chat root is kept under any spelling (symlinks, and case on macOS and Windows),
+any other non-empty folder is kept, and only an empty one is `stale`. Every
+failed probe answers `unknown`, never `stale`.
 
 ### Why registration uses the settings write queue
 
@@ -177,7 +194,7 @@ would lose an intervening append. A malformed registry fails without repair.
 - **The file name is bounded, and so is the folder beside it.** The file is `<projectId>.json` and the per-project folder is `<projectId>/` while the id is at most 200 characters. The 200-character ceiling leaves room in the 255-byte name limit for the atomic-write `.tmp-<pid>-<ms>-<random>` suffix and the `.json.lock` sibling; ids are ASCII, so characters are bytes. A `path_<base64url>` id grows with the checkout path, so a deeply nested project (a path of roughly 150 characters or more) would otherwise get a name beyond the 255-byte limit and every write, lock, and temp file would fail with ENAMETOOLONG. Such an id is stored as `path_sha256_<hex digest of the id>.json` instead, with the folder `path_sha256_<digest>/` beside it (`projectConfigFileStemOf`; every composer of either path goes through it: `project-config.js`, `project-context/runtime.js`, `agent-memory/runtime.js`, and the id migration and orphan recovery in `settings/settings-runtime.js`). The digest keeps the `path_` prefix so orphan recovery skips it. A file an older build managed to write under the long name is still read when the bounded file is missing and is moved to the bounded name by the next write; a malformed one is a read failure, not an empty project. Reading that legacy name treats ENAMETOOLONG as "no such file", because the name may be longer than the filesystem accepts; on the bounded path the same error is a real failure of the projects directory. A folder an older build created under the raw id (possible only for ids of 201 to 255 characters; longer names never got one) is moved into the bounded folder once at startup, by the project id migration in `settings/settings-runtime.js`, with `context.json` merged by entry identity when both exist. The VS Code extension host mirrors both the naming rule and the legacy read-then-move for the file (`bridge-project-setup-runtime.ts`), because a VS Code-only user has no server to do it; it never touches the folder.
 - **The client never composes the path.** `packages/ui/src/lib/openchamberConfig.ts` speaks only HTTP; the same code serves web, desktop, VS Code, and the phone, including a phone on a remote instance.
 - **`OPENCHAMBER_DATA_DIR` moves this directory too.** Every OpenChamber folder hangs off the one root; a custom root gets `projects/`, `themes/`, and `speech-models/` copied in from `~/.config/openchamber` once at startup (copied, not moved: a second instance beside the default one must not strip it) (`lib/data-dir-migration.js`). A scratch server started with its own data dir therefore never touches the real project configs.
-- An explicit project directory retains its pre-realpath spelling alongside the canonical directory because file-tree requests can name paths under a symlinked project root. With no explicit directory, the UI's `lastDirectory` precedes the sidebar's active project because navigation can leave that project selection stale.
+- An explicit project directory retains its pre-realpath spelling alongside the canonical directory because file-tree requests can name paths under a symlinked project root. With no explicit directory, the UI's `lastDirectory` precedes the sidebar's active project because navigation can leave that project selection stale. A server with no projects whose `lastDirectory` is empty or gone (a deleted chat folder, a recreated container) resolves to `noProjectDirectory`, the chats root OpenCode also runs projectless chats in, when the caller passes `{ orNoProjectDirectory: true }`. Only the agent and command config reads opt in, so an agent's permissions load on such a server. Writes keep the 400: a project-scoped save there would land in the chats root and report success. Filesystem workspace resolution stays out too, because it treats a resolved directory as a project and would drop its projectless limits.
 
 ## TypeScript boundaries
 
@@ -247,7 +264,7 @@ The settings-reader contract requires either the direct reader or its deferred
 getter, preserving late binding during server startup.
 
 ## Public exports (project-directory-runtime.js)
-- `createProjectDirectoryRuntime(dependencies)`: creates runtime for request/project directory candidate normalization and validation. `dependencies.refuseDirectory(candidate)` answers the reason a resolved directory may not be used on this host, or null; `validateDirectoryPath` asks it before it looks at the disk, so a refused directory is never touched and never falls back to another one. The isolated-spaces host refuses `/spaces/...` through it while its switch is on.
+- `createProjectDirectoryRuntime(dependencies)`: creates runtime for request/project directory candidate normalization and validation. `dependencies.refuseDirectory(candidate)` answers the reason a resolved directory may not be used on this host, or null; `validateDirectoryPath` asks it before it looks at the disk, so a refused directory is never touched and never falls back to another one. The isolated-spaces host refuses `/spaces/...` through it while its switch is on. `dependencies.noProjectDirectory` is the last fallback of `resolveProjectDirectory(req, { orNoProjectDirectory: true })` when settings list no projects.
 - Returned API:
   - `resolveDirectoryCandidate(value)`
   - `validateDirectoryPath(candidate)`

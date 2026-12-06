@@ -913,7 +913,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
             return;
         } else if (!recordModel.outranksSaved && shouldPreserveManualModelOverride({
             selectionSource: useConfigStore.getState().selectionSource,
-            savedSessionModel,
+            savedSessionModel, sessionModelPick: recordModel.pick,
             candidate: latestLoadedUserChoice,
         })) {
             if (savedSessionModel) {
@@ -1700,7 +1700,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
     const handleMobileModelApply = (providerId: string, modelId: string) => {
         const result = selection
             ? applyModelSelectionWithVariant(providerId, modelId, resolveModelVariantSelection(providerId, modelId) ?? null)
-            : tryApplyModelSelection(providerId, modelId);
+            : tryApplyModelSelection(providerId, modelId, resolveLiveAgentName() ?? undefined);
         if (result !== 'applied') {
             if (result === 'provider-missing') {
                 console.error('[ModelControls] Provider not available for selection:', providerId);

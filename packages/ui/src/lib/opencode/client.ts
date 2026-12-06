@@ -1,9 +1,9 @@
 
 import { AgentUnavailableError } from "./agent-unavailable-error"
 import { isWindowedChildSession } from "@/lib/windowedChildSession"
-import { PART_SHELLS_CAPABILITY, ROOTS_ONLY_CAPABILITY, ROOTS_ONLY_HEADER, ServerCapabilities } from "./server-capabilities"
+import { ROOTS_ONLY_CAPABILITY, ROOTS_ONLY_HEADER, ServerCapabilities } from "./server-capabilities"
 import { readFolderAgents } from "./folder-agents"
-import { requireLocationPlugins, waitForLocationPlugins } from "./location-plugins"
+import { requireModelCatalogLocations, waitForLocationPlugins } from "./location-plugins"
 import { isLocationNotFoundError } from "./location-errors"
 import { ClientError, OpenCode, type OpenCodeClient } from "@opencode/client"
 import type {
@@ -69,7 +69,6 @@ import { toJsonRecord } from "./json"
 import { projectProviderCatalog, type ProviderCatalog } from "./provider-catalog"
 import { readMessageThroughAncestors } from "./message-ownership"
 import {
-  deniesAnyProvider,
   mergeConfigDocuments,
   projectAgent,
   projectInboxMessage,
@@ -78,6 +77,7 @@ import {
   projectSession,
   projectVcs,
   readIntegrationPolicies,
+  readProviderPolicyConfig,
   type IntegrationPolicy,
 } from "./projection"
 
@@ -767,7 +767,7 @@ class OpencodeService {
 
   async listImageModels(): Promise<Array<{ value: string; name: string; providerID: string }>> {
     const client = this.clientFor(this.currentDirectory)
-    await requireLocationPlugins([client], captureRuntimeInstance())
+    await requireModelCatalogLocations([client], captureRuntimeInstance())
     const models = await call("model.list", () => client.model.list({ types: ["image"] }).then((r) => r.data))
     return models.map((model) => ({ value: `${model.providerID}/${model.modelID}`, name: model.name, providerID: model.providerID }))
   }
@@ -995,7 +995,7 @@ class OpencodeService {
   // external: https://github.com/anomalyco/opencode/tree/v2.3.0/packages/server/src/handlers/message.ts OpenCode supplies next on every nonempty page; a short page is terminal.
   async getSessionMessages(
     id: string,
-    options?: { limit?: number; cursor?: string; order?: "asc" | "desc"; partShells?: boolean },
+    options?: { limit?: number; cursor?: string; order?: "asc" | "desc"; partShells?: boolean; coldWindow?: boolean },
     directory?: string | null,
   ): Promise<MessagePage> {
     const list = (headers?: Record<string, string>) => call("message.list", () =>
@@ -1009,26 +1009,26 @@ class OpencodeService {
         headers ? { headers } : undefined,
       ),
     )
-    let shelled = false
+    let shells: string | undefined
     if (options?.partShells) {
       const isCurrent = captureRuntimeInstance()
-      shelled = await this.capabilities.supports(PART_SHELLS_CAPABILITY)
+      shells = await this.capabilities.messageShellsVersion(PART_SHELLS_VERSION, options.coldWindow)
       if (!isCurrent()) throw new Error("Runtime instance changed")
     }
     let response: Awaited<ReturnType<typeof list>>
-    if (shelled) {
+    if (shells) {
       try {
-        response = await list({ [PART_SHELLS_HEADER]: PART_SHELLS_VERSION })
+        response = await list({ [PART_SHELLS_HEADER]: shells })
       } catch (error) {
         if (isRelayModeActive()) throw error
         response = await list().catch(() => { throw error })
-        this.capabilities.deny(PART_SHELLS_CAPABILITY)
+        shells = this.capabilities.rejectMessageShells()
       }
     } else {
       response = await list()
     }
     const items = projectMessages(response.data, id).map(({ message, parts }) => ({ info: message, parts }))
-    const lastPage = options?.limit !== undefined && items.length < options.limit
+    const lastPage = !("openchamberColdWindow" in response && response.openchamberColdWindow === true) && options?.limit !== undefined && items.length < options.limit
     return {
       items,
       cursor: pageCursor({ ...response.cursor, next: lastPage ? undefined : response.cursor.next }),
@@ -1708,9 +1708,9 @@ class OpencodeService {
     this.configCache.clear()
   }
 
-  async configDeniesAnyProvider(directory?: string | null): Promise<boolean> {
+  async getProviderPolicyConfig(directory: string | null) {
     const entries = await call("config.get", () => this.clientFor(this.resolveDirectory(directory)).config.get())
-    return deniesAnyProvider(entries)
+    return readProviderPolicyConfig(entries)
   }
 
   async getIntegrationPolicies(directory?: string | null): Promise<IntegrationPolicy[]> {
@@ -1782,7 +1782,7 @@ class OpencodeService {
     const request = (async () => {
       const providerClient = isSpaceDirectory(effectiveDirectory) ? this.hostClientOfSpace(effectiveDirectory) : this.clientFor(effectiveDirectory)
       const client = isSpaceDirectoryStopped(effectiveDirectory) ? providerClient : this.clientFor(effectiveDirectory)
-      await requireLocationPlugins([client, providerClient], isCurrent)
+      await requireModelCatalogLocations([client, providerClient], isCurrent)
       const [models, fallback, providers] = await Promise.all([
         call("model.list", () => client.model.list({ types: ["chat", "image"] }).then((r) => r.data)),
         call("model.default", () => client.model.default().then((r) => r.data)).catch(() => undefined),

@@ -21,11 +21,9 @@ Session destination registration is owned by `sync/session-admission.ts`.
 `useProjectsStore.adoptSessionProject` appends only a server-confirmed project,
 or adds a VS Code workspace folder after fingerprint trust has succeeded. It
 never activates a project or replaces the registry from a partial response.
-It answers with the session's folder as the server confirmed it, which differs
-from the requested one when the server moved a symlinked spelling to the
-canonical path. The server serializes this append with settings saves. A failed request leaves
-the list and current navigation unchanged. VS Code workspace-list updates with
-an unchanged active project do not reset the selected directory.
+It returns the folder the server confirmed. If registration requires approval, the store asks for the named folder and retries once without holding a network slot while it waits. Joining a pending registration cannot drop a deliberate open's navigation guard or impose it on an existing background move.
+
+The server serializes this append with settings saves. A failed request leaves the list and current navigation unchanged. VS Code workspace-list updates with an unchanged active project do not reset the selected directory.
 
 A confirmed append also joins the current projects array to the existing
 debounced settings mutation queue. This replaces an older pending manual-add
@@ -95,6 +93,10 @@ A config save announces several catalog kinds. `refreshStoresForCatalogKinds` un
 ### Why provider refreshes keep the composer's directory
 
 An untargeted Chat draft reads the Chats root while Settings can show a project. Refreshing only the active catalog left the mounted Settings list stale after a successful provider connection. Refreshes now include the event locations while retaining the composer's catalog owner; using the ambient project alone would leave the Chat draft stale. OpenCode announces a credential change without a location, so an open Providers page also registers its Settings directory with `subscribeCredentialChanges`, and that directory takes part in both credential reads. Deriving it from the stored Settings project was rejected: it would start that project's MCP servers while no page shows it. The delayed credential read also covers a catalog activated during the wait, once, because its first load can precede model discovery. Reading every known catalog was rejected because each OpenCode read starts that directory's MCP servers.
+
+A global config event also refreshes the provider catalog of the open
+Providers page. Its config policy and provider cards then reflect the same
+edit even when Settings and the composer show different projects.
 
 Models.dev metadata enriches every catalog independently of agent/config
 contents. Catalog events and explicit config reloads retain it. A runtime
@@ -384,6 +386,12 @@ probe keeps it, including before login. A newer directory, settings snapshot,
 or runtime switch retires the probe; a runtime switch during fallback resolution
 also prevents it from changing the directory or persistence.
 
+A runtime switch runs the same probe on the directory it lands in, once the
+home is resolved: the directory remembered for a server can be gone by then (a
+deleted chat folder, a container recreated behind the same URL), and the
+restore has already written it back to that server's settings. A confirmed
+missing path goes to `goToNoProjectDirectory`, which also clears it there.
+
 Nothing about directories is carried from one host to another (the desktop
 host switcher, a mobile instance switch). Four rules hold that:
 
@@ -575,6 +583,12 @@ clear all projections of their session in that runtime. Projection items carry
 attachment metadata only, so `popToInput()` and `takeForSend()` asynchronously
 remove the message on the server and retrieve its complete captured payload.
 
+### Why Send and Edit wait for one row's receipt, and Remove does not
+
+An optimistic row has a temporary ID. Only its enqueue reply identifies the corresponding server item. Send and Edit wait for that receipt. A drag captures a pending source when it starts, then waits only for its endpoints and builds the order from the current queue. Confirmed actions go out immediately. If an unseen admission makes the server refuse the permutation, the store re-reads that owner's queue and tries the move once so the reorder does not wait for an unrelated reply. A newer drop takes precedence over an earlier move that is still waiting or retrying. Remove and reorder keep the target they started with when the user changes chats and stop waiting if the runtime changes.
+
+Remove does not wait. The optimistic row's ID travels with its enqueue as `clientKey`, and Remove cancels that enqueue by key at once (`DELETE .../enqueues/:clientKey`), whether or not the server has admitted it. A reply that is held or lost therefore cannot let a removed message reach the agent, and the key names one enqueue, so an identical message queued beside it stays. While the cancel is in flight the store hides server items carrying that key, so an acceptance broadcast or the enqueue reply does not show the row again; once the cancel settles, the server's queue is authoritative. An enqueue reply whose revision the session already shows (its admission broadcast came first) is not applied again, so a row removed by its server ID in between does not come back. A cancel refused with `409` (delivery already started) re-reads the queue, which then shows the row being sent. A removed row's failed enqueue reply hands no draft back. Waiting for the receipt and deleting by server ID was rejected: the intent then depended on a reply that can be lost after admission, and the message went out at the end of the turn. That path remains only as the fallback when the server has no cancel route.
+
 `lib/messages/queuedMessagePreview.ts` derives the queue row from typed text,
 then attached comments/context, then the first filename. The store sends a
 bounded `contextPreview` with the captured item so server projections can show
@@ -645,7 +659,7 @@ Global refresh rules:
 
 With 3,400 sessions a full 45-second poll downloaded 7 pages and about 4.75 MB, even when nothing changed. Live events cover every session the server's OpenCode creates. Reading the newest-updated head after a stream gap discovers creations the gap hid at a cost bounded by recent changes; complete snapshots on startup, return from hidden state, and every 10 minutes retain recovery for missed deletions. Only their committed snapshot can prove absence. The poll's schedule is in `sync/DOCUMENTATION.md` (*Global session list*).
 
-Permission auto-accept policy is authoritative in the active Web server or VS Code extension host. Owner snapshots carry a monotonic revision; the UI rejects lower revisions and any hydration or mutation completion captured before a runtime reset. Persisted UI policy is not live authority. A session in an isolated space has its mode in that space's own server, which answers its requests: `spaceModes` keeps each space's policy apart from the host's `modes`, a mode set for such a session is sent to the space, and `getSessionMode` reads the policy of the space the session's directory lies in. Each space numbers its own revisions. `sync/permission-mode-sync.ts` reads a space's policy when the space first appears in the spaces store, and `onSpacePermissionStream` in sync-context reads it again when the host announces `openchamber:space-permission-stream`; the host forwards a space's changes marked with `spaceId`. The version-2 store retains an old unscoped policy only as a one-runtime legacy migration candidate, then removes it after successful migration.
+A session's permission mode lives in its OpenCode record (`metadata.permissions.mode`); `permissionStore.getSessionMode` reads the session's own mode, else its nearest parent's, from the sync stores and the global sessions cache, and `setSessionMode` writes the session's metadata through `patchSessionMetadata`, showing the chosen mode in `pending` until the write lands and the old one again when it fails. A session of an isolated space is written through the same route into its space. VS Code keeps the extension host's on/off snapshot (`modes`, `hydrate`, `applySnapshot`) with a monotonic revision; the UI rejects lower revisions and any completion captured before a runtime reset. The version-2 store retains an old unscoped VS Code policy only as a one-runtime legacy migration candidate, then removes it after successful migration.
 
 Shared safe storage treats durable failures per key. A quota or access failure creates an ephemeral override or tombstone for that key without disabling reads and writes for unrelated keys; later writes retry the durable backend. Deferred adapters retain failed operations for a later flush, and malformed Zustand JSON is removed and treated as missing so hydration can recover.
 

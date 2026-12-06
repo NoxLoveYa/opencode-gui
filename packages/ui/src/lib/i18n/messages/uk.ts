@@ -18,6 +18,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { themePackageI18n } from './theme-package.i18n';
 import { connectionUnavailableI18n } from './connection-unavailable.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
@@ -29,6 +30,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { soundsI18n } from './sounds.i18n';
 import { heapSnapshotI18n } from './heap-snapshot.i18n';
@@ -39,6 +41,7 @@ import { receivedPagesI18n } from './received-pages.i18n';
 import { memoryDreamingI18n } from './memory-dreaming.i18n';
 import { usageToolI18n } from './usage-tool.i18n';
 import { externalOpenCodePluginI18n } from './external-opencode-plugin.i18n';
+import { enterpriseAgentPolicyI18n } from './enterprise-agent-policy.i18n';
 import { openchamberToolsLayoutI18n } from './openchamber-tools-layout.i18n';
 import { openchamberToolOutputI18n } from './openchamber-tool-output.i18n';
 import { opencodeToolOutputI18n } from './opencode-tool-output.i18n';
@@ -75,6 +78,8 @@ import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
+import { workflowsPanelI18n } from './workflows-panel.i18n';
+import { workflowWebhooksI18n } from './workflow-webhooks.i18n';
 import { subagentsI18n } from './subagents.i18n';
 import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
@@ -187,7 +192,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.hydration.identity': 'Ідентичність для цього сервера',
   'gitView.hydration.authorizationNeeded': 'Деякі сабмодулі чи LFS-файли лежать на серверах, куди OpenChamber поки не дістає. Виберіть ідентичність для кожного й завантажте ще раз.',
   'gitView.hydration.chooseEndpoint': 'Виберіть сервер',
-  'gitView.hydration.lfsMissing': 'Git LFS не встановлено. Встановіть git-lfs і завантажте ще раз.',
+  'gitView.hydration.lfsMissing': 'За потреби встановіть Git LFS на сервері. Виконайте git lfs install від імені користувача, під яким працює OpenChamber, і повторіть завантаження.',
   'gitView.hydration.kind.submodule': 'Підмодуль',
   'gitView.hydration.kind.lfs': 'Git LFS',
   'gitView.hydration.status.succeeded': 'Завершено',
@@ -195,7 +200,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.hydration.status.cancelled': 'Скасовано',
   'gitView.hydration.status.authorization-required': 'Потрібна авторизація',
   'gitView.hydration.status.invalid': 'Некоректна конфігурація',
-  'gitView.hydration.status.client-missing': 'Git LFS не встановлено',
+  'gitView.hydration.status.client-missing': 'Потрібно налаштувати Git LFS',
   'gitView.hydration.status.not-needed': 'Не потрібно',
   'gitView.publish.title': 'Опублікувати',
   'gitView.publish.pushTo': 'Push у…',
@@ -237,6 +242,7 @@ export const dict: Record<I18nKey, string> = {
   ...uiBlocksI18n.uk,
   ...updateDialogCanaryI18n.uk, ...updateIdleI18n.uk,
   ...aboutReleaseNotesI18n.uk,
+  ...themePackageI18n.uk,
   ...connectionUnavailableI18n.uk,
   ...updateCheckErrorsI18n.uk,
   ...secretRequestI18n.uk,
@@ -248,6 +254,7 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n.uk,
   ...sessionCostI18n.uk,
   ...connectionHeartbeatI18n.uk,
+  ...openCodeProxyI18n.uk,
   ...compactionSettingsI18n.uk,
   ...soundsI18n.uk,
   ...heapSnapshotI18n.uk,
@@ -258,6 +265,7 @@ export const dict: Record<I18nKey, string> = {
   ...memoryDreamingI18n.uk,
   ...usageToolI18n.uk,
   ...externalOpenCodePluginI18n.uk,
+  ...enterpriseAgentPolicyI18n.uk,
   ...openchamberToolsLayoutI18n.uk,
   ...openchamberToolOutputI18n.uk,
   ...opencodeToolOutputI18n.uk,
@@ -293,6 +301,8 @@ export const dict: Record<I18nKey, string> = {
   ...chatExchangeI18n['uk'],
   ...integrateConflictI18n['uk'],
   ...workflowsI18n['uk'],
+  ...workflowsPanelI18n['uk'],
+  ...workflowWebhooksI18n['uk'],
   ...subagentsI18n['uk'],
   ...sessionReferencesI18n['uk'],
   ...guestStatusViewI18n['uk'],
@@ -492,6 +502,7 @@ export const dict: Record<I18nKey, string> = {
   "mobile.sessions.showMore": "Показати ще {count}",
   "mobile.sessions.search.section.archived": "Архів",
   "mobile.sessions.clearSearchAria": "Очистити пошук",
+  "mobile.sessions.showAllAria": "Показати всі сесії",
   "mobile.header.noProject": "Виберіть проєкт",
   "mobile.header.activeSession": "Активна сесія",
   "mobile.header.noSession": "Немає активної сесії",
@@ -1038,11 +1049,13 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.sessionDialogs.worktree.label": "Worktree",
   "sessions.sidebar.sessionDialogs.worktree.pathUnavailable": "Шлях worktree недоступний.",
   "sessions.sidebar.sessionDialogs.worktree.uncommittedWarning": "Незакомічені зміни буде скасовано.",
+  "sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning": "Не вдалося перевірити незакомічені зміни. Їх буде втрачено.",
   "sessions.sidebar.sessionDialogs.actions.deleteRemoteBranch": "Видалити віддалену гілку",
   "sessions.sidebar.sessionDialogs.actions.remoteBranchInfoUnavailable": "Інформація про віддалену гілку недоступна",
   "sessions.sidebar.sessionDialogs.actions.deleteLocalBranch": "Видалити локальну гілку",
   "sessions.sidebar.sessionDialogs.actions.deleting": "Видалення…",
   "sessions.sidebar.sessionDialogs.actions.deleteWorktree": "Видалити worktree",
+  "sessions.sidebar.sessionDialogs.actions.deleteAnyway": "Усе одно видалити",
   "gitView.branch.branchToMergeInto": "Гілка, яку злити в {branch}",
   "gitView.branch.branchToRebaseOnto": "Гілка, на яку перебазуватися",
   "gitView.branch.create": "Створити нову гілку...",
@@ -1344,7 +1357,7 @@ export const dict: Record<I18nKey, string> = {
   "worktree.bootstrap.toast.failed": "Не вдалося налаштувати worktree",
   "worktree.bootstrap.toast.failedDescription": "Worktree створено, але фонове налаштування не завершилося.",
   'worktree.bootstrap.toast.authorizationRequired': 'OpenChamber не дістає до репозиторію чи його сабмодулів. Налаштуйте доступ у «Налаштувати репозиторій» і спробуйте ще раз.',
-  "worktree.bootstrap.toast.lfsClientMissing": "Установіть Git LFS на сервері, а потім повторіть налаштування worktree.",
+  "worktree.bootstrap.toast.lfsClientMissing": "За потреби встановіть Git LFS на сервері. Виконайте git lfs install на сервері від імені користувача, під яким працює OpenChamber, і повторіть налаштування worktree.",
   "worktree.bootstrap.toast.invalidConfiguration": "Перевірте конфігурацію підмодулів і Git LFS у репозиторії, а потім повторіть спробу.",
   "worktree.bootstrap.toast.repositoryTooManyFiles": "У репозиторії забагато файлів.",
   "worktree.bootstrap.toast.branchNameConflict": "Назва гілки конфліктує з наявною гілкою: така сама назва або одна вкладена в іншу. Перейменуйте гілку й створіть worktree ще раз.",
@@ -1698,6 +1711,7 @@ export const dict: Record<I18nKey, string> = {
   "contextPanel.browser.annotate.commentPlaceholder": "Опишіть зміну...",
   "contextPanel.browser.annotate.submit": "Додати",
   "contextPanel.tab.closeTabAria": "Закрити вкладку {label}",
+  "contextPanel.tab.menu.openInMainChat": "Відкрити в головному чаті",
   "contextPanel.tab.menu.close": "Закрити",
   "contextPanel.tab.menu.closeOthers": "Закрити інші",
   "contextPanel.tab.menu.closeToLeft": "Закрити вкладки ліворуч",
@@ -1741,6 +1755,7 @@ export const dict: Record<I18nKey, string> = {
   "sidebarFilesTree.toast.revealFailed": "Не вдалося відкрити шлях",
   "sidebarFilesTree.toast.filenameRequired": "Потрібно вказати назву файлу",
   "sidebarFilesTree.toast.writeNotSupported": "Запис не підтримується",
+  "sidebarFilesTree.toast.createNotSupported": "Цей сервер не вміє безпечно створювати файли. Оновіть на ньому OpenChamber, щоб користуватися «Новий файл»",
   "sidebarFilesTree.toast.fileCreated": "Файл створено",
   "sidebarFilesTree.toast.operationFailed": "Операція не вдалася",
   "sidebarFilesTree.toast.uploaded": "Файли завантажено",
@@ -2560,6 +2575,7 @@ export const dict: Record<I18nKey, string> = {
   "chat.revert.toast.redo": "Повторено",
   "chat.revert.toast.restored": "Всі повідомлення відновлено",
   "chat.revert.toast.filesUnchanged": "Чат відкочено. Файли не змінено.",
+  "chat.revert.toast.failed": "Не вдалося повернутися до цього повідомлення",
   "chat.toast.opencodeRestartInterrupted.title": "Чат перервано",
   "chat.toast.opencodeRestartInterrupted.description": "OpenCode перезапустився, поки відповідь ще формувалася. Надішліть повідомлення, щоб продовжити.",
   "chat.toast.opencodeRestartInterrupted.autoResumeDescription": "OpenCode перезапустився, поки відповідь ще формувалася. Чат буде відновлено автоматично; надішліть повідомлення, якщо ні.",
@@ -3514,6 +3530,7 @@ export const dict: Record<I18nKey, string> = {
   "updateDialog.actions.openMobileUpdate": "Відкрити оновлення",
   "updateDialog.status.updating": "Оновлення...",
   "updateDialog.error.updateFailed": "Помилка оновлення",
+  "updateDialog.error.installFailed": "Оновлення не вдалося. OpenChamber {version} і далі працює.",
   "updateDialog.error.takingLonger": "Оновлення триває довше, ніж очікувалося. Зачекайте трохи та оновіть або запустіть: openchamber update",
   "updateDialog.error.signatureRejected": "Завантажене оновлення відхилено: його підпис коду не збігається з цією інсталяцією. Зазвичай це означає, що запущену копію встановлено не з офіційного підписаного релізу. Встановіть OpenChamber з офіційного релізу й оновіться ще раз.",
   "updateDialog.error.updaterDisabled": "Оновлювач зупинився після невдалого встановлення. Закрийте OpenChamber, відкрийте його знову й повторіть оновлення.",
@@ -3883,6 +3900,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.formDock.linkInfo': 'Відкрийте посилання, потім продовжуйте.',
   'chat.permissionCard.title': 'Потрібен дозвіл',
   'chat.permissionCard.summary.externalDirectory': "Доступ до файлів поза проєктом",
+  'chat.permissionCard.summary.anyFolderOutsideProject': "Будь-яка папка поза проєктом",
   'chat.permissionCard.summary.read': "Прочитати файл",
   'chat.permissionCard.summary.edit': "Змінити файли",
   'chat.permissionCard.summary.shell': "Виконати команду",
@@ -3913,6 +3931,10 @@ export const dict: Record<I18nKey, string> = {
   'chat.dispatchedSession.completedUntitled': 'Сесію завершено',
   'chat.dispatchedSession.failedUntitled': 'Сесія завершилася помилкою',
   'chat.dispatchedSession.cancelledUntitled': 'Сесію зупинено',
+  'chat.dispatchedSession.waiting': 'Сесія чекає: {title}',
+  'chat.dispatchedSession.waitingUntitled': 'Сесія чекає',
+  'chat.dispatchedSession.needsDecision': 'Сесії потрібне рішення: {title}',
+  'chat.dispatchedSession.needsDecisionUntitled': 'Сесії потрібне рішення',
   'chat.dispatchedSession.showAnswer': 'Показати відповідь',
   'chat.dispatchedSession.hideAnswer': 'Сховати відповідь',
   'chat.dispatchedSession.open': 'Відкрити сесію',
@@ -3976,6 +3998,8 @@ export const dict: Record<I18nKey, string> = {
   'multirun.overview.keep.confirmSingle': 'Залишити {name}? Інший запуск буде архівовано, а його worktree видалено. Його роботу можна буде відновити.',
   'multirun.overview.keep.done': 'Залишено {name}',
   'multirun.overview.keep.failed': 'Не вдалося прибрати інші запуски.',
+  'multirun.overview.keep.inUsePlural': 'Залишено {name}. Кілька worktree ({count}) лишаються: у них ще відкриті чати.',
+  'multirun.overview.keep.inUseSingle': 'Залишено {name}. Worktree запуску {other} лишається: у ньому ще відкритий чат.',
   'multirun.overview.keep.partialPlural': 'Залишено {name}. Запуски ({count}) не вдалося прибрати, їх залишено як є.',
   'multirun.overview.keep.partialSingle': 'Залишено {name}. Один запуск не вдалося прибрати, його залишено як є.',
   'multirun.overview.keep.working': 'Прибираю…',
@@ -4068,6 +4092,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.useDefaults.hint': 'Кожен запуск бере на момент старту типові модель, рівень мислення й агента з Налаштування → Сесії (або власні налаштування проєкту).',
   'sessions.scheduledTasks.editor.worktree.label': 'Запускати кожен запуск у свіжому worktree',
   'sessions.scheduledTasks.editor.worktree.hint': 'Кожен запуск отримує власні worktree й гілку.',
+  'sessions.scheduledTasks.editor.check.label': 'Запускати, лише якщо',
+  'sessions.scheduledTasks.editor.check.hint': 'Перед кожним запуском виконує цю команду в папці проєкту. Якщо вона нічого не виводить або завершується з кодом 1, запуск пропускається. Інакше її вивід додається до промпту.',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'Вихідна гілка',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': 'Прибирати worktree після запуску',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': 'Worktree та його гілка видаляються після завершення запуску.',

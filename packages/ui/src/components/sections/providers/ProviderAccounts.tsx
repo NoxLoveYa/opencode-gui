@@ -13,6 +13,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { Icon } from '@/components/icon/Icon';
 import type { IconName } from '@/components/icon/icons';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
+import { ascendingIdCreatedAt } from '@/lib/opencode/ids';
 import { openExternalUrl } from '@/lib/url';
 import { cn } from '@/lib/utils';
 import { describeReadingAge, summarizeClaudeRow, type ClaudeRowSummary, type ClaudeRowsInfo } from './claudeAccounts';
@@ -31,6 +32,31 @@ interface ProviderAccountsProps {
   /** Claude Agent only: each row's saved login, and the actions around it. */
   claude?: ClaudeRowsInfo;
 }
+
+const METHOD_LABEL_KEYS = {
+  key: {
+    plain: 'settings.providers.accounts.method.key',
+    unused: 'settings.providers.accounts.method.keyUnused',
+    added: 'settings.providers.accounts.method.keyAdded',
+  },
+  oauth: {
+    plain: 'settings.providers.accounts.method.oauth',
+    unused: 'settings.providers.accounts.method.oauthUnused',
+    added: 'settings.providers.accounts.method.oauthAdded',
+  },
+  external: {
+    plain: 'settings.providers.accounts.method.external',
+    unused: 'settings.providers.accounts.method.externalUnused',
+    added: 'settings.providers.accounts.method.externalAdded',
+  },
+} as const satisfies Record<CredentialConnection['method'], Record<'plain' | 'unused' | 'added', string>>;
+
+const formatAddedDate = (credentialId: string): string | null => {
+  const addedAt = ascendingIdCreatedAt(credentialId);
+  return addedAt === null
+    ? null
+    : new Intl.DateTimeFormat(getCurrentIntlLocale(), { dateStyle: 'medium' }).format(addedAt);
+};
 
 const AccountTile: React.FC<{ icon: IconName }> = ({ icon }) => (
   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-muted)] text-muted-foreground">
@@ -152,6 +178,8 @@ export const ProviderAccounts: React.FC<ProviderAccountsProps> = ({
 }) => {
   const { t } = useI18n();
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
+  const labels = connections.flatMap((connection) => (connection.type === 'credential' ? [connection.label] : []));
+  const repeatedLabels = new Set(labels.filter((label, index) => labels.indexOf(label) !== index));
 
   return (
     <div className="divide-y divide-[var(--surface-subtle)]">
@@ -174,11 +202,11 @@ export const ProviderAccounts: React.FC<ProviderAccountsProps> = ({
         const busy = busyId !== null;
         const claudeSummary = claude ? summarizeClaudeRow(connection.id, claude.accounts, claude.now) : null;
         const loginMissing = claudeSummary?.kind === 'missing';
-        const methodLabel = connection.method === 'oauth'
-          ? (unused ? t('settings.providers.accounts.method.oauthUnused') : t('settings.providers.accounts.method.oauth'))
-          : connection.method === 'external'
-            ? (unused ? t('settings.providers.accounts.method.externalUnused') : t('settings.providers.accounts.method.external'))
-            : (unused ? t('settings.providers.accounts.method.keyUnused') : t('settings.providers.accounts.method.key'));
+        const labelKeys = METHOD_LABEL_KEYS[connection.method];
+        const added = !unused && repeatedLabels.has(connection.label) ? formatAddedDate(connection.id) : null;
+        const methodLabel = unused
+          ? t(labelKeys.unused)
+          : added ? t(labelKeys.added, { date: added }) : t(labelKeys.plain);
         const methodIcon = connection.method === 'oauth' ? 'user-3' : connection.method === 'external' ? 'terminal-box' : 'key';
 
         return (

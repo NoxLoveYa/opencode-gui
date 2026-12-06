@@ -12,6 +12,7 @@ import {
   storedProviderEntrySchema,
   resolveProviderConfigScope,
   validateCustomProvider,
+  withPickedProtocol,
   type CustomProviderConfig,
   type CustomProviderFormState,
 } from './custom-provider-form';
@@ -730,6 +731,47 @@ describe('edit form from the stored config entry', () => {
     }
   });
 
+  test('keeps a hand-written package the form has no protocol for until the user picks a protocol', () => {
+    const stored = storedProviderEntrySchema.parse({
+      name: 'Gemini Proxy',
+      package: '@opencode/ai/providers/google',
+      settings: { baseURL: 'https://gemini.example.com/v1beta' },
+      models: { pro: {
+        name: 'Pro',
+        limit: { context: 1000000 },
+        variants: [{ id: 'high', settings: { thinkingConfig: { thinkingLevel: 'high' } } }],
+      } },
+    });
+    const form = providerToEditFormState(live, stored);
+    const withContext = (contextWindow: string, variants = form.models[0].variants) => ({
+      ...form,
+      models: [{ ...form.models[0], contextWindow, variants }],
+    });
+
+    expect(editAndSave(withContext('900000'))).toMatchObject({
+      package: '@opencode/ai/providers/google',
+      models: { pro: {
+        limit: { context: 900000 },
+        variants: [{ id: 'high', settings: { thinkingConfig: { thinkingLevel: 'high' } } }],
+      } },
+    });
+    expect(editAndSave(withContext('1000000', 'high, low'))?.models.pro.variants).toEqual([
+      { id: 'high', settings: { thinkingConfig: { thinkingLevel: 'high' } } },
+      { id: 'low' },
+    ]);
+    expect(editAndSave(withPickedProtocol(form, 'anthropic-messages'))?.package).toBe('aisdk:@ai-sdk/anthropic');
+    // The picker shows Chat Completions for it, so picking that adapter back on purpose switches too.
+    const pickedBack = withPickedProtocol(withPickedProtocol(form, 'openai-responses'), 'openai-chat');
+    expect(editAndSave(pickedBack)?.package).toBe('aisdk:@ai-sdk/openai-compatible');
+
+    // The stored entry not read yet: the package OpenCode reports is the stored one.
+    const unread = providerToEditFormState({ ...live, package: '@opencode/ai/providers/google' }, null);
+    expect(editAndSave(unread)?.package).toBe('@opencode/ai/providers/google');
+
+    const broken = providerToEditFormState(live, { ...stored, package: 'aisdk:@opencode/ai/providers/anthropic-compatible' });
+    expect(editAndSave(broken)?.package).toBe('aisdk:@ai-sdk/openai-compatible');
+  });
+
   test('keeps env and writes back only the levels the user stored', () => {
     const stored = storedProviderEntrySchema.parse({
       name: 'Campus LLM',
@@ -887,6 +929,35 @@ describe('custom model prices', () => {
     const typed = baseForm({ models: [baseModel({ inputPrice: ' 3 ', outputPrice: '15', cacheReadPrice: '.3' })] });
     expect(save(typed).result?.config.models['model-a'].cost).toEqual({ input: 3, output: 15, cache: { read: 0.3 } });
     expect(save(baseForm()).result?.config.models['model-a']).not.toHaveProperty('cost');
+  });
+
+  test('a price the gateway declared arrives in the row and saves like a typed one', () => {
+    const discovered = modelDiscoveryResponseSchema.parse({
+      models: [{ id: 'glm-4.6', name: 'GLM 4.6', cost: { input: 0.6, output: 2.2, cache: { read: 0.11 } } }],
+    }).models[0];
+    const form = baseForm({ models: [modelRowFromDiscovery(discovered)] });
+    expect(pricesOf(form)).toEqual([{ inputPrice: '0.6', outputPrice: '2.2', cacheReadPrice: '0.11', cacheWritePrice: '', saved: false }]);
+    expect(save(form).result?.config.models['glm-4.6'].cost).toEqual({ input: 0.6, output: 2.2, cache: { read: 0.11 } });
+  });
+
+  test('an unusable discovered price leaves the row empty and keeps the model', () => {
+    const { models } = modelDiscoveryResponseSchema.parse({
+      models: [
+        { id: 'no-output', name: 'no-output', cost: { input: 1 } },
+        { id: 'negative', name: 'negative', cost: { input: 1, output: -2 } },
+        { id: 'bad-cache', name: 'bad-cache', cost: { input: 1, output: 2, cache: { read: -1 } } },
+        { id: 'tiers', name: 'tiers', cost: [{ input: 1, output: 2 }] },
+      ],
+    });
+    expect(models.map((model) => model.id)).toEqual(['no-output', 'negative', 'bad-cache', 'tiers']);
+    const form = baseForm({ models: models.map(modelRowFromDiscovery) });
+    expect(pricesOf(form)).toEqual(models.map(() => ({ inputPrice: '', outputPrice: '', cacheReadPrice: '', cacheWritePrice: '', saved: false })));
+  });
+
+  test('a model discovered without a price keeps the row empty and saves none', () => {
+    const form = baseForm({ models: [modelRowFromDiscovery({ id: 'plain', name: 'plain' })] });
+    expect(pricesOf(form)).toEqual([{ inputPrice: '', outputPrice: '', cacheReadPrice: '', cacheWritePrice: '', saved: false }]);
+    expect(save(form).result?.config.models.plain).not.toHaveProperty('cost');
   });
 
   test('editing shows the stored base price, and saves it only once the user changes it', () => {

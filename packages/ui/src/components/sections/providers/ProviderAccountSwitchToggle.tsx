@@ -6,11 +6,12 @@ import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
 interface ProviderAccountSwitchToggleProps {
   providerId: string;
   accountCount: number;
+  borrows: boolean;
   /** Replaces the hint shown while there are fewer than two accounts. */
   needsAccountsText?: string;
 }
 
-export const ProviderAccountSwitchToggle: React.FC<ProviderAccountSwitchToggleProps> = ({ providerId, accountCount, needsAccountsText }) => {
+export const ProviderAccountSwitchToggle: React.FC<ProviderAccountSwitchToggleProps> = ({ providerId, accountCount, borrows, needsAccountsText }) => {
   const { t } = useI18n();
   const [providers, setProviders] = React.useState<string[] | null>(null);
 
@@ -50,9 +51,9 @@ export const ProviderAccountSwitchToggle: React.FC<ProviderAccountSwitchTogglePr
       checked={canSwitch && providers.includes(providerId)}
       onChange={(checked) => void handleChange(checked)}
       disabled={!canSwitch}
-      label={t('settings.providers.accounts.switchOnLimit')}
-      ariaLabel={t('settings.providers.accounts.switchOnLimit')}
-      info={t('settings.providers.accounts.switchOnLimitInfo')}
+      label={borrows ? t('settings.providers.accounts.borrowOnLimit') : t('settings.providers.accounts.switchOnLimit')}
+      ariaLabel={borrows ? t('settings.providers.accounts.borrowOnLimit') : t('settings.providers.accounts.switchOnLimit')}
+      info={borrows ? t('settings.providers.accounts.borrowOnLimitInfo') : t('settings.providers.accounts.switchOnLimitInfo')}
       description={canSwitch ? undefined : (needsAccountsText ?? t('settings.providers.accounts.switchOnLimitNeedsAccounts'))}
     />
   );

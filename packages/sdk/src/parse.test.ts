@@ -1924,7 +1924,7 @@ describe('contributes.tracker', () => {
     const parsed = result.manifest.contributes.tracker!;
     // Capabilities left out are off; filters default together.
     expect(parsed.capabilities).toEqual({
-      multipleAccounts: false, stateUpdate: true, children: false, labels: true, priority: true,
+      multipleAccounts: false, stateUpdate: true, children: false, labels: true, priority: true, fields: false,
       filters: { people: true, priority: false }, projectMapping: true, sessionComments: true,
     });
     expect(toPublicTracker(parsed)).toEqual({
@@ -1934,6 +1934,8 @@ describe('contributes.tracker', () => {
       token: { scheme: 'bearer', username: false, scopes: ['YouTrack'], createPath: '/users/me?tab=account-security' },
       oauth: { scopes: ['YouTrack'] },
     });
+    const withFields = parse({ panel: pageless, service: role, tracker: { ...tracker, capabilities: { ...tracker.capabilities, fields: true } } });
+    expect(withFields).toMatchObject({ ok: true, manifest: { contributes: { tracker: { capabilities: { fields: true } } } } });
     const fixed = parse({ panel: pageless, service: role, tracker: { ...tracker, instances: { kind: 'fixed', origin: 'https://tracker.example.com' }, auth: { token: tracker.auth.token } } });
     expect(fixed).toMatchObject({ ok: true });
     if (!fixed.ok) throw new Error(fixed.message);
@@ -2102,6 +2104,15 @@ describe('services that act on their own', () => {
       expect(parse({ panel: pageless, service: running, marks: hostile }), JSON.stringify(hostile)).toMatchObject({ ok: false, code: 'invalid-marks', message: 'contributes.marks is true.' });
     }
     expect(requestedGuestCapabilities({ service: { entry: 'service/main.js', runtime: 'host' } })).toEqual(['service']);
+  });
+
+  test('provider accounts need a service and ask for one capability without a provider list', () => {
+    const panel = { ...pageless, entry: 'panel/index.html' };
+    const accepted = parse({ panel, service, providerAccounts: true });
+    if (!accepted.ok) throw new Error(accepted.message);
+    expect(requestedGuestCapabilities(accepted.manifest.contributes)).toEqual(['service', 'providerAccounts']);
+    expect(parse({ panel, providerAccounts: true })).toMatchObject({ ok: false, code: 'invalid-provider-accounts' });
+    expect(parse({ panel, service, providerAccounts: { providers: ['openai'] } })).toMatchObject({ ok: false, code: 'invalid-provider-accounts' });
   });
 });
 

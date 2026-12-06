@@ -26,6 +26,14 @@ preferences are inputs to these owners.
 - `useComposerSending` creates and publishes both outgoing handler refs. Queue
   and submission mechanics receive those refs, and external submit requests
   follow draft restoration. Dictation handles only recorded transcripts.
+- A send or queue that resumes through a handler ref after a wait (files still
+  being read, held files being saved, a space starting, open permissions or
+  forms being dismissed before a send turns into a queue) passes the draft key
+  it started in (`startedInDraft`). The ref then holds the handler of the draft
+  on screen, and a handler for another draft drops the call, so opening another
+  session during the wait never sends that session's unfinished draft. The
+  first draft keeps its text; nothing is sent until the user presses Enter
+  again (#8013).
 - Abort prompt ownership follows the session being left. Abort acknowledgement
   and shortcut reach belong to controls; file-drop eligibility belongs to drop.
 
@@ -80,6 +88,7 @@ preferences are inputs to these owners.
 - Editing a queued message removes it from the queue and restores its complete
   content from the owner, including attachments and armed goal. Scheduled or
   already-delivering items stay outside manual delivery to prevent duplicates.
+- Send and Edit waiting for a queued row's server ID belong to the composer that started them. Leaving that session or runtime cancels the wait quietly. The phone's collapsed and expanded composer share the same scope. Send captures the pending receipt and model at the click, because the optimistic row may be replaced while Send prepares.
 - A queued goal travels with its captured message. A queued-only send leaves
   the normal composer's armed goal and remembered effort unchanged.
 - A question that still holds a turn requires inbox delivery because waiting

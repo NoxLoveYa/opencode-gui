@@ -80,6 +80,7 @@ import {
   GUEST_LINK_KEYS_MAX,
 } from './manifest.ts';
 import { isBuildableLinkTemplate, isWildcardLinkOrigin, linkOriginValidator } from './links.ts';
+import { trackerCapabilitiesSchema } from './tracker-capabilities.ts';
 import { isGuestRequestPath, type JsonValue } from './contract.ts';
 import { sourceControlUrlsSchema } from './source-control-urls.ts';
 import { GUEST_SESSION_EVENT_TYPES } from './session-events.ts';
@@ -477,16 +478,7 @@ const trackerSchema = z.object({
       scopes: z.array(z.string().trim().min(1).max(64)).max(32).optional(),
     }).strict().optional(),
   }).strict().refine((auth) => auth.token !== undefined || auth.oauth !== undefined, { message: 'declare token, oauth or both' }),
-  capabilities: z.object({
-    multipleAccounts: z.boolean().default(false),
-    stateUpdate: z.boolean().default(false),
-    children: z.boolean().default(false),
-    labels: z.boolean().default(false),
-    priority: z.boolean().default(false),
-    filters: z.object({ people: z.boolean().default(false), priority: z.boolean().default(false) }).strict().default({ people: false, priority: false }),
-    projectMapping: z.boolean().default(false),
-    sessionComments: z.boolean().default(false),
-  }).strict(),
+  capabilities: trackerCapabilitiesSchema,
   stateFilters: z.array(z.string().trim().regex(TRACKER_STATE_FILTER)).min(TRACKER_BASE_STATE_FILTERS.length).max(TRACKER_STATE_FILTERS_MAX)
     .refine((filters) => new Set(filters).size === filters.length, { message: 'state filters must be unique' })
     .refine((filters) => TRACKER_BASE_STATE_FILTERS.every((filter, index) => filters[index] === filter), {
@@ -763,6 +755,7 @@ const contributesSchema = z.object({
   sessionControl: z.object({ content: z.literal(true).optional(), answers: z.literal(true).optional() }).strict().optional(),
   instructions: z.literal(true).optional(),
   marks: z.literal(true).optional(),
+  providerAccounts: z.literal(true).optional(),
   skills: z.string().trim().refine(isSafeAssetPath).optional(),
   opencodePlugin: z.string().trim().refine(isSafeAssetPath).optional(),
   mentions: z.object({ label: z.string().trim().min(1).max(GUEST_MENTIONS_LABEL_MAX) }).strict().optional(),
@@ -921,7 +914,7 @@ export const openChamberManifestSchema = z.object({
       });
       return;
     }
-    for (const key of ['sessionControl', 'instructions', 'marks', 'mentions', 'waits'] as const) {
+    for (const key of ['sessionControl', 'instructions', 'marks', 'mentions', 'waits', 'providerAccounts'] as const) {
       if (contributes[key] !== undefined && !contributes.service) {
         ctx.addIssue({
           code: 'custom', path: [key],
@@ -1127,11 +1120,10 @@ const failureFromIssue = (issue: { path: ReadonlyArray<PropertyKey>; code: strin
   if (path === 'contributes.sessionControl' || path.startsWith('contributes.sessionControl.')) {
     return fail('invalid-session-control', issue.code === 'custom' ? issue.message : 'contributes.sessionControl is { content?: true, answers?: true }.');
   }
-  if (path === 'contributes.instructions') {
-    return fail('invalid-instructions', issue.code === 'custom' ? issue.message : 'contributes.instructions is true.');
-  }
-  if (path === 'contributes.marks') {
-    return fail('invalid-marks', issue.code === 'custom' ? issue.message : 'contributes.marks is true.');
+  switch (path) {
+    case 'contributes.instructions': return fail('invalid-instructions', issue.code === 'custom' ? issue.message : `${path} is true.`);
+    case 'contributes.marks': return fail('invalid-marks', issue.code === 'custom' ? issue.message : `${path} is true.`);
+    case 'contributes.providerAccounts': return fail('invalid-provider-accounts', issue.code === 'custom' ? issue.message : `${path} is true.`);
   }
   if (path === 'contributes.skills') {
     return fail('invalid-skills', 'contributes.skills is a folder inside the package.');

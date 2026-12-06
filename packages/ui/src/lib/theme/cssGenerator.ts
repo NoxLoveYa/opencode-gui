@@ -203,6 +203,7 @@ const sidebarBaseRgb = hexToRgb(theme.colors.surface.muted);
     vars.push(`  --surface-muted-solid: ${surface.muted};`);
     vars.push(`  --surface-elevated-solid: ${surface.elevated};`);
     vars.push(`  --surface-subtle-solid: ${surface.subtle};`);
+    if (surface.edge) vars.push(`  --oc-elevation-ring: ${surface.edge};`);
     return vars;
   }
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ThemeBackdrop } from './ThemeBackdrop';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { SidebarTopBar } from './SidebarTopBar';
@@ -22,6 +23,7 @@ import { subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { SessionSidebar } from '@/components/session/SessionSidebar';
 import { SessionDialogs } from '@/components/session/SessionDialogs';
+import { LeadAppearanceHost } from '@/components/session/LeadAppearance';
 import { SpaceActionsSheet, SpaceDeleteDialog } from '@/components/session/spaces/SpaceActions';
 import { DiffWorkerProvider } from '@/contexts/DiffWorkerProvider';
 import { ProjectActionsProvider } from './ProjectActionsProvider';
@@ -178,6 +180,7 @@ export const MainLayout: React.FC = () => {
                 <OnDemand needed={isOpenCodeStatusDialogOpen} load={loadOpenCodeStatusDialog} onFailure={() => useUIStore.getState().setOpenCodeStatusDialogOpen(false)} />
                 <RunAutoFusion />
                 <SessionDialogs />
+                <LeadAppearanceHost />
                 {isolatedSpacesEnabled ? (
                     <>
                         <OnDemand needed={isSpaceAccessDialogOpen} load={loadSpaceAccessDialog} onFailure={() => useSpacesStore.getState().closeAccessDialog()} />
@@ -197,6 +200,7 @@ export const MainLayout: React.FC = () => {
                         Stacking translucent fills here would compound them
                         toward opaque, so sibling regions could never match. */}
                     <div className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-transparent" data-page-scroll-lock="true">
+                        <ThemeBackdrop />
                         <Header />
                         <div className="relative flex flex-1 min-h-0 overflow-hidden bg-transparent" data-page-scroll-lock="true">
                             <div className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-transparent" data-page-scroll-lock="true">

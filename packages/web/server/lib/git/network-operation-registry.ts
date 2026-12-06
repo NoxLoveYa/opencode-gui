@@ -178,10 +178,10 @@ const isValidHydration = (value: unknown): value is StoredHydration => isPlainOb
   && expectedHydrationStatus([...value.submodules, ...value.lfs]) === value.status;
 const isBoundedString = (value: unknown, max: number): value is string => isString(value) && value.trim() === value
   && value.length > 0 && value.length <= max && !/[\0\r\n]/.test(value);
-const isSafeDisplayEndpoint = (value: unknown): value is string => {
+export const isSafeDisplayEndpoint = (value: unknown): value is string => {
   if (!isBoundedString(value, 4096)) return false;
   if (!value.includes('://')) {
-    const match = value.match(/^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?:([^\s:\\]+)$/);
+    const match = value.match(/^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?:([^\s:\\]+)$/);
     return Boolean(match && !/[?#]/.test(value) && !occupied(match[1]).startsWith('-')
       && occupied(match[1]).split('/').every((part) => part && part !== '.' && part !== '..'));
   }

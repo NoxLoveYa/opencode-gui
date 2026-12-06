@@ -1,3 +1,4 @@
+import { fetchWithOutboundProxy } from '../../../outbound-proxy.js';
 
 import { createHash } from 'crypto';
 
@@ -124,7 +125,7 @@ const fetchQuotaUncoalesced = async (context: ClaudeCredentialContext, isCurrent
   const requestedAt = Date.now();
   let response;
   try {
-    response = await fetch(USAGE_URL, {
+    response = await fetchWithOutboundProxy(USAGE_URL, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${credential.accessToken}`,

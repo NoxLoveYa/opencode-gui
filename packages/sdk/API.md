@@ -108,7 +108,7 @@ Each returns an unsubscribe function. State subscriptions replay the last known 
 
 `theme.tokens` includes `primaryText`, `successText`, `warningText`, `errorText`, and `infoText`. The host computes these for text on neutral surfaces and the UI kit's tinted controls. Keep using the base colors for fills and `primaryForeground` for text on a solid primary fill.
 
-`features` is optional and only advertises implemented host operations: `deviceStorage?: true`, `statusControls?: true`, `popovers?: true`, `microphone?: true`, and `lateGenerateResults?: true`. Optional syntax tokens are `syntaxKeyword`, `syntaxString`, `syntaxNumber`, `syntaxFunction`, `syntaxType`, `syntaxComment`, `syntaxVariable`, and `syntaxOperator`. `applyHostReady` exposes each as `--oc-syntax-*` and the matching legacy `--syntax-*` name, and clears a missing token on a later snapshot. Use a semantic-token fallback in guest CSS when supporting older hosts.
+`features` is optional and only advertises implemented host operations: `deviceStorage?: true`, `statusControls?: true`, `popovers?: true`, `microphone?: true`, `lateGenerateResults?: true`, and `openSessionAnchor?: true`. Optional syntax tokens are `syntaxKeyword`, `syntaxString`, `syntaxNumber`, `syntaxFunction`, `syntaxType`, `syntaxComment`, `syntaxVariable`, and `syntaxOperator`. `applyHostReady` exposes each as `--oc-syntax-*` and the matching legacy `--syntax-*` name, and clears a missing token on a later snapshot. Use a semantic-token fallback in guest CSS when supporting older hosts.
 
 `applyHostReady` exposes the computed colors as `--primary-text`, `--success-text`, `--warning-text`, `--error-text`, and `--info-text`, with matching `--oc-*-text` aliases. These are required theme fields. Apply each `onReady` snapshot to update them when the theme changes.
 
@@ -155,13 +155,14 @@ Access tokens never appear in `ready` or in request results.
 | ----------------- | --------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
 | `toast` | `{ kind: 'info' \| 'success' \| 'error', message, copy?, dismiss?, persistent? }` | `Promise<void>` | Show a toast, optionally with host-owned Copy and OK buttons; see Toast buttons below |
 | `openUrl`         | `url: string`                     | `Promise<void>`                | Open an http(s) URL. In the desktop app with a project open, a local address (`localhost`, `127.0.0.1`, `[::1]`) opens in the browser panel beside the chat, and other links follow the user's setting for chat links; elsewhere the system browser opens it |
-| `openSurface`     | `surfaceId: string`               | `Promise<void>`                | Show that surface; resolves once it is on screen, rejects `NO_DIRECTORY` or `UNSUPPORTED` when it cannot open. On the phone it opens the matching workspace tab (Changes, Files, Terminal, Notes, or an extension panel that opted into the phone) and rejects `UNSUPPORTED` for anything else |
+| `openSurface`     | `surfaceId: string, options?: OpenSurfaceOptions` | `Promise<void>` | Open a built-in panel such as `notes`, or your extension panel at `plugin:<id>`. See [Panel destinations](#panel-destinations). |
 | `writeClipboard`  | `text: string`                    | `Promise<void>`                | Copy in the host (1–32000 chars)                                                      |
 | `compose`         | `{ text, mode?: 'append'          | 'replace' }`                   | `Promise<void>`                                                                       |
 | `attach`          | `AttachIssueRequest`              | `Promise<void>`                | Composer chip, alongside other attached items                                         |
 | `startSession`    | `StartSessionRequest`             | `Promise<{ sessionId, sent }>` | Create session (+ optional worktree), write snapshot. `text` can become first message |
 | `prompt`          | `{ text, send?: boolean }`        | `Promise<{ sent }>`            | Current session: omit/`false` = replace-compose; `send: true` = send                  |
-| `sessionLink`     | `AttachIssueRequest`              | `Promise<void>`                | Write snapshot on **current** session. Does not create one                            |
+| `sessionLink`     | `SessionLinkRequest`              | `Promise<void>`                | Add a link to a session without opening it |
+| `sessionUnlink`   | `{ url, sessionId? }`              | `Promise<void>`                | Remove a link that this extension added |
 | `close`           | —                                 | `Promise<void>`                | Dismiss an attach dialog or the calling popover. No-op on the rail |
 | `oauthStart`      | —                                 | `Promise<void>`                | Open provider authorize URL (or first-party Linear)                                   |
 | `oauthDisconnect` | —                                 | `Promise<void>`                | Drop guest tokens / Linear connection                                                 |
@@ -211,6 +212,23 @@ Access tokens never appear in `ready` or in request results.
 
 A created session returns `{ sessionId, directory, sent, linked, worktree? }`. `linked: false` means the session exists but saving the attached item failed. If a worktree was created but bootstrap or session creation failed, the result is `{ sessionId: null, sent: 'skipped', directory, worktree, failure }`, where `failure` is `bootstrap-failed` or `session-create-failed`. The worktree is retained. Inspect the result before offering Retry, which would otherwise create another worktree. The call waits up to 180 seconds; a timeout does not prove the server rolled back.
 
+### Panel destinations
+
+```ts
+await host.openSurface('notes', { tab: 'todos' });
+await host.openSurface('plugin:tasks-demo', { item: { kind: 'link', identifier: 'DEMO-12' } });
+```
+
+`notes` opens Project Knowledge. `tab` accepts `notes`, `todos`, or `plans` and changes the current selection even if Project Knowledge is already open. The selection lasts until it changes again or the app reloads.
+
+Use `plugin:<id>` with your extension's manifest ID. The panel receives a `GuestItem` through `onItem`, just as it does when opened from an item chip. An open panel receives the new item without a reload. Leave `options` out to open a panel without changing its selection or item.
+
+For `item` delivery, build the receiving panel with the SDK from the supporting release or later. The promise resolves when the receiving SDK confirms the item. On the phone, opening a destination switches to its workspace tab. When that switch unmounts the calling frame, as it does for a Work Status section, the destination still opens but the caller can't receive the result.
+
+From the main window, both options also work when the context panel is detached. On the phone, `openSurface` opens the matching workspace tab. An extension panel needs `panel.mobile` in its manifest. Invalid options or an item addressed to another extension reject with `HOST_REJECTED`. Destinations in Mini Chat and outside the current project view reject with `UNSUPPORTED`. An unreachable detached window or an item the panel could not receive rejects with `HOST_UNAVAILABLE`. On desktop layouts, an open without a chat or project directory rejects with `NO_DIRECTORY`.
+
+Destinations ship in the first release after 2.8.2; 2.8.2 and older hosts ignore `options`. If your extension relies on `{ tab }` or `{ item }`, set its manifest's `engines.openchamber` minimum to `2.8.3`, so 2.8.2 refuses it.
+
 ### Workspace lists and subscriptions
 
 These methods extend the existing `sessions` capability. They expose registered projects on the connected server, session metadata and live state, and known worktrees. They do not grant conversation content or file access.
@@ -218,12 +236,17 @@ These methods extend the existing `sessions` capability. They expose registered 
 | Method | Result |
 | --- | --- |
 | `listProjects()` | `Promise<GuestProjectsSnapshot>` |
+| `getProjectIcon(projectId)` | `Promise<GuestProjectIcon>`, the icon the sidebar shows |
 | `listWorktrees(projectId)` | `Promise<GuestWorktreesSnapshot>` |
 | `listSessions(projectId)` | `Promise<GuestSessionsSnapshot>` including known archived sessions |
 | `onProjects(listener)` | `Promise<() => void>` |
 | `onWorktrees(projectId, listener)` | `Promise<() => void>` |
 | `onSessions(projectId, listener)` | `Promise<() => void>` |
-| `openSession(sessionId)` | `Promise<void>`, explicitly opens the chat and closes the page |
+| `openSession(sessionId, options?: { messageId?: string })` | `Promise<void>`, opens the chat and closes the page |
+
+Pass `{ messageId }` to scroll to a message in that session. The chat opens at the end when the ID is omitted or the message cannot be found. The host acknowledges the navigation while the timeline may still be loading. Older hosts ignore the anchor. Use `onReady` with `features.openSessionAnchor` to detect whether the host supports it.
+
+`getProjectIcon(projectId)` returns the icon the sidebar draws: `{ kind: 'image', mime, dataUrl, background }` for a custom project icon (already a data URL, with the background colour the sidebar puts behind it), or `{ kind: 'symbol', symbol, color }` for a preset. `symbol` is the project's preset key (`code`, `rocket`, ...), or `folder` when none is set; `color` is the resolved CSS colour. A missing or unreadable image, or one over 256 KiB, falls back to the preset. The image follows the host's current theme; call it again after a theme change.
 
 Await subscription registration to handle refusal, then retain its returned unsubscribe function. Each subscription sends an initial snapshot, then changes. At most 32 subscriptions per iframe. `dispose()` releases them all. Unmount, disable, uninstall and runtime switch also release host subscriptions.
 
@@ -312,6 +335,8 @@ The host keeps the file. It hands you the text (`onFileOpen`), asks for the edit
 
 `sent` **values** (`startSession` / `prompt`): `sent` | `no-model` | `skipped` | `failed`. After `no-model` / `failed` on `startSession`, the session still exists.
 
+**Session links.** `SessionLinkRequest` takes the attach fields and an optional `sessionId`. Both calls use the frame's current session when `sessionId` is omitted. An explicit target must be in the frame's project. This includes archived sessions and sessions in that project's worktrees. `sessionUnlink` takes the URL as passed to `sessionLink` or `startSession`. Linking an existing URL does not claim it. Links from the user, another extension, or an older host that did not record an owner stay in place; a `sessionLink` of the same item your extension linked on an older host refreshes its fields without making it removable. A session moved out of the project during the call gets `NOT_FOUND`, with nothing changed. `ready.features.sessionLinks` describes the frame host (the app drawing your frame); without it, `sessionUnlink` and a `sessionLink` with `sessionId` reject with `UNSUPPORTED`, because an older host would drop the `sessionId` and link the open session. A frame host newer than its OpenChamber server sets the flag, but the server predates these calls: a plain `sessionLink` still works, and `sessionUnlink` or a `sessionLink` with `sessionId` reject with `HOST_REJECTED` and change nothing.
+
 **File path rules** (`readFile` / `writeFile` / `listDir` / `stat`): a relative path (`README.md`, `src/x.ts`, `.`) is joined to the project that is open when the call runs and needs the `files` capability; no open project is `NO_DIRECTORY`. A path starting with `/` or `~/` is outside the project, must match one of the package's `contributes.filesystem` globs, and needs the `filesystem` capability. Any `..` segment, a backslash, or a symlink that leads out of the allowed tree is `BAD_PATH`. The host compares canonical (realpath) paths, so `/tmp/x` on macOS is checked as `/private/tmp/x` and a pattern's literal prefix is canonicalized the same way. Content over 2 000 000 characters is `FILE_TOO_LARGE` in both directions; an OS permission refusal is `DENIED`.
 
 `request` **/** `serviceRequest` **rules:** `method` is `GET` | `POST` | `PUT` | `PATCH` | `DELETE`. `path` must start with `/`, no scheme, stay on the declared origin (cloud API or service loopback). Guest parses `body` as JSON when needed.
@@ -386,12 +411,12 @@ Use `mountPopoverAnchor` from `@openchamber/sdk/ui` for DOM anchors. It measures
 | `DISABLED`         | Extension paused in Settings                  |
 | `BAD_PATH`         | Path left origin or malformed                 |
 | `NO_INTEGRATION`   | Manifest has no `integration`                 |
-| `NO_SESSION`       | `prompt` / `sessionLink` with no open session |
+| `NO_SESSION`       | `prompt` with no open session, or a link call with neither a target nor an open session |
 | `SESSION_BUSY`     | `prompt({ send: true })` while busy           |
 | `NO_SERVICE`         | No service, not approved, or not running        |
 | `NOT_GRANTED`      | The user has not approved this capability     |
 | `NO_DIRECTORY`     | Relative file path with no open project       |
-| `NOT_FOUND`        | `readFile` / `listDir` on a path that does not exist |
+| `NOT_FOUND`        | A path does not exist, a session link target is missing or outside the frame's project, or no matching link belongs to the extension |
 | `FILE_TOO_LARGE`   | File or content over 2 000 000 characters     |
 | `DENIED`           | The operating system refused the file access  |
 | `NO_MODEL`         | `generate` with no usable Small Model         |
@@ -577,6 +602,7 @@ Used by the OpenChamber host and by tools that validate packages. Guests rarely 
 | `service`               | Optional. `entry` must be a built `.js` file on disk. `provides: ["browser"]` makes it the agent's browser when the user selects it; `provides: ["source-control"]` makes it a Git host and needs `sourceControl`; `provides: ["notifications"]` makes it a notification channel and needs `notifications`; `provides: ["tracker"]` makes it a work item tracker next to Linear and needs `tracker` (a service is a Git host or a tracker, never both); `provides: ["quota"]` makes it a usage provider next to the built-in ones and needs `quota`; `surface: true` gives it a host-drawn live panel the user can take over (no `panel.entry` then). None of these needs a panel or background entry. See [GUEST_SERVICES.md](https://github.com/openchamber/openchamber/blob/main/packages/sdk/GUEST_SERVICES.md) |
 | `sessionEvents`         | Optional, needs `service`. `{ "events": [1 to 4 distinct of "turn-finished", "turn-failed", "permission-asked", "question-asked"], "content"?: true }`. OpenChamber posts each listed event, from every project, to the service at `POST /session-events`, with no window open; the service needs no panel or background entry for it. `content: true` adds the `transcript` capability (the reply, the question, the permission's detail). Bad shape or no `service` is `invalid-session-events`. Older hosts drop the key and send nothing, so set an `engines.openchamber` floor. See [GUEST_SERVICES.md](https://github.com/openchamber/openchamber/blob/main/packages/sdk/GUEST_SERVICES.md#session-events-contributessessionevents) |
 | `marks`                 | Optional `true`, needs `service` (`invalid-marks`). The service puts icons on sidebar rows with `setMark(target, mark)`: `target` is `{ sessionId }`, `{ directory, branch }` (a branch of the repository the folder belongs to) or `{ directory }`; `mark` is `{ icon, tone, text, url? }` or `null`. Adds the `marks` capability, a line of its own in the approval dialog. A mark lasts as long as the service process, so declare `service.keepRunning`. Ships in the first OpenChamber release after 2.7.0; an older host ignores the key |
+| `providerAccounts`      | Optional `true`, needs `service` (`invalid-provider-accounts`). Adds one `providerAccounts` capability for listing and switching stored model-provider accounts without receiving credentials. See [Switch provider accounts](./GUEST_SERVICES.md#switch-provider-accounts) |
 | `notifications`         | Required with `provides: ["notifications"]`, refused without it. The notification channel the service delivers to: `label` (1 to 64), `instances` (`{ kind: "fixed", origin }` or `{ kind: "user", label, placeholder? }`), `token` (the Git host's token block: `header`, `scheme`, `username?`, `scopes?`, `createPath?`). Strict. `panel.id` is at most 28 characters (the channel id is `ext-<panel.id>`). Errors are `invalid-service`. See [GUEST_SERVICES.md](https://github.com/openchamber/openchamber/blob/main/packages/sdk/GUEST_SERVICES.md#notification-channel-provides-notifications) |
 | `tracker`               | Required with `provides: ["tracker"]`, refused without it, and refused beside `sourceControl`. The work item tracker the service is: `wire: 1`, `label` (1 to 64), `instances` (`{ kind: "fixed", origin }` or `{ kind: "user", label, placeholder? }`), `auth` (`token` block and/or `oauth` `{ authorizeUrl, tokenUrl, scopes? }`, at least one), `capabilities` (flags, each off by default), `stateFilters` (`open`, `all`, then up to 14 of yours), `identifier` (`key-number`, `number` or `short-code`), `urls.item` (1 to 8 link templates with `{id}`, `{segment}`, `{segments+}` and `?name={id}`). Strict. `panel.id` is at most 28 characters (the tracker id is `ext-<panel.id>`). Errors are `invalid-service`. See [GUEST_SERVICES.md](https://github.com/openchamber/openchamber/blob/main/packages/sdk/GUEST_SERVICES.md#tracker-provides-tracker) |
 | `opencodePlugin`        | Optional. A folder inside the package holding an OpenCode plugin: an entry file default-exporting `{ id, setup }` with no imports, found the way OpenCode finds it: `index` or `server` at the folder's root, or `name` and `exports` in its `package.json` (OpenCode does not read `main`). Adds the `opencodePlugin` capability (the dialog row says plugin code runs inside OpenCode with the user's full access). Listed in OpenChamber's managed OpenCode config while the extension is on; never written into the user's `opencode.json` except through the screen's **Add to global config** button where the managed config does not reach OpenCode. No `..`, absolute path or URL (`invalid-opencode-plugin`); a missing folder or an entry that is not there fails the install the same way. Reference: `examples/opencode-plugin` |

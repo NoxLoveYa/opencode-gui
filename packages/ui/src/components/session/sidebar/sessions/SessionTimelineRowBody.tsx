@@ -157,9 +157,13 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
   ) : maskedLead ? (
     <span className="absolute inset-y-0 start-0 z-10 inline-flex w-3 items-center justify-center">{leadToggle}</span>
   ) : leadIcon;
-  const leadingMarks = (leadStatus ? 1 : 0) + (titleMark && !compact ? 1 : 0);
+  // The status slot is 0.875rem wide and the lead slot 0.75rem, each followed by the row gap.
+  const hasTitleMark = Boolean(titleMark) && !compact;
+  const actionsInsetClass = leadStatus
+    ? (hasTitleMark ? '[--oc-actions-inset:2.125rem]' : '[--oc-actions-inset:1.125rem]')
+    : (hasTitleMark ? '[--oc-actions-inset:1rem]' : null);
   const titleLine = (
-    <div dir="auto" className={cn('oc-ui-start-align min-w-0 flex-1 truncate typography-ui-label font-normal', leadingMarks === 1 && '[--oc-actions-inset:1.125rem]', leadingMarks === 2 && '[--oc-actions-inset:2.25rem]', actionsMaskClass, titleClassName)}>{title}</div>
+    <div dir="auto" className={cn('oc-ui-start-align min-w-0 flex-1 truncate typography-ui-label font-normal', actionsInsetClass, actionsMaskClass, titleClassName)}>{title}</div>
   );
   const statusSlot = leadStatus ? <span className="inline-flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center">{leadStatus}</span> : null;
   if (compact) {
@@ -174,7 +178,7 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
   return <div className="flex w-full min-w-0 flex-col gap-px">
     <div className={cn('@container relative flex h-5 w-full min-w-0 items-center gap-1', actionsReserveClass)}>
       {statusSlot}
-      {titleMark}
+      {titleMark ? <span className="inline-flex size-3 flex-shrink-0 items-center justify-center">{titleMark}</span> : null}
       {titleLine}
       {meta(!secondLine, true)}
     </div>

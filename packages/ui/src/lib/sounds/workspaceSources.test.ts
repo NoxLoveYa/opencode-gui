@@ -241,7 +241,7 @@ describe('workspace sound sources', () => {
       emit({ type: 'claude-usage-guard', guard: { kind: 'switched', fromAccount: 'Perso', toAccount: 'Work', window: '5h', percent: 93 } });
       emit({ type: 'claude-usage-guard', guard: { kind: 'switched', reason: 'unreadable', fromAccount: null, toAccount: 'Other' } });
       emit({ type: 'claude-usage-guard', guard: { kind: 'all-over', window: 'week', percent: 99 } });
-      emit({ type: 'limit-failover', failover: { kind: 'account', sessionId: 'ses_1', providerId: 'claude', fromAccount: null, toAccount: 'Work' } });
+      emit({ type: 'limit-failover', failover: { kind: 'account', sessionId: 'ses_1', providerId: 'claude', fromAccount: null, toAccount: 'Work', borrowed: false } });
       emit({ type: 'limit-failover', failover: { kind: 'model', sessionId: 'ses_2', providerId: 'claude', modelId: 'm', toProviderId: 'other', toModelId: 'n' } });
       expect(heard).toEqual([
         'switched:Work',

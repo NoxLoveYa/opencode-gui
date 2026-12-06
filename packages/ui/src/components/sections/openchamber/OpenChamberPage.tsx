@@ -13,6 +13,7 @@ import { SoundSettings } from './sounds/SoundSettings';
 import { VoiceSettings } from './VoiceSettings';
 import { TunnelSettings } from './TunnelSettings';
 import { OpenCodeCliSettings } from './OpenCodeCliSettings';
+import { OutboundProxySettings } from './OutboundProxySettings';
 import { EnvironmentVariablesSettings } from './EnvironmentVariablesSettings';
 import { IsolatedSpacesSettings } from './IsolatedSpacesSettings';
 import { OpenChamberToolsSettings } from './OpenChamberToolsSettings';
@@ -23,6 +24,7 @@ import { GeneralConnectionAndPrivacySettings, GeneralFilesAndTerminalSettings, G
 import { MobileAppSettings } from './MobileAppSettings';
 import { KeyboardShortcutsSettings } from './KeyboardShortcutsSettings';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
+import { SettingsAnchorGate } from '@/components/sections/shared/SettingsSection';
 import { isDesktopLocalOriginActive, isDesktopShell, isVSCodeRuntime, isWebRuntime } from '@/lib/desktop';
 import { isCapacitorApp } from '@/lib/platform';
 import { useI18n } from '@/lib/i18n';
@@ -122,6 +124,9 @@ const GeneralSectionContent: React.FC = () => {
             <GeneralInterfaceSettings />
             {isLocalDesktop && <DesktopQuickAccessSettings />}
             {!isVSCode && <OpenCodeCliSettings />}
+            <SettingsAnchorGate id="general.outbound-proxy">
+                <OutboundProxySettings key={runtimeEndpointEpoch} />
+            </SettingsAnchorGate>
             {!isVSCode && <EnvironmentVariablesSettings key={runtimeEndpointEpoch} />}
             <GeneralFilesAndTerminalSettings />
             <AppLinkSecuritySettings />

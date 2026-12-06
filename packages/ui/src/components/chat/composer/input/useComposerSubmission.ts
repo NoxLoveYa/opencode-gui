@@ -7,7 +7,6 @@ import type { useComposerSelection } from './useComposerSelection';
 import type { useComposerRuntime } from './useComposerRuntime';
 import type { useComposerReferenceDrafts } from './useComposerReferenceDrafts';
 import type { useComposerQueueState } from './useComposerQueueState';
-import type { useComposerQueueActions } from './useComposerQueueActions';
 import type { useComposerPreferences } from './useComposerPreferences';
 import type { useComposerPermissionSettings } from './useComposerPermissionSettings';
 import type { useComposerParallelRun } from './useComposerParallelRun';
@@ -80,7 +79,7 @@ type Dependencies = {
     column: Pick<ReturnType<typeof useComposerColumn>, 'openTimelineDialog'>;
     sending: Pick<ReturnType<typeof useSessionUIStore.getState>, 'sendMessage'>;
     inlineContext: Pick<ReturnType<typeof useComposerInlineContext>, 'isMobileCommentOpen' | 'hasDrafts' | 'attachmentsToSend' | 'inlineDraftTarget' | 'consumeDrafts'>;
-    sendHandlers: Pick<ComposerSendHandlers, 'handleSubmitRef'>;
+    sendHandlers: Pick<ComposerSendHandlers, 'handleSubmitRef' | 'handleQueueMessageRef'>;
     sendAvailability: Pick<ReturnType<typeof useComposerSendAvailability>, 'pendingFirstSend' | 'composerQueuedMessages' | 'getCurrentInputSnapshot' | 'hasQueuedMessages'>;
     sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'isBtwActive' | 'currentSessionId' | 'btwPanel' | 'newSessionDraftOpen' | 'newSessionDraft' | 'btwDirectory' | 'currentSessionDirectoryForSync' | 'currentDirectory' | 'attachedFiles' | 'inputMode' | 'btwSessionId' | 'activeRuntimeKey' | 'chatDraftIdentity' | 'immediateBtwSubmitRef' | 'sendHeldByMissingFolder' | 'setReviewDialogOpen' | 'consumePendingSyntheticParts' | 'isPromotedBtwSession' | 'projectActionsRef' | 'clearAttachedFiles' | 'btwComposerSessionId' | 'sessionFolder' | 'spaceTarget'>;
     parallelRun: Pick<ReturnType<typeof useComposerParallelRun>, 'parallel'>;
@@ -93,7 +92,6 @@ type Dependencies = {
     permissionSettings: Pick<ReturnType<typeof useComposerPermissionSettings>, 'pendingBtwPermissionMode'>;
     runtime: Pick<ReturnType<typeof useComposerRuntime>, 'runtimeTrackers'>;
     draftHistory: Pick<ReturnType<typeof useComposerDraftHistory>, 'handoffDraft' | 'restoreDraft' | 'persistDraftImmediately' | 'messageHistory' | 'migrateDraft'>;
-    queueActions: Pick<ReturnType<typeof useComposerQueueActions>, 'handleQueueMessage'>;
     props: Pick<ChatInputProps, 'scrollToBottom'>;
     mentionAttachments: Pick<ReturnType<typeof useComposerMentionAttachments>, 'prepareReadOnSendMentions' | 'mentionableAgents' | 'extractInlineFileMentions' | 'sanitizeAttachmentsForSend'>;
     referenceDrafts: Pick<ReturnType<typeof useComposerReferenceDrafts>, 'updateLinkedReferencesFor'>;
@@ -102,7 +100,7 @@ type Dependencies = {
 export function useComposerSubmission({
     i18n, attachmentWork, largePasteState, draftText, historySearchState, editorState, column, sending, inlineContext,
     sendHandlers, sendAvailability, sessionScope, parallelRun, sessionLifecycle, queueState, selection,
-    language, preferences, expansion, permissionSettings, runtime, draftHistory, queueActions, props,
+    language, preferences, expansion, permissionSettings, runtime, draftHistory, props,
     mentionAttachments, referenceDrafts,
 }: Dependencies) {
     const { t } = i18n;
@@ -114,7 +112,7 @@ export function useComposerSubmission({
     const { openTimelineDialog } = column;
     const { sendMessage } = sending;
     const { isMobileCommentOpen, hasDrafts, attachmentsToSend, inlineDraftTarget, consumeDrafts } = inlineContext;
-    const { handleSubmitRef } = sendHandlers;
+    const { handleSubmitRef, handleQueueMessageRef } = sendHandlers;
     const { pendingFirstSend, composerQueuedMessages, getCurrentInputSnapshot, hasQueuedMessages } = sendAvailability;
     const {
         isBtwActive, currentSessionId, btwPanel, newSessionDraftOpen, newSessionDraft, btwDirectory,
@@ -139,7 +137,6 @@ export function useComposerSubmission({
     const { pendingBtwPermissionMode } = permissionSettings;
     const { runtimeTrackers } = runtime;
     const { handoffDraft, restoreDraft, persistDraftImmediately, messageHistory, migrateDraft } = draftHistory;
-    const { handleQueueMessage } = queueActions;
     const { scrollToBottom } = props;
     const {
         prepareReadOnSendMentions, mentionableAgents, extractInlineFileMentions,
@@ -150,7 +147,7 @@ export function useComposerSubmission({
     const [pendingSpaceSend, setPendingSpaceSend] = React.useState<(PendingSpaceSend & { options?: SubmitOptions }) | null>(null);
     const settlePendingSpaceSend = React.useCallback((pending: PendingSpaceSend & { options?: SubmitOptions }, send: boolean) => {
         setPendingSpaceSend(null);
-        if (send) void handleSubmitRef.current(pending.options);
+        if (send) void handleSubmitRef.current({ ...pending.options, startedInDraft: pending.draftKey });
     }, [handleSubmitRef]);
     const draftKey = chatDraftIdentity ? getChatDraftIdentityKey(chatDraftIdentity) : null;
     const shownModel = toSendModel(isBtwActive ? effectiveBtwSelection.model : { providerId: currentProviderId, modelId: currentModelId });
@@ -164,9 +161,14 @@ export function useComposerSubmission({
     const getSubmitErrorMessage = createComposerSubmitErrorMessage(t);
     const handleSubmit = async (options?: SubmitOptions) => {
         if (isMobileCommentOpen()) return;
+        if (options?.startedInDraft !== undefined && options.startedInDraft !== draftKey) return;
         if (largeTextPasteOffer && !options?.queuedOnly) return;
-        if (await waitForPendingAttachments()) {
-            void handleSubmitRef.current(options);
+        const pendingQueueItem = options?.pendingQueueItem;
+        const resumed = { ...options, startedInDraft: draftKey };
+        const attachmentsWerePending = await waitForPendingAttachments();
+        if (pendingQueueItem && !pendingQueueItem.isCurrent()) return;
+        if (attachmentsWerePending) {
+            void handleSubmitRef.current(resumed);
             return;
         }
         if (!options?.queuedOnly) {
@@ -174,7 +176,7 @@ export function useComposerSubmission({
             const held = await saveAttachmentsHeldForSend(chatDraftIdentity, currentDirectory ?? undefined, sent, t);
             if (held === 'stopped') return;
             if (held === 'saved') {
-                void handleSubmitRef.current(options);
+                void handleSubmitRef.current(resumed);
                 return;
             }
         }
@@ -194,7 +196,7 @@ export function useComposerSubmission({
         const queuedProjection = queuedMessageId
             ? composerQueuedMessages.filter((message) => message.id === queuedMessageId)
             : composerQueuedMessages;
-        const capturedSendConfig = queuedOnly ? queuedProjection[0]?.sendConfig : undefined;
+        const capturedSendConfig = queuedOnly ? pendingQueueItem?.sendConfig ?? queuedProjection[0]?.sendConfig : undefined;
         const providerIdToSend = capturedSendConfig?.providerID ?? (isBtwActive ? effectiveBtwSelection.model?.providerId : currentProviderId);
         const modelIdToSend = capturedSendConfig?.modelID ?? (isBtwActive ? effectiveBtwSelection.model?.modelId : currentModelId);
         const agentNameToSend = capturedSendConfig?.agent ?? (isBtwActive ? effectiveBtwSelection.agent : currentAgentName);
@@ -228,7 +230,7 @@ export function useComposerSubmission({
 
         const takesQueue = hasQueuedMessages && (queuedOnly || inputMode !== 'shell');
         if (queuedOnly) {
-            if (!composerQueuedMessages.some((message) => !queuedMessageId || message.id === queuedMessageId) || !currentSessionId) return;
+            if (!currentSessionId || (!pendingQueueItem && !composerQueuedMessages.some((message) => !queuedMessageId || message.id === queuedMessageId))) return;
         } else if ((!inputSnapshot.hasContent && !takesQueue) || (!currentSessionId && !newSessionDraftOpen)) {
             return;
         }
@@ -342,7 +344,7 @@ export function useComposerSubmission({
         }
 
         if (currentSessionId && !queuedOnly && autoReviewRunning && !isBtwActive && !commandPlan) {
-            void handleQueueMessage();
+            void handleQueueMessageRef.current(draftKey);
             return;
         }
 
@@ -353,7 +355,7 @@ export function useComposerSubmission({
                 sessionActions.dismissOpenFormsForSession(currentSessionId, { deferQuestions: inputMode !== 'shell' }),
             ]);
             if ((deniedPermissions || forms.dismissed) && delivery !== 'steer' && forms.deferred.length === 0) {
-                void handleQueueMessage();
+                void handleQueueMessageRef.current(draftKey);
                 return;
             }
             deferredQuestions = forms.deferred;
@@ -390,6 +392,7 @@ export function useComposerSubmission({
             recordEffort: !isBtwActive && !queuedOnly,
             effortRevision,
             keepSessionModel,
+            ...(keepSessionModel && !queuedOnly && inputSnapshot.hasContent && { shownModelFallback: true }),
             keepSessionAgent: capturedSendConfig?.keepSessionAgent === true,
         };
         let sent: SentMessage | undefined;
@@ -413,9 +416,9 @@ export function useComposerSubmission({
         const preparedMentions = readOnSendMentions.prepared;
 
         let queuedMessagesToSend: QueuedMessage[] = [];
-        if (capturedTarget && takesQueue && !commandPlan) {
+        if (capturedTarget && (takesQueue || pendingQueueItem) && !commandPlan) {
             try {
-                queuedMessagesToSend = await takeForSend(capturedTarget, queuedMessageId);
+                queuedMessagesToSend = await takeForSend(capturedTarget, queuedMessageId, pendingQueueItem);
             } catch (error) {
                 console.warn('[queue] failed to take queued messages for sending:', error);
                 toast.error(t('chat.queuedMessage.toast.takeFailed'));

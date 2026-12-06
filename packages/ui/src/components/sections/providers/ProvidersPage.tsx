@@ -20,10 +20,9 @@ import { useI18n } from '@/lib/i18n';
 import { subscribeOpenchamberEvents } from '@/lib/openchamberEvents';
 import { formatCompactNumber } from '@/lib/numberFormat';
 import { runtimeFetch } from '@/lib/runtime-fetch';
+import { captureRuntimeInstance, getRuntimeKey, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { updateDesktopSettings } from '@/lib/persistence';
 import { opencodeClient } from '@/lib/opencode/client';
-import { loadIntegrationCatalog, peekIntegrationCatalog, subscribeCredentialChanges, type IntegrationCatalog } from '@/lib/opencode/integration-catalog';
-import { fetchDisabledProviders, setProviderDisabled as setProviderDisabledRequest } from '@/lib/disabledProviders';
 import { listCanonicalProviders, listConnectableProviders } from './connectableProviders';
 import { fetchProviderSource, type ProviderSources } from './providerSource';
 import { ProviderPageActions } from './ProviderPageActions';
@@ -40,12 +39,17 @@ import {
   getKeyMethod,
   getSignInMethods,
   getProviderConnections,
+  borrowsAccountsOnLimit,
+  getKeyIntegrationId,
   getSignInIntegrationId,
+  getUnusedAccountIds, serverMovesStrandedKeys,
   getAccountSwitching,
   readProviderApiKeySetting,
   type CredentialConnection,
 } from './providerAuth';
 import { ProviderGrid } from './ProviderGrid';
+import { canDisableProviders, useDisabledProviders } from './providerPolicy';
+import { useProviderIntegrations } from './useProviderIntegrations';
 import { useEnterpriseMode } from '@/stores/useEnterprisePolicyStore';
 import { ClassificationProvidersPage } from '@/components/sections/classification/ClassificationProvidersPage';
 import { SettingsBackButton } from '@/components/sections/shared/SettingsCards';
@@ -113,6 +117,7 @@ export const ProvidersPage: React.FC = () => {
   const { t } = useI18n();
   const { isMobile } = useDeviceInfo();
   const settingsDirectory = useSettingsDirectory();
+  const runtimeKey = React.useSyncExternalStore(subscribeRuntimeEndpointChanged, getRuntimeKey, getRuntimeKey);
   const chatProviders = useConfigStore((state) => selectProvidersForDirectory(state, settingsDirectory));
   const settingsOnlyProviders = useConfigStore((state) => selectSettingsOnlyProvidersForDirectory(state, settingsDirectory));
   const connectRequested = useUIStore((state) => state.settingsProvidersConnectRequested);
@@ -153,11 +158,10 @@ export const ProvidersPage: React.FC = () => {
   const catalogReloadRevision = useConfigStore((state) => state.catalogReloadRevision);
   React.useEffect(() => {
     void loadProviders({ directory: settingsDirectory, source: 'settings:providers' });
-  }, [catalogReloadRevision, loadProviders, settingsDirectory]);
+  }, [catalogReloadRevision, loadProviders, runtimeKey, settingsDirectory]);
 
-  const [catalog, setCatalog] = React.useState<IntegrationCatalog | null>(() => peekIntegrationCatalog(settingsDirectory));
+  const { catalog, integrationsLoadFailed, refreshIntegrations, markCredentialSaved } = useProviderIntegrations(settingsDirectory, runtimeKey);
   const connectIntegrationKey = (request: IntegrationKeyRequest) => connectProviderKey(settingsDirectory, request);
-  const [integrationsLoadFailed, setIntegrationsLoadFailed] = React.useState(false);
   const integrations = catalog?.integrations ?? null;
   const storedLoginIds = settingsOnlyProviders
     .filter((provider) => providerHoldsStoredLogin(integrations, provider))
@@ -170,26 +174,20 @@ export const ProvidersPage: React.FC = () => {
     );
     return manageable.length > 0 ? [...chatProviders, ...manageable] : chatProviders;
   }, [chatProviders, settingsOnlyProviders, storedLoginIds]);
-  const [disabledProviders, setDisabledProviders] = React.useState<string[] | null>(null);
-  React.useEffect(() => {
-    let active = true;
-    fetchDisabledProviders()
-      .then((list) => { if (active) setDisabledProviders(list); })
-      .catch((error) => { console.warn('[providers] could not read disabled providers:', error); });
-    return () => { active = false; };
-  }, []);
+  const { disabledProviders, updateDisabledProvider } = useDisabledProviders(settingsDirectory, runtimeKey);
   const handleProviderDisabled = React.useCallback(async (providerId: string, disabled: boolean) => {
+    const isCurrentRuntime = captureRuntimeInstance();
     try {
-      setDisabledProviders(await setProviderDisabledRequest(providerId, disabled));
+      if (!await updateDisabledProvider(providerId, disabled)) return;
       if (disabled) setSelectedProvider('');
       toast.success(disabled
         ? t('settings.providers.disabled.toast.disabled', { provider: providerId })
         : t('settings.providers.disabled.toast.enabled', { provider: providerId }));
       void loadProviders({ directory: settingsDirectory, source: 'settings:providers', fresh: true });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      if (isCurrentRuntime()) toast.error(error instanceof Error ? error.message : String(error));
     }
-  }, [loadProviders, setSelectedProvider, settingsDirectory, t]);
+  }, [loadProviders, setSelectedProvider, settingsDirectory, t, updateDisabledProvider]);
   const authLoading = catalog === null && !integrationsLoadFailed;
   const [authBusyKey, setAuthBusyKey] = React.useState<string | null>(null);
   const [accountBusyId, setAccountBusyId] = React.useState<string | null>(null);
@@ -199,15 +197,13 @@ export const ProvidersPage: React.FC = () => {
   const [storedProviderConfigs, setStoredProviderConfigs] = React.useState<Record<string, StoredProviderSource | null>>({});
   const [sourcesFailedFor, setSourcesFailedFor] = React.useState<string | null>(null);
   const [providerSourcesRevision, setProviderSourcesRevision] = React.useState(0);
-  const [integrationsRevision, setIntegrationsRevision] = React.useState(0);
-  const backgroundIntegrationsReadRef = React.useRef(false);
   // Claude Agent's accounts are saved logins the server keeps; its page reads
-  // them next to the integration list and again whenever a credential changes.
+  // them next to the integration list and again whenever that list is read again.
   // VS Code runs its own OpenCode, so there is nothing to read there.
   const claudeVSCode = isVSCodeRuntime();
   const { view: claudeView, refresh: refreshClaude } = useClaudeAccounts(
     selectedProviderId === CLAUDE_AGENT_PROVIDER_ID && !claudeVSCode,
-    integrationsRevision,
+    catalog,
   );
   /** The sign-in flow of the Claude Agent page: a new account, or signing in again under a row. */
   const [claudeFlow, setClaudeFlow] = React.useState<{ credentialId?: string } | null>(null);
@@ -248,41 +244,6 @@ export const ProvidersPage: React.FC = () => {
     && selectedProviderId
     && editingCustomProviderId === selectedProviderId
     && !isAddMode,
-  );
-
-  React.useEffect(() => {
-    let isMounted = true;
-    const background = backgroundIntegrationsReadRef.current;
-    backgroundIntegrationsReadRef.current = false;
-
-    const loadIntegrations = async () => {
-      try {
-        const next = await loadIntegrationCatalog(settingsDirectory);
-        if (!isMounted) return;
-        setCatalog(next);
-        setIntegrationsLoadFailed(false);
-      } catch (error) {
-        if (!isMounted) return;
-        console.error('Failed to load provider integrations:', error);
-        if (background) return;
-        setIntegrationsLoadFailed(true);
-        toast.error(t('settings.providers.page.toast.authMethodsLoadFailed'));
-      }
-    };
-
-    loadIntegrations();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [integrationsRevision, settingsDirectory, t]);
-
-  React.useEffect(
-    () => subscribeCredentialChanges(() => {
-      backgroundIntegrationsReadRef.current = true;
-      setIntegrationsRevision((revision) => revision + 1);
-    }, settingsDirectory),
-    [settingsDirectory],
   );
 
   const connectedProviderIds = React.useMemo(
@@ -364,10 +325,6 @@ export const ProvidersPage: React.FC = () => {
     setProviderSourcesRevision((revision) => revision + 1);
   }, []);
 
-  const refreshIntegrations = React.useCallback(() => {
-    setIntegrationsRevision((revision) => revision + 1);
-  }, []);
-
   // The server switched the Claude account (the usage guard, or limit failover), or the guard found no account
   // left: OpenCode's list, the rows and their usage are all read again.
   React.useEffect(() => subscribeOpenchamberEvents((event) => {
@@ -381,19 +338,12 @@ export const ProvidersPage: React.FC = () => {
   }), [markClaudeSettling, refreshIntegrations, refreshClaude]);
 
   const markAuthWriteSucceeded = React.useCallback((providerId: string) => {
-    setCatalog((prev) => prev && {
-      ...prev,
-      integrations: prev.integrations.map((integration) => (
-        integration.id === providerId && integration.connections.length === 0
-          ? { ...integration, connections: [{ type: 'credential', id: `pending:${providerId}`, label: providerId, method: 'key' }] }
-          : integration
-      )),
-    });
+    markCredentialSaved(providerId);
     setCandidateProviderId('');
     setSelectedProvider(providerId);
     refreshProviderSources();
     refreshIntegrations();
-  }, [refreshIntegrations, refreshProviderSources, setSelectedProvider]);
+  }, [markCredentialSaved, refreshIntegrations, refreshProviderSources, setSelectedProvider]);
 
   const selectedProvider = providers.find((provider) => provider.id === selectedProviderId);
   const selectedSources = selectedProviderId ? providerSources[selectedProviderId] : undefined;
@@ -776,8 +726,10 @@ export const ProvidersPage: React.FC = () => {
     return (
       <ProviderGrid
         providers={providers}
-        integrations={integrations}
+        catalog={catalog}
         directory={settingsDirectory}
+        runtimeKey={runtimeKey}
+        reloadRevision={catalogReloadRevision}
         onSelect={setSelectedProvider}
         onConnect={() => setSelectedProvider(ADD_PROVIDER_ID)}
         onOpenClassification={() => setSelectedProvider(CLASSIFICATION_PAGE_ID)}
@@ -789,11 +741,12 @@ export const ProvidersPage: React.FC = () => {
 
   const providerModels = Array.isArray(selectedProvider.models) ? selectedProvider.models : [];
   const canHideModels = !settingsOnlyProviders.includes(selectedProvider);
-  const selectedIntegration = findIntegrationForProvider(integrations ?? [], selectedProvider.id);
   const signInMethods = getSignInMethods(
     findIntegrationForProvider(integrations ?? [], getSignInIntegrationId(selectedProvider.id)),
   );
-  const showApiKeyAuth = shouldShowApiKeyAuth(selectedIntegration);
+  const keyIntegrationId = getKeyIntegrationId(selectedProvider);
+  const keyIntegration = findIntegrationForProvider(integrations ?? [], keyIntegrationId);
+  const showApiKeyAuth = shouldShowApiKeyAuth(keyIntegration);
   const integrationsLoaded = integrations !== null;
   const sourcesLoaded = Boolean(selectedSources);
   const isEditableCustomProvider = isConfigDefinedCustomProvider(selectedProvider, selectedSources);
@@ -820,12 +773,8 @@ export const ProvidersPage: React.FC = () => {
   // Claude Agent: the row OpenCode flags active, as the server read it together with the login that is live.
   // The order of the list is OpenCode's and can lag a switch by a refresh.
   const activeAccountId = claudeState?.activeCredentialId ?? usedCredentials[0]?.id ?? null;
-  const unusedAccountIds = new Set(
-    providerConnections.flatMap((connection) => (
-      connection.type === 'credential' && !usedCredentials.some((used) => used.id === connection.id)
-        ? [connection.id]
-        : []
-    )),
+  const unusedAccountIds = getUnusedAccountIds(
+    providerConnections, usedCredentials, keyIntegrationId !== selectedProvider.id && serverMovesStrandedKeys(),
   );
   const storedCredentials = providerConnections.filter(
     (connection): connection is CredentialConnection => connection.type === 'credential',
@@ -955,7 +904,7 @@ export const ProvidersPage: React.FC = () => {
               setEditingCustomScope(resolveProviderConfigScope(selectedSources));
               setEditingCustomProviderId(selectedProvider.id);
             } : null}
-            onDisable={disabledProviders !== null ? () => void handleProviderDisabled(selectedProvider.id, true) : null}
+            onDisable={canDisableProviders(disabledProviders) ? () => void handleProviderDisabled(selectedProvider.id, true) : null}
             onRemoveSettled={handleRemoveSettled}
           />
         )}
@@ -981,9 +930,9 @@ export const ProvidersPage: React.FC = () => {
         ) : (
           <ProviderAuthMethodCards
             key={selectedProvider.id}
-            integrationId={selectedProvider.id}
+            integrationId={keyIntegrationId}
             showApiKey={showApiKeyAuth}
-            keyMethod={getKeyMethod(selectedIntegration)}
+            keyMethod={getKeyMethod(keyIntegration)}
             signInIntegrationId={getSignInIntegrationId(selectedProvider.id)}
             signInMethods={signInMethods}
             credentials={storedCredentials}
@@ -1033,6 +982,7 @@ export const ProvidersPage: React.FC = () => {
         {usedCredentials.length > 0 && !isVSCodeRuntime() ? (
           <ProviderAccountSwitchToggle
             providerId={selectedProvider.id}
+            borrows={borrowsAccountsOnLimit(usedIntegrationId)}
             // Claude Agent accounts can be switched to only with a saved login.
             accountCount={isClaudeAgent
               ? countSavedClaudeLogins(usedCredentials, claudeState?.accounts ?? {})

@@ -187,7 +187,7 @@ export interface StorageSwitch {
 }
 
 export interface ProjectContextDependencies {
-  fsPromises: Pick<typeof fs, 'readFile' | 'writeFile' | 'mkdir' | 'readdir' | 'stat' | 'access'> & DurableFsPromises;
+  fsPromises: Pick<typeof fs, 'readFile' | 'writeFile' | 'mkdir' | 'rename' | 'rm' | 'readdir' | 'stat' | 'access' | 'copyFile' | 'open' | 'lstat'> & DurableFsPromises;
   path: Pick<typeof path, 'join' | 'dirname' | 'basename'>;
   projectsDirPath: string;
   createId?: () => string;

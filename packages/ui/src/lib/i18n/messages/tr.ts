@@ -17,6 +17,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { themePackageI18n } from './theme-package.i18n';
 import { connectionUnavailableI18n } from './connection-unavailable.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
@@ -28,6 +29,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { soundsI18n } from './sounds.i18n';
 import { heapSnapshotI18n } from './heap-snapshot.i18n';
@@ -38,6 +40,7 @@ import { receivedPagesI18n } from './received-pages.i18n';
 import { memoryDreamingI18n } from './memory-dreaming.i18n';
 import { usageToolI18n } from './usage-tool.i18n';
 import { externalOpenCodePluginI18n } from './external-opencode-plugin.i18n';
+import { enterpriseAgentPolicyI18n } from './enterprise-agent-policy.i18n';
 import { openchamberToolsLayoutI18n } from './openchamber-tools-layout.i18n';
 import { openchamberToolOutputI18n } from './openchamber-tool-output.i18n';
 import { opencodeToolOutputI18n } from './opencode-tool-output.i18n';
@@ -74,6 +77,8 @@ import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
+import { workflowsPanelI18n } from './workflows-panel.i18n';
+import { workflowWebhooksI18n } from './workflow-webhooks.i18n';
 import { subagentsI18n } from './subagents.i18n';
 import { sessionReferencesI18n } from './session-references.i18n';
 import { guestStatusViewI18n } from './guest-status-view.i18n';
@@ -165,6 +170,7 @@ export const dict = {
   ...uiBlocksI18n.tr,
   ...updateDialogCanaryI18n.tr, ...updateIdleI18n.tr,
   ...aboutReleaseNotesI18n.tr,
+  ...themePackageI18n.tr,
   ...connectionUnavailableI18n.tr,
   ...updateCheckErrorsI18n.tr,
   ...secretRequestI18n.tr,
@@ -176,6 +182,7 @@ export const dict = {
   ...sessionWarmingI18n.tr,
   ...sessionCostI18n.tr,
   ...connectionHeartbeatI18n.tr,
+  ...openCodeProxyI18n.tr,
   ...compactionSettingsI18n.tr,
   ...soundsI18n.tr,
   ...heapSnapshotI18n.tr,
@@ -186,6 +193,7 @@ export const dict = {
   ...memoryDreamingI18n.tr,
   ...usageToolI18n.tr,
   ...externalOpenCodePluginI18n.tr,
+  ...enterpriseAgentPolicyI18n.tr,
   ...openchamberToolsLayoutI18n.tr,
   ...openchamberToolOutputI18n.tr,
   ...opencodeToolOutputI18n.tr,
@@ -221,6 +229,8 @@ export const dict = {
   ...chatExchangeI18n['tr'],
   ...integrateConflictI18n['tr'],
   ...workflowsI18n['tr'],
+  ...workflowsPanelI18n['tr'],
+  ...workflowWebhooksI18n['tr'],
   ...subagentsI18n['tr'],
   ...sessionReferencesI18n['tr'],
   ...guestStatusViewI18n['tr'],
@@ -405,6 +415,7 @@ export const dict = {
   'mobile.sessions.showMore': '{count} tane daha göster',
   'mobile.sessions.search.section.archived': 'Arşivlenenler',
   'mobile.sessions.clearSearchAria': 'Aramayı temizle',
+  'mobile.sessions.showAllAria': 'Tüm session\'ları göster',
   'mobile.header.noProject': 'Bir proje seç',
   'mobile.header.activeSession': 'Etkin session',
   'mobile.header.noSession': 'Etkin session yok',
@@ -947,11 +958,13 @@ export const dict = {
   'sessions.sidebar.sessionDialogs.worktree.label': 'Worktree',
   'sessions.sidebar.sessionDialogs.worktree.pathUnavailable': 'Worktree yolu kullanılamıyor.',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedWarning': 'Commit edilmemiş değişiklikler atılacak.',
+  'sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning': 'Commit edilmemiş değişiklikler kontrol edilemedi. Bunlar kaybolacak.',
   'sessions.sidebar.sessionDialogs.actions.deleteRemoteBranch': 'Uzak branch\'i sil',
   'sessions.sidebar.sessionDialogs.actions.remoteBranchInfoUnavailable': 'Uzak branch bilgisi kullanılamıyor',
   'sessions.sidebar.sessionDialogs.actions.deleteLocalBranch': 'Yerel branch\'i sil',
   'sessions.sidebar.sessionDialogs.actions.deleting': 'Siliniyor…',
   'sessions.sidebar.sessionDialogs.actions.deleteWorktree': 'Worktree\'yi sil',
+  'sessions.sidebar.sessionDialogs.actions.deleteAnyway': 'Yine de sil',
   'gitView.branch.branchToMergeInto': '{branch} içine merge edilecek branch',
   'gitView.branch.branchToRebaseOnto': 'Üzerine rebase edilecek branch',
   'gitView.branch.create': 'Yeni branch oluştur...',
@@ -1581,6 +1594,7 @@ export const dict = {
   'contextPanel.browser.annotate.commentPlaceholder': 'Değişikliği açıkla...',
   'contextPanel.browser.annotate.submit': 'Ekle',
   'contextPanel.tab.closeTabAria': '{label} sekmesini kapat',
+  'contextPanel.tab.menu.openInMainChat': 'Ana sohbette aç',
   'contextPanel.tab.menu.close': 'Kapat',
   'contextPanel.tab.menu.closeOthers': 'Diğerlerini kapat',
   'contextPanel.tab.menu.closeToLeft': 'Soldaki sekmeleri kapat',
@@ -1658,6 +1672,7 @@ export const dict = {
   'sidebarFilesTree.toast.revealFailed': 'Yol gösterilemedi',
   'sidebarFilesTree.toast.filenameRequired': 'Dosya adı gerekli',
   'sidebarFilesTree.toast.writeNotSupported': 'Yazma desteklenmiyor',
+  'sidebarFilesTree.toast.createNotSupported': 'Bu sunucu dosyaları güvenli biçimde oluşturamıyor. Yeni Dosya\'yı kullanmak için oradaki OpenChamber\'ı güncelleyin',
   'sidebarFilesTree.toast.fileCreated': 'Dosya oluşturuldu',
   'sidebarFilesTree.toast.operationFailed': 'İşlem başarısız',
   'sidebarFilesTree.toast.uploaded': 'Dosyalar karşıya yüklendi',
@@ -2449,6 +2464,7 @@ export const dict = {
   'chat.revert.toast.redo': 'Yinelendi',
   'chat.revert.toast.restored': 'Tüm mesajlar geri yüklendi',
   'chat.revert.toast.filesUnchanged': 'Sohbet geri alındı. Dosyalar değiştirilmedi.',
+  'chat.revert.toast.failed': 'Bu mesaja geri alınamadı',
   'chat.toast.opencodeRestartInterrupted.title': 'Sohbet kesildi',
   'chat.toast.opencodeRestartInterrupted.description': 'Yanıt hâlâ çalışırken OpenCode yeniden başlatıldı. Devam etmek için bir mesaj gönder.',
   'chat.toast.opencodeRestartInterrupted.autoResumeDescription': 'Yanıt hâlâ çalışırken OpenCode yeniden başlatıldı. Sohbet otomatik olarak devam edecek; devam etmezse bir mesaj gönder.',
@@ -3370,6 +3386,7 @@ export const dict = {
   'updateDialog.actions.openMobileUpdate': 'Güncellemeyi aç',
   'updateDialog.status.updating': 'Güncelleniyor...',
   'updateDialog.error.updateFailed': 'Güncelleme başarısız oldu',
+  'updateDialog.error.installFailed': 'Güncelleme başarısız oldu. OpenChamber {version} çalışmaya devam ediyor.',
   'updateDialog.error.takingLonger': 'Güncelleme beklenenden uzun sürüyor. Biraz bekleyip sayfayı yenileyin ya da şunu çalıştırın: openchamber update',
   'updateDialog.error.signatureRejected': 'İndirilen güncelleme reddedildi: kod imzası bu kurulumla eşleşmiyor. Bu genellikle çalışan kopyanın resmi imzalı bir sürümden kurulmadığı anlamına gelir. OpenChamber’ı resmi bir sürümden kurun ve yeniden güncelleyin.',
   'updateDialog.error.updaterDisabled': 'Başarısız bir kurulumdan sonra güncelleyici durdu. OpenChamber’dan çıkın, yeniden açın ve güncellemeyi tekrar deneyin.',
@@ -3785,7 +3802,7 @@ export const dict = {
   'gitView.hydration.identity': 'Bu sunucu için kimlik',
   'gitView.hydration.authorizationNeeded': 'Bazı submodule\'ler veya LFS dosyaları, OpenChamber\'ın henüz ulaşamadığı sunucularda. Her biri için bir kimlik seçip yeniden indirin.',
   'gitView.hydration.chooseEndpoint': 'Bir sunucu seçin',
-  'gitView.hydration.lfsMissing': 'Git LFS kurulu değil. git-lfs\'i kurup yeniden indirin.',
+  'gitView.hydration.lfsMissing': 'Gerekirse sunucuya Git LFS kurun. OpenChamber\'ı çalıştıran kullanıcı olarak git lfs install komutunu çalıştırıp yeniden indirin.',
   'gitView.hydration.kind.submodule': 'Submodule',
   'gitView.hydration.kind.lfs': 'Git LFS',
   'gitView.hydration.status.succeeded': 'Tamamlandı',
@@ -3793,7 +3810,7 @@ export const dict = {
   'gitView.hydration.status.cancelled': 'İptal edildi',
   'gitView.hydration.status.authorization-required': 'Yetkilendirme gerekli',
   'gitView.hydration.status.invalid': 'Geçersiz yapılandırma',
-  'gitView.hydration.status.client-missing': 'Git LFS kurulu değil',
+  'gitView.hydration.status.client-missing': 'Git LFS yapılandırması gerekli',
   'gitView.hydration.status.not-needed': 'Gerekli değil',
   'gitView.publish.title': 'Yayınla',
   'gitView.publish.pushTo': 'Şuraya push et…',
@@ -3828,7 +3845,7 @@ export const dict = {
   'gitView.identity.unavailableNeedsSsh': 'SSH üzerinden push eder, ama bu repository HTTPS kullanıyor',
   'gitView.context.settings': 'Git Ayarları\'nı aç',
   'worktree.bootstrap.toast.authorizationRequired': 'OpenChamber repository\'ye veya submodule\'lerine ulaşamıyor. Erişimi Repository\'yi yapılandır\'da ayarlayıp tekrar deneyin.',
-  'worktree.bootstrap.toast.lfsClientMissing': 'Sunucuya Git LFS kurun, ardından worktree kurulumunu yeniden deneyin.',
+  'worktree.bootstrap.toast.lfsClientMissing': 'Gerekirse sunucuya Git LFS kurun. Sunucuda OpenChamber\'ı çalıştıran kullanıcı olarak git lfs install komutunu çalıştırın ve worktree kurulumunu yeniden deneyin.',
   'worktree.bootstrap.toast.invalidConfiguration': 'Repository submodule ve Git LFS yapılandırmasını gözden geçirin, ardından yeniden deneyin.',
   'worktree.bootstrap.toast.repositoryTooManyFiles': 'Repository\'de çok fazla dosya var.',
   'worktree.bootstrap.toast.branchNameConflict': 'Dal adı mevcut bir dalla çakışıyor: aynı ad ya da biri diğerinin içinde. Dalı yeniden adlandırın ve worktree\'yi yeniden oluşturun.',
@@ -3880,6 +3897,7 @@ export const dict = {
   'chat.formDock.linkInfo': 'Bağlantıyı açın, sonra devam edin.',
   'chat.permissionCard.title': 'İzin gerekli',
   'chat.permissionCard.summary.externalDirectory': "Proje dışındaki dosyalara erişim",
+  'chat.permissionCard.summary.anyFolderOutsideProject': "Proje dışındaki herhangi bir klasör",
   'chat.permissionCard.summary.read': "Dosya oku",
   'chat.permissionCard.summary.edit': "Dosyaları düzenle",
   'chat.permissionCard.summary.shell': "Komut çalıştır",
@@ -3910,6 +3928,10 @@ export const dict = {
   'chat.dispatchedSession.completedUntitled': 'Oturum tamamlandı',
   'chat.dispatchedSession.failedUntitled': 'Oturum başarısız oldu',
   'chat.dispatchedSession.cancelledUntitled': 'Oturum durduruldu',
+  'chat.dispatchedSession.waiting': 'Oturum bekliyor: {title}',
+  'chat.dispatchedSession.waitingUntitled': 'Oturum bekliyor',
+  'chat.dispatchedSession.needsDecision': 'Oturum bir karar bekliyor: {title}',
+  'chat.dispatchedSession.needsDecisionUntitled': 'Oturum bir karar bekliyor',
   'chat.dispatchedSession.showAnswer': 'Yanıtı göster',
   'chat.dispatchedSession.hideAnswer': 'Yanıtı gizle',
   'chat.dispatchedSession.open': 'Oturumu aç',
@@ -3973,6 +3995,8 @@ export const dict = {
   'multirun.overview.keep.confirmSingle': '{name} tutulsun mu? Diğer çalıştırma arşivlenir ve worktree\'si kaldırılır. Çalışması geri alınabilir kalır.',
   'multirun.overview.keep.done': '{name} tutuldu',
   'multirun.overview.keep.failed': 'Diğer çalıştırmalar temizlenemedi.',
+  'multirun.overview.keep.inUsePlural': '{name} tutuldu. {count} worktree kalıyor: içlerinde hâlâ açık sohbetler var.',
+  'multirun.overview.keep.inUseSingle': '{name} tutuldu. {other} worktree\'si kalıyor: içinde hâlâ açık bir sohbet var.',
   'multirun.overview.keep.partialPlural': '{name} tutuldu. {count} çalıştırma temizlenemedi ve olduğu gibi bırakıldı.',
   'multirun.overview.keep.partialSingle': '{name} tutuldu. Bir çalıştırma temizlenemedi ve olduğu gibi bırakıldı.',
   'multirun.overview.keep.working': 'Temizleniyor…',
@@ -4065,6 +4089,8 @@ export const dict = {
   'sessions.scheduledTasks.editor.useDefaults.hint': 'Her çalıştırma başlarken varsayılan modeli, düşünme düzeyini ve ajanı Ayarlar → Oturumlar\'dan (ya da projenin kendi varsayılanlarından) alır.',
   'sessions.scheduledTasks.editor.worktree.label': 'Her çalıştırmayı yeni bir worktree\'de çalıştır',
   'sessions.scheduledTasks.editor.worktree.hint': 'Her çalıştırma kendi worktree\'sini ve dalını alır.',
+  'sessions.scheduledTasks.editor.check.label': 'Yalnızca şu koşulda çalıştır',
+  'sessions.scheduledTasks.editor.check.hint': 'Her çalıştırmadan önce bu komutu proje klasöründe çalıştırır. Hiçbir şey yazdırmazsa veya 1 koduyla çıkarsa çalıştırma atlanır. Aksi halde çıktısı prompt\'a eklenir.',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'Kaynak dal',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': 'Koşudan sonra worktree\'yi temizle',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': 'Worktree ve dalı, koşu bitince silinir.',
