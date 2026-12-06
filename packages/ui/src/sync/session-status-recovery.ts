@@ -9,7 +9,7 @@ import { opencodeClient } from "@/lib/opencode/client"
 import {
   applyGlobalSessionStatusSnapshot,
   getDirectoryOwnedSessionIds,
-  useGlobalSessionStatusStore,
+  keepStatusesWrittenSince,
   watchGlobalSessionStatusWrites,
 } from "./global-session-status"
 import { getViewedSessionMaterializationTarget } from "./viewed-sessions"
@@ -105,52 +105,38 @@ export async function resyncDirectorySessionStatuses(
   isStale?: () => boolean,
 ): Promise<DirectorySessionStatusSnapshot | null> {
   const invalidatedAtStart = store.getState().sessionStatusInvalidated
-  const writes = watchGlobalSessionStatusWrites()
+  const statusAtStart = store.getState().session_status
+  const writes = watchGlobalSessionStatusWrites({ snapshots: false })
   try {
     const nextStatuses = await opencodeClient.getActiveSessionStatuses(directory)
     if (nextStatuses === null || isStale?.()) return null
-    const currentInvalidated = store.getState().sessionStatusInvalidated
-    // A status an event wrote while the read was out is newer than the answer.
+    const { sessionStatusInvalidated: currentInvalidated, session_status: currentStatus } = store.getState()
+    // A status written to the directory store while the read was out is newer than the answer.
+    // Only that store counts: a write to the global index alone does not change what the chat shows.
     const eligibleIds = candidateSessionIds.filter((id) => (
-      !writes.touched.has(id) && (!currentInvalidated?.[id] || currentInvalidated === invalidatedAtStart)
+      currentStatus?.[id] === statusAtStart?.[id]
+      && (!currentInvalidated?.[id] || currentInvalidated === invalidatedAtStart)
     ))
     applySessionStatusSnapshot(store, nextStatuses, eligibleIds, mode)
     if (mode === "authoritative") {
       store.setState({ sessionStatusReady: true })
       const state = store.getState()
+      const ownedSessionIds = getDirectoryOwnedSessionIds(directory, state.session)
       applyGlobalSessionStatusSnapshot(
         directory,
         keepStatusesWrittenSince(
+          directory,
           writes.touched,
           withPromptsInFlight(selectHeldSessionStatuses(nextStatuses, state.session), state.session_status),
+          ownedSessionIds,
         ),
-        getDirectoryOwnedSessionIds(directory, state.session),
+        ownedSessionIds,
       )
     }
     return nextStatuses
   } finally {
     writes.stop()
   }
-}
-
-/**
- * The answer names the sessions that ran when the server built it. A session
- * whose status an event wrote since keeps what the global index holds now:
- * the answer would settle a parent that just woke, or run one that just ended.
- */
-function keepStatusesWrittenSince(
-  touched: ReadonlySet<string>,
-  statuses: Record<string, SessionStatus>,
-): Record<string, SessionStatus> {
-  if (touched.size === 0) return statuses
-  const { statusById } = useGlobalSessionStatusStore.getState()
-  const kept = { ...statuses }
-  for (const sessionId of touched) {
-    const held = statusById.get(sessionId)
-    if (held) kept[sessionId] = held.status
-    else delete kept[sessionId]
-  }
-  return kept
 }
 
 export function maybePollStatusAfterMessageCompletion(

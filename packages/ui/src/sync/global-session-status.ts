@@ -346,16 +346,53 @@ export const getDirectoryOwnedSessionIds = (directory: string, sessions: readonl
   return ids;
 };
 
-const statusWriteWatchers = new Set<Set<string>>();
+const statusWriteWatchers = new Map<Set<string>, { snapshots: boolean }>();
 
-const noteStatusWrite = (sessionId: string): void => {
-  for (const touched of statusWriteWatchers) touched.add(sessionId);
+const noteStatusWrite = (sessionId: string, fromSnapshot = false): void => {
+  for (const [touched, { snapshots }] of statusWriteWatchers) {
+    if (snapshots || !fromSnapshot) touched.add(sessionId);
+  }
 };
 
-export const watchGlobalSessionStatusWrites = () => {
+/**
+ * Records the sessions whose status is written until `stop`. A snapshot apply
+ * writes every session its read named, however old that read is, so a watcher
+ * that compares reads (a resync) leaves snapshots out and keeps only events.
+ */
+export const watchGlobalSessionStatusWrites = (options: { snapshots?: boolean } = {}) => {
   const touched = new Set<string>();
-  statusWriteWatchers.add(touched);
+  statusWriteWatchers.set(touched, { snapshots: options.snapshots ?? true });
   return { touched, stop: () => { statusWriteWatchers.delete(touched); } };
+};
+
+/**
+ * A read's answer names the sessions that ran when the server built it. A
+ * session whose status an event wrote since keeps what the index holds now:
+ * the answer would settle a parent that just woke, or run one that just ended.
+ * Only sessions the snapshot covers are overridden: those it names or owns, and
+ * those the index files under this directory. A write for any other session
+ * belongs to another directory, and carrying it into this snapshot would
+ * file it here.
+ */
+export const keepStatusesWrittenSince = (
+  rawDirectory: string,
+  touched: ReadonlySet<string>,
+  statuses: Record<string, SessionStatus>,
+  ownedSessionIds: readonly string[],
+): Record<string, SessionStatus> => {
+  if (touched.size === 0) return statuses;
+  const directory = normalizeDirectory(rawDirectory);
+  const owned = new Set(ownedSessionIds);
+  const { statusById } = useGlobalSessionStatusStore.getState();
+  let kept: Record<string, SessionStatus> | null = null;
+  for (const sessionId of touched) {
+    const held = statusById.get(sessionId);
+    if (!(sessionId in statuses) && !owned.has(sessionId) && held?.directory !== directory) continue;
+    kept ??= { ...statuses };
+    if (held) kept[sessionId] = held.status;
+    else delete kept[sessionId];
+  }
+  return kept ?? statuses;
 };
 
 type ActiveListReconcileDependencies = {
@@ -521,10 +558,10 @@ export const applyGlobalSessionStatusSnapshot = (
   const directory = normalizeDirectory(rawDirectory);
   const known = new Set(knownSessionIds ?? []);
   if (statusWriteWatchers.size > 0) {
-    for (const sessionId of known) noteStatusWrite(sessionId);
-    for (const sessionId of Object.keys(raw)) noteStatusWrite(sessionId);
+    for (const sessionId of known) noteStatusWrite(sessionId, true);
+    for (const sessionId of Object.keys(raw)) noteStatusWrite(sessionId, true);
     for (const [sessionId, entry] of useGlobalSessionStatusStore.getState().statusById) {
-      if (entry.directory === directory) noteStatusWrite(sessionId);
+      if (entry.directory === directory) noteStatusWrite(sessionId, true);
     }
   }
   const activeSessionIds = new Set<string>();
