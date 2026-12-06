@@ -137,7 +137,7 @@ import { createNotificationTriggerRuntime } from './lib/notifications/runtime.js
 import { createPushRuntime } from './lib/notifications/push-runtime.js';
 import { createApnsRuntime } from './lib/notifications/apns-runtime.js';
 import { createNotificationTemplateRuntime } from './lib/notifications/template-runtime.js';
-import { createPermissionAutoAcceptRuntime } from './lib/permission-auto-accept/runtime.js';
+import { createPermissionAutoAcceptRuntime, withStoredMode } from './lib/permission-auto-accept/runtime.js';
 import { createMessageQueueRuntime } from './lib/message-queue/runtime.js';
 import { createAutoReviewRuntime } from './lib/auto-review/runtime.js';
 import { createDispatchResultsRuntime } from './lib/dispatch-results/runtime.js';
@@ -684,6 +684,7 @@ const broadcastOpenChamberUiEvent = createGlobalUiEventBroadcaster({
 
 const sessionMetadataStore = createSessionMetadataStore({
   dataDir: OPENCHAMBER_DATA_DIR,
+  withStoredFields: async (sessionID, metadata) => withStoredMode(metadata, (await permissionAutoAcceptRuntime.storedModes()).get(sessionID)),
   openCode: {
     read: (...args) => createOpenCodeSessionMetadata({ buildOpenCodeUrl, getOpenCodeAuthHeaders }).read(...args),
     write: (sessionID, metadata, options) => createOpenCodeSessionMetadata({ buildOpenCodeUrl, getOpenCodeAuthHeaders }).write(sessionID, metadata, options).then(() => {
@@ -1284,9 +1285,8 @@ const permissionAutoAcceptRuntime = createPermissionAutoAcceptRuntime({
   persistSettings,
   updateMetadata: (sessionID, decide, directory) => updateSessionMetadataWith(sessionID, decide, { directory }),
   resolveLegacyEnabledMode: async () => ((await routingRuntime.legacySafetyNetEnabled()) ? 'safety' : 'auto'),
-  readDefaultMode: spacePermissionDefaultFile
-    ? () => readSpacePermissionDefault(spacePermissionDefaultFile)
-    : undefined,
+  readDefaultMode: spacePermissionDefaultFile ? () => readSpacePermissionDefault(spacePermissionDefaultFile) : undefined,
+  legacyClients: process.env.OPENCHAMBER_SPACE_IDLE_STOP_FILE ? null : { sessionIndex: sessionIndexRuntime.index, broadcast: broadcastOpenChamberUiEvent },
 });
 permissionAutoAcceptRuntime.start();
 
@@ -1582,7 +1582,7 @@ const mcpOAuthSignIn = createMcpOAuthSignIn({
 const serverUtilsRuntime = createServerUtilsRuntime({
   getArchivedSessions: () => openChamberSessionService.archiveStore.getAll(),
   getUnreadBaseline: () => unreadBaseline.get(),
-  getStoredSessionMetadata: () => sessionMetadataStore.listUnmigrated(),
+  getStoredSessionState: async () => ({ metadata: await sessionMetadataStore.listUnmigrated(), modes: await permissionAutoAcceptRuntime.storedModes() }),
   getMergeSpaceSessionList: () => (spacesHost ? (payload) => {
     if (!spacesHost) throw new TypeError("Cannot read properties of null (reading 'mergeSessionList')");
     return spacesHost.mergeSessionList(payload);
@@ -2284,7 +2284,6 @@ const finishOpenCodeBootstrap = () => {
     .then(() => claudeAccountsRuntime.syncLive())
     .catch((error) => console.warn('[claude-accounts] startup sync failed:', error?.message ?? error));
   for (const [name, migrate] of [
-    ['session metadata migration', () => sessionMetadataStore.migrateLegacy()],
     ['session archive migration', () => openChamberSessionService.sessionArchive.migrateLegacy()],
     ['mapped drive session repair', async () => getSessionDirectoryCanonicalizer() && relocateSessionsFromDriveTargets({ projects: await readProjectPaths(() => readSettingsFromDiskMigrated())(), client: openCodeSessionClient() })],
   ] as const) void waitForOpenCodeReady().then(migrate).catch((error) => console.warn(`[openchamber-sessions] ${name} failed:`, error?.message ?? error));
@@ -2845,6 +2844,7 @@ async function main(options: WebUiServerOptions = {}) {
 
   quietCompaction.registerRoutes(app);
   sessionIndexRuntime.registerRoutes(app);
+  permissionAutoAcceptRuntime.registerLegacyRoutes(app);
   registerSessionProjectRoutes(app, {
     validateDirectoryPath,
     openCodeTrust,

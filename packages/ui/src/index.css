@@ -53,6 +53,26 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Tailwind applies hover: styles only under @media (hover: hover), which
+   describes the primary pointer. Chromium on Windows answers hover: none on
+   a touch-first machine while a mouse is hovering, so everything a row
+   reveals on hover stayed invisible there. On a device laid out as desktop
+   (lib/device.ts) an element under the pointer gets its hover styles
+   whatever the media query says. Phones and tablets keep the media check,
+   so a tap leaves no stuck hover. With two rules here Tailwind cannot
+   negate the variant, so not-hover: compiles to nothing. Do not use
+   not-hover: without reworking this variant first. */
+@custom-variant hover {
+  &:hover {
+    @media (hover: hover) {
+      @slot;
+    }
+  }
+  &:hover:where(:root.device-desktop *) {
+    @slot;
+  }
+}
+
 /* The interface's own start edge and the way toward its end. Text whose
    direction differs from the interface (a dir="auto" title, a path truncated
    from its start with direction: rtl) aligns with oc-ui-start-align, so it lines up
@@ -3044,8 +3064,12 @@ html.desktop-runtime:not(.oc-dialog-open, .oc-menu-open) .session-tabs-scroll[da
    clutter next to the tab's status dot and hover controls. Short titles
    never reach the fade zone (the span spans the tab, not the text). The
    fade follows the title's available width, including when hover controls
-   or an open menu reserve space at its end. */
+   or an open menu reserve space at its end. Extend the mask above and below
+   the 13px text, borrowing the room back with a negative margin as oc-truncate
+   does, so the line stays centered and the fade does not cut letter tails. */
 .session-tab-title {
+  padding-block: calc(0.8125rem / 4);
+  margin-block: calc(-0.8125rem / 4);
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
   mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
 }

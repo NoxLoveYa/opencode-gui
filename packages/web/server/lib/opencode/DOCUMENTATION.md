@@ -1642,7 +1642,7 @@ setting; VS Code's separate extension bridge does not.
 - Session archive state: on OpenCode's record (`PATCH /api/session/{id}` with `archived`) through `lib/openchamber-sessions/session-archive.js`. Since 2.2 that PATCH writes the record without building the session's location, so it works for a session whose directory is gone and starts no MCP servers. `sessions-archive.json` under the OpenChamber data dir only drains: it holds entries written before 2.1, and for sessions of deleted directories before 2.2, until the migration after OpenCode starts pushes them; archiving or restoring a session drops its entry.
 - Unread baseline: `sessions-unread.json` (`{ since }`) under the OpenChamber data dir, created once on the first start that reads it and never replaced; an unreadable file is left alone and the proxy serves records as they are. The VS Code extension reads and creates the same file.
 - Turn length: `lib/openchamber-sessions/turn-duration.js` watches the translated event stream and, when a top-level session's turn ends, writes `openchamber.turn = { endedAt, durationMs }` into its metadata, both in OpenCode's event time. Only a turn seen from its first busy event is recorded; starts are in memory and a stream reconnect forgets them, since it may have hidden an end. The UI shows the length while the session is unread.
-- Session metadata (goal progress, the assist recap, the obligatory-context cursor, pinned notes) lives on the OpenCode session record, written with `PATCH /api/session/{id}`. OpenCode 2.0.15 added metadata writes through this API; `compatibility.js` enforces a minimum of 2.2.4. OpenCode replaces the whole object, so `sessionMetadataStore.setSessionMetadata` reads the record, applies the JSON Merge Patch and writes the result, one write per session at a time; a record that cannot be read stops the write. Since 2.2 the write also works for a session whose folder is gone. Every reader and writer (routes, goal loop, session assist, session knowledge, obligatory context, notifications) goes through `sessionMetadataStore.get` / `setSessionMetadata`. Older OpenChamber versions kept this state in `sessions-metadata.json` under the data dir. Its entries are the newest metadata their sessions have: the proxy lays them over OpenCode's records, a session's next write pushes its entry, and a sweep after OpenCode starts pushes the rest (a session OpenCode no longer knows is dropped, any other failure waits for the next write or start). The emptied file is renamed to `sessions-metadata.json.migrated`. Archive changes run one at a time per session, so the migration sweep cannot overwrite a user's newer archive or unarchive.
+- Session metadata (goal progress, the assist recap, the obligatory-context cursor, pinned notes) lives on the OpenCode session record, written with `PATCH /api/session/{id}`. OpenCode 2.0.15 added metadata writes through this API; `compatibility.js` enforces a minimum of 2.2.4. OpenCode replaces the whole object, so `sessionMetadataStore.setSessionMetadata` reads the record, applies the JSON Merge Patch and writes the result, one write per session at a time; a record that cannot be read stops the write. Since 2.2 the write also works for a session whose folder is gone. Every reader and writer (routes, goal loop, session assist, session knowledge, obligatory context, notifications) goes through `sessionMetadataStore.get` / `setSessionMetadata`. Older OpenChamber versions kept this state in `sessions-metadata.json` under the data dir. Its entries are the newest metadata their sessions have: the proxy lays them over OpenCode's records (`stored-session-state.ts`, which also shows a permission mode still saved in settings on a session without one, `../permission-auto-accept/DOCUMENTATION.md`) and a session's next write pushes its entry (a failed write keeps it for the next one). Nothing pushes them on start: a metadata write stamps the session's `time.updated` (`../openchamber-sessions/DOCUMENTATION.md`). The emptied file is renamed to `sessions-metadata.json.migrated`. Archive changes run one at a time per session, so the archive migration sweep cannot overwrite a user's newer archive or unarchive.
 - User config: `<config dir>/opencode.json(c)` where the config dir is `OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode`. The v1 `config.json` is not read.
 - Project config: `<workingDirectory>/.opencode/opencode.json(c)` first, else `<workingDirectory>/opencode.json(c)`.
 - Custom config: `OPENCODE_CONFIG` env var path.
@@ -1769,15 +1769,16 @@ restart that did nothing. OpenCode's own TUI and desktop replace the service on
 a version mismatch the same way, and the replacement hands persistent terminals
 and open turns to the new process. A newer service is kept so OpenChamber never
 downgrades what other clients run. Only release versions are compared: preview
-builds such as `0.0.0-next-10` do not order as semver and a preview CLI keeps
-its own registration file, so a preview on either side is reused as is. The
+builds such as `0.0.0-next-10` do not order as semver, so a preview on either
+side is never replaced. The
 version probe and the service command both go through the managed launch
 resolver, so a Windows `opencode.cmd` shim becomes the native executable: the
 client spawns the service without a shell, and a service stopped for
 replacement could not be started again from a shim. When
 the CLI version cannot be read, in enterprise mode, or when a failed switch to
-the managed server rolls back to the shared one, OpenChamber reuses whatever
-service is registered and never restarts it.
+the managed server rolls back to the shared one, OpenChamber never restarts
+the registered service: it reuses it when its version is supported (see the
+next entry).
 
 The same replacement makes the update toast work in shared mode. The upgrade
 capability reports `supported` while OpenChamber is connected through the
@@ -1801,6 +1802,22 @@ runs its task in a restart of its own, also when that restart moves from the
 managed server to the shared service: the task then runs after the managed
 server stops. A flag shared across restarts was
 rejected because an overlapping restart could overwrite another call's answer.
+
+### Why an unsupported shared service is left alone and not replaced
+
+Before OpenChamber attaches to a shared service, `shared-service.ts` reads the
+service's version (from `/api/info`, or from the legacy `/global/health` that a
+1.x daemon answers on) and applies `isSupportedOpenCodeVersion`, the same check
+readiness runs. A service that fails it (another app's preview
+build such as `0.0.0-dev-1383`, which registers in the standard `service.json`,
+or a 1.x daemon) throws `UnsupportedSharedServiceError`; the lifecycle logs it
+and starts the managed OpenCode at startup and on every restart, with the
+setting still on, so a later restart attaches again once a supported service is
+registered. Attaching first and letting readiness reject it left the app on an
+error screen that no binary path could fix. Replacing the service with the
+installed CLI was rejected: it stops a daemon another app started and runs its
+sessions on a different OpenCode build. A version that cannot be read is
+attached as before and left to the readiness check.
 
 ### External local OpenCode plugin bridge (`external-plugin-bridge.ts`)
 
