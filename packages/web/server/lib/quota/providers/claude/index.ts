@@ -97,6 +97,52 @@ export const isConfigured = (auth: LegacyAuthFile) => {
   return Boolean(context.configDir || context.error || findClaudeCredential(auth, context));
 };
 
+type ClaudeUsageOutcome =
+  | { kind: 'ok'; usage: ProviderUsage; requestedAt: number }
+  | { kind: 'rate-limited'; retryAfterMs: number }
+  | { kind: 'expired' }
+  | { kind: 'denied' }
+  | { kind: 'http'; status: number }
+  | { kind: 'invalid' }
+  | { kind: 'network'; message: string }
+  | { kind: 'timeout' };
+
+const requestClaudeUsage = async (
+  accessToken: string,
+  { fetchImpl = fetchWithOutboundProxy, now = Date.now }: { fetchImpl?: typeof fetch | undefined; now?: () => number } = {},
+): Promise<ClaudeUsageOutcome> => {
+  const requestedAt = now();
+  let response: Response;
+  try {
+    response = await fetchImpl(USAGE_URL, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}`, 'anthropic-beta': OAUTH_BETA_HEADER },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') return { kind: 'timeout' };
+    return { kind: 'network', message: error instanceof Error ? error.message : 'Request failed' };
+  }
+
+  if (response.status === 429) {
+    const retryAfterMs = cooldownFromHeader(response, now);
+    startCooldown(accessToken, now(), retryAfterMs);
+    return { kind: 'rate-limited', retryAfterMs };
+  }
+  if (response.status === 401) return { kind: 'expired' };
+  if (response.status === 403) return { kind: 'denied' };
+  if (!response.ok) return { kind: 'http', status: response.status };
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    return error instanceof DOMException && error.name === 'TimeoutError' ? { kind: 'timeout' } : { kind: 'invalid' };
+  }
+  const { windows, models } = toClaudeUsage(payload);
+  return { kind: 'ok', usage: Object.keys(models).length > 0 ? { windows, models } : { windows }, requestedAt };
+};
+
 const fetchQuotaUncoalesced = async (context: ClaudeCredentialContext, isCurrent: () => boolean) => {
   let auth;
   try {
@@ -126,63 +172,36 @@ const fetchQuotaUncoalesced = async (context: ClaudeCredentialContext, isCurrent
       ?? failure('Rate limited. Retrying soon.');
   }
 
-  const requestedAt = Date.now();
-  let response;
-  try {
-    response = await fetchWithOutboundProxy(USAGE_URL, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${credential.accessToken}`,
-        'anthropic-beta': OAUTH_BETA_HEADER
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-    });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'TimeoutError') return failure('Request timed out');
-    return failure(error instanceof Error ? error.message : 'Request failed');
-  }
-
+  const outcome = await requestClaudeUsage(credential.accessToken);
   if (!isCurrent()) return failure(ACCOUNT_CHANGED_ERROR);
 
-  if (response.status === 429) {
-    startCooldown(credential.accessToken, Date.now(), cooldownFromHeader(response));
-    return cachedResultFor(credential.accessToken, credential.planLabel)
-      ?? failure('Rate limited. Retrying soon.');
+  switch (outcome.kind) {
+    case 'ok':
+      rememberPayload(credential.accessToken, outcome.usage, credential.planLabel, outcome.requestedAt, Date.now(), 'page');
+      return buildResult({
+        providerId,
+        providerName,
+        ok: true,
+        configured: true,
+        usage: outcome.usage,
+        planLabel: credential.planLabel
+      });
+    case 'rate-limited':
+      return cachedResultFor(credential.accessToken, credential.planLabel)
+        ?? failure('Rate limited. Retrying soon.');
+    case 'expired':
+      return failure(SESSION_EXPIRED_ERROR);
+    case 'denied':
+      return failure(USAGE_DENIED_ERROR);
+    case 'http':
+      return failure(`API error: ${outcome.status}`);
+    case 'invalid':
+      return failure('Unexpected response from Anthropic');
+    case 'timeout':
+      return failure('Request timed out');
+    case 'network':
+      return failure(outcome.message);
   }
-
-  if (response.status === 401) {
-    return failure(SESSION_EXPIRED_ERROR);
-  }
-
-  if (response.status === 403) {
-    return failure(USAGE_DENIED_ERROR);
-  }
-
-  if (!response.ok) {
-    return failure(`API error: ${response.status}`);
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'TimeoutError') return failure('Request timed out');
-    return failure('Unexpected response from Anthropic');
-  }
-  if (!isCurrent()) return failure(ACCOUNT_CHANGED_ERROR);
-
-  const { windows, models } = toClaudeUsage(payload);
-  const usage = Object.keys(models).length > 0 ? { windows, models } : { windows };
-  rememberPayload(credential.accessToken, usage, credential.planLabel, requestedAt, Date.now(), 'page');
-
-  return buildResult({
-    providerId,
-    providerName,
-    ok: true,
-    configured: true,
-    usage,
-    planLabel: credential.planLabel
-  });
 };
 
 const sameSelection = (a: ClaudeCredentialContext, b: ClaudeCredentialContext) =>
@@ -228,7 +247,7 @@ export interface ClaudeTokenUsageOptions {
 
 export const fetchClaudeUsageForToken = async (
   credential: { accessToken: string; expiresAt?: number | null | undefined },
-  { fetchImpl = fetch, now = Date.now, maxAgeMs = 0 }: ClaudeTokenUsageOptions = {},
+  { fetchImpl, now = Date.now, maxAgeMs = 0 }: ClaudeTokenUsageOptions = {},
 ): Promise<ClaudeTokenUsageResult> => {
   const { accessToken, expiresAt } = credential;
   if (expiresAt !== undefined && expiresAt !== null && Number.isFinite(expiresAt) && expiresAt > 0 && expiresAt <= now()) {
@@ -238,34 +257,24 @@ export const fetchClaudeUsageForToken = async (
   if (recent) return { ok: true, usage: recent.usage };
   const coolingDownMs = cooldownRemaining(accessToken, now());
   if (coolingDownMs > 0) return { ok: false, errorKind: 'rate-limited', retryAfterMs: coolingDownMs };
-  const requestedAt = now();
-  let response: Response;
-  try {
-    response = await fetchImpl(USAGE_URL, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${accessToken}`, 'anthropic-beta': OAUTH_BETA_HEADER },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-  } catch {
-    return { ok: false, errorKind: 'network' };
+  const outcome = await requestClaudeUsage(accessToken, { fetchImpl, now });
+  switch (outcome.kind) {
+    case 'ok':
+      rememberPayload(accessToken, outcome.usage, null, outcome.requestedAt, now(), 'guard');
+      return { ok: true, usage: outcome.usage };
+    case 'rate-limited':
+      return { ok: false, errorKind: 'rate-limited', retryAfterMs: outcome.retryAfterMs };
+    case 'expired':
+    case 'denied':
+      return { ok: false, errorKind: 'expired' };
+    case 'http':
+      return { ok: false, errorKind: 'http' };
+    case 'invalid':
+      return { ok: false, errorKind: 'invalid' };
+    case 'network':
+    case 'timeout':
+      return { ok: false, errorKind: 'network' };
   }
-  if (response.status === 429) {
-    const retryAfterMs = cooldownFromHeader(response, now);
-    startCooldown(accessToken, now(), retryAfterMs);
-    return { ok: false, errorKind: 'rate-limited', retryAfterMs };
-  }
-  if (response.status === 401 || response.status === 403) return { ok: false, errorKind: 'expired' };
-  if (!response.ok) return { ok: false, errorKind: 'http' };
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    return { ok: false, errorKind: 'invalid' };
-  }
-  const { windows, models } = toClaudeUsage(payload);
-  const usage = Object.keys(models).length > 0 ? { windows, models } : { windows };
-  rememberPayload(accessToken, usage, null, requestedAt, now(), 'guard');
-  return { ok: true, usage };
 };
 
 export const resetClaudeQuotaCache = () => {

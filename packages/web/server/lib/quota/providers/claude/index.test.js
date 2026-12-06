@@ -11,6 +11,7 @@ vi.mock('./auth.js', () => ({
   readClaudeCredentialContext: () => context(),
 }));
 
+import { setOutboundProxyUrl } from '../../../outbound-proxy.js';
 import { fetchClaudeUsageForToken, fetchQuota, isConfigured, resetClaudeQuotaCache } from './index.js';
 
 const CREDENTIAL = {
@@ -385,6 +386,22 @@ describe('usage of a saved login', () => {
     const savedFetch = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
     await fetchClaudeUsageForToken(saved, { fetchImpl: savedFetch });
     expect(savedFetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('sends the request through the outbound proxy when no fetch is given, as the panel does', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
+    vi.stubGlobal('fetch', fetchMock);
+    // Node cannot scope a proxy to one request; the Bun branch of the real proxy fetch is the one that shows in `init.proxy`.
+    Object.defineProperty(process.versions, 'bun', { value: '1.0.0', configurable: true });
+    setOutboundProxyUrl('http://proxy.test:8080');
+    try {
+      expect((await fetchClaudeUsageForToken(saved)).ok).toBe(true);
+    } finally {
+      setOutboundProxyUrl(undefined);
+      delete process.versions.bun;
+    }
+
+    expect(fetchMock.mock.calls[0][1].proxy).toBe('http://proxy.test:8080');
   });
 
   it('names a rate limit with its delay, a refused token, a server error and a network failure', async () => {
