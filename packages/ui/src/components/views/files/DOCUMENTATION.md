@@ -55,7 +55,14 @@ as a preview, a double-click as a pinned tab (`openContextFileAtLine` with
 `preview`), and a card drags into the chat like a name result. The hook
 (`useFileContentSearch`) sends the debounced query with the tree's hidden and
 gitignored settings, aborts the request a new query replaces so the server ends
-its ripgrep process, and never lets a late answer land. "Showing the first N
+its ripgrep process, and never lets a late answer land. An answer belongs to
+the directory it was asked in: the render that changes the directory already
+returns no hits from the old one. The standalone
+find-in-files palette (`FileContentSearchPalette`, `mod+k f`) uses the same
+hook with its own scope toggles. It starts with `.gitignore` respected and hidden
+entries skipped, and the user can include either per search, so a search from
+the main window never scans build output or dependency trees by default.
+"Showing the first N
 matches" follows the list when the server's limit was hit, and the row says so
 when the server stopped at its deadline, when the regular expression is invalid
 (with ripgrep's reason), when the server has no ripgrep, or when the search
@@ -109,6 +116,15 @@ file opened through a symlinked folder or as a symlink itself would otherwise
 look like a new file on every poll and never reload after an external write
 (`fileStatSnapshotForRequestedPath`). Pruning stale open paths
 (`removeUnselectedOpenPath`) never removes the path on screen.
+
+Saving the open file from the text editor never reloads it. The watch reports the save's own
+write, and the check it starts skips a file with unsaved changes, so the save
+records the written file's size and time before it marks the file saved; a
+check that answers after that sees no change. Recording them afterwards in the
+background saves one round trip but leaves a gap where a check compares the new
+file with the old stat: above 200 KB the check compares only size and time, so
+the file was read again and the editor remounted, lost focus and dropped the
+keys typed meanwhile, on every autosave where the watch answered first.
 
 A pending line jump (`pendingFileNavigationStep`) selects its file only until
 that file has been on screen. If the user then switches tabs while it loads,
@@ -290,7 +306,8 @@ the pointer; a zoomed image larger than the viewer pans by mouse drag;
 edges, and the arrow keys while the image is at fit, show the previous and
 next image of the same folder, see below),
 `PdfArtifact` (a frame where the runtime has a PDF viewer; elsewhere pages
-drawn by pdf.js, see below), `MediaArtifact` (native audio/video
+drawn by pdf.js at fit width, zoomed by −, percentage, + and Fit controls,
+Ctrl/⌘ + wheel or a two-finger pinch, see below), `MediaArtifact` (native audio/video
 element, duration and dimensions once metadata loads, a stated failure when
 the runtime cannot decode the codec), `FontArtifact` (a specimen under a
 throwaway `FontFace` family removed when the tab closes), `TableArtifact`
@@ -494,9 +511,26 @@ polyfills that WebViews a few versions behind need, and the module and its
 worker are bundled assets imported on first use, never fetched from a CDN, so
 offline use and the VS Code CSP hold and nothing loads until a PDF opens there.
 It reads the file in one GET, because a Range request needs a CORS header the
-server does not allow to the Android app. There is no pinch zoom, and PDFs that
-need pdf.js's CMap, standard font or wasm data (CJK text without embedded
-fonts, JPEG 2000 images) may lose that text or image.
+server does not allow to the Android app. Pages zoom through the −,
+percentage, + and Fit controls, Ctrl/⌘ + wheel and a two-finger pinch. Fit is
+the floor and the steps run to six times fit, raised to the page's actual width
+when that is further, so the percentage chip can always reach it; when the pane
+widens enough that the ceiling drops below the current zoom, the shown zoom is
+clamped to it so + cannot shrink the page. Zoom updates the page box before the
+next wheel or pinch event measures the width, and the point under the pointer
+or fingers stays put: the page under it is found from the rounded page heights
+the stack lays out, and the scroller moves by screen-space deltas. The page
+keeps its last bitmap stretched over the new box until the render for the
+settled width lands, so a gesture never blanks it. A page repaints at the new
+width, and the canvas is capped at eight million device pixels or 8192 pixels
+on the long side, so a deep zoom, or fit on a wide high-density pane, stretches
+a smaller bitmap instead of allocating one the WebView refuses. The percentage
+and actual size use 96 CSS pixels per inch, the unit a PDF viewer's 100% uses;
+because every page is drawn at one width the percentage follows the first page.
+`hooks/usePdfZoom.ts` holds the zoom state and the wheel and touch gestures.
+PDFs that need pdf.js's CMap,
+standard font or wasm data (CJK text without embedded fonts, JPEG 2000 images)
+may lose that text or image.
 
 ### Why table, data and office previews load on first use
 
@@ -559,7 +593,7 @@ An empty last column takes what is left of a wide pane. Without it the browser
 stretches every column past its width, and a drag starts from a width the column
 does not hold, so its edge jumps away from the pointer.
 
-A CSV edit replaces one field in the text (`setDelimitedField`, with the same
+A CSV edit replaces its fields in the text (`setDelimitedFields`, with the same
 separator `resolveDelimiter` gave the table) and goes through
 the editor's draft, so it saves and guards like typing. CSV undo and redo
 (`tableHistory.ts`) take back only the user's own edits, and these must stay
@@ -578,8 +612,15 @@ true:
   index, which adds data and never overwrites it. A step with nothing left to
   undo is dropped and the next one runs.
 - Many cells of one edit are one step, written in one pass over the text
-  (`setDelimitedFields`), so undoing a large paste after a change on disk costs
-  about what the paste did.
+  (`setDelimitedFields`), so a large paste or clear, and its undo after a change
+  on disk, costs about one read of the file. When the new rows come after the
+  file's own rows and in row order, and the file does not end inside an open
+  quote, the text comes out as if the cells were written one at a time: a field
+  past a row's end gets the separators before it, a row skipped past the file's
+  end is a line of one separator, and an empty first field of a new row is a
+  blank line, which is no record. The cells of a row come in column order. Rows
+  past the end are written in row order, because an undo after a change on disk
+  can list them in the order of a sorted view.
 
 A workbook edit goes
 through `workbook/WorkbookSession`, and these must stay true:

@@ -128,7 +128,7 @@ const createRuntime = (overrides = {}, stateOverrides = {}, envOverrides = {}) =
     buildAugmentedPath: vi.fn(() => '/home/user/.bun/bin:/usr/local/bin:/usr/bin'),
     buildManagedOpenCodePath: vi.fn(() => '/home/user/.bun/bin:/usr/local/bin:/usr/bin'),
     // Never let a test touch the real `~/.local/share/opencode/opencode.db`.
-    topUpV1SessionMigration: vi.fn(() => ({ status: 'skipped', missing: 0, revisited: 0, reason: 'no-database' })),
+    topUpV1SessionMigration: vi.fn(async () => ({ status: 'skipped', missing: 0, imported: 0, reason: 'no-database' })),
     getManagedOpenCodeShellEnvSnapshot: vi.fn(() => ({
       PATH: '/home/user/.bun/bin:/usr/local/bin:/usr/bin',
       SHELL_ONLY: 'yes',
@@ -169,6 +169,9 @@ describe('OpenCode lifecycle', () => {
       // Credential reads take variable keys from the environment the current process got.
       expect(runtime.getManagedOpenCodeProcessEnv()).toBe(spawnMock.mock.calls[1][2].env);
       expect(runtime.getManagedOpenCodeProcessEnv()).toMatchObject({ SHELL_ONLY: 'yes' });
+      expect(runtime.getManagedOpenCodeLaunch()).toEqual({
+        binary: binaries[1], args: [], cwd: spawnMock.mock.calls[1][2].cwd, env: spawnMock.mock.calls[1][2].env,
+      });
     } finally {
       await runtime.testState.openCodeProcess.close();
     }
@@ -1772,7 +1775,7 @@ describe('OpenCode lifecycle', () => {
     const calls = [];
     const topUpV1SessionMigration = vi.fn(() => {
       calls.push('top-up');
-      return { status: 'scheduled', missing: 3, revisited: 0 };
+      return { status: 'imported', missing: 3, imported: 3 };
     });
     spawnMock.mockImplementation(() => {
       calls.push('spawn');

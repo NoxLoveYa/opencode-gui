@@ -12,12 +12,20 @@ This module owns OpenChamber's settings persistence: the instance and profile fi
 - Project validation preserves entries after permission or transient filesystem failures. Project context reconciliation merges lists by identity across ID changes because a directory move cannot merge two existing `context.json` files; version-1 string conversion stays owned by `project-context`, and the destination wins when both values remain strings.
 - Project-folder migration also checks raw names that the filesystem can hold because older IDs can still have data there. Orphan recovery uses a unique setup-command match against an otherwise empty canonical project; an orphan's folder is named by its actual raw filename.
 - Empty notification templates select language-aware defaults. Migration clears only the old seeded English set and preserves user-authored text. Splitting scheduled tasks from the control tool preserves an earlier choice to disable that tool.
+- Missing turn-verdict notification preferences default to off. Existing Agent completion preferences and custom templates keep their values; an empty new template follows the current locale.
 - Settings logs contain changed field names only because values can include credentials. Device keys remain local to the client, and each failed queued save rejects only its own caller so later saves can still run.
 - A missing model-variant entry means the client never sent a selection; explicit null means Default. A variant without its model is discarded, and an empty dreaming-model selection remains a choice of the default model. Model IDs can contain slashes after the provider separator.
 - Sidebar-order saves from older clients preserve omitted built-in sections beside their stored neighbours (`settings-sidebar.ts`, which validates every sidebar section, pin list and Pages field). Page ids in `sidebarPageOrder` and `sidebarHiddenPages` run to 128 characters, since an extension page is `guest:` plus an extension id of up to 64. The generated settings registry remains authoritative for writable keys; its JSON snapshot is loaded with `createRequire` because the server runs plain ESM across Node versions with differing import-attribute support.
 - `settings-file-state.ts` keeps independent last-valid snapshots of `settings.json` and v1 `preferences.json`. Malformed documents and invalid recognized values retain their previous snapshot and pause writes to that source: a save that needs the file fails and names it, and nothing overwrites it. A file that holds nothing but NUL bytes or whitespace is the exception: it is renamed to `<name>.damaged-<time>` beside it and read as missing (see *Why a blank settings file is moved aside*). A file that went missing after a valid read retains its snapshot, and the next save restores it from there. Initial absence permits preference seeding, but not while `settings.json` is unreadable: a seed from its empty snapshot would own the profile and hide the values the file holds once it is repaired. Atomic app publications acknowledge their exact source document. While either file is unreadable, reading settings serves the last valid snapshot with migrations applied in memory and writes nothing; the migration is written on the first read after a valid replacement.
 
 ## Decisions
+
+### Catalog imports preserve the local Git identity
+
+`readAuthoritativeSkillCatalogs` checks the current instance settings file
+without using a last-valid display fallback. The adapter compares and imports
+catalogs inside `updateSettingsFromDisk` so it shares the feature write queue
+and preserves unrelated settings.
 
 ### Why settings use the existing folder scheduler
 
@@ -70,7 +78,9 @@ from inside the running save, which would wait on itself.
 
 A valid `preferences.json` owns the whole profile. A changed profile key in
 `settings.json` is explicit global intent, so reconciliation promotes that value
-to the preference base and removes overrides for that key only. An explicit
+to the preference base and removes overrides for that key only. A profile key
+whose edited value sanitizes to no value, such as `"defaultModel": ""`, has its
+preference entry and overrides removed. An explicit
 `themeId` with system following off applies that mode globally. Omitted keys
 preserve unrelated preferences. Direct preference edits retain their surface
 scope, including light/dark selection hints.
@@ -142,6 +152,10 @@ remain best-effort operations.
 ### Why a blank settings file is moved aside
 
 A Windows machine that stops before a write reached the disk can leave `settings.json` or `preferences.json` at its new length and full of NUL bytes (#7761). Such a file failed to parse, so it paused writes like a hand-made typo, and every profile save answered "Save failed" until the user found and deleted the file. A file with no characters other than NUL bytes and whitespace holds no settings, so `settings-file-state.ts` renames it to `<name>.damaged-<time>` and reads it as missing: the next read seeds `preferences.json` from the profile copy in `settings.json`, or starts `settings.json` empty, and saves work again. Any other unreadable text still pauses writes, since it may hold settings the user can repair. The first `GET /api/config/settings` afterwards carries the renamed files in `settingsFilesSetAside`, once per server, and the UI shows one toast with their names; the VS Code extension host does the same through its `settings:get` bridge message. The writers now flush before the rename, which removes the usual way such a file appears. A rename racing another process that writes the file in the same instant could move that new file aside; it stays beside the original under the damaged name.
+
+### Why a preference entry with no value is dropped and does not fail the file
+
+Before #8293, emptying a profile key such as `defaultModel` by hand in `settings.json` made reconciliation write a `preferences.json` entry holding only `updatedAt`. The parser rejected that entry, so the whole file became unreadable and every save was refused, also after a restart. Reconciliation now removes the entry instead. For files already written that way, `parsePreferencesDocument` (here and in the VS Code extension host) skips an entry with neither `value` nor `surfaces`, since it holds no setting, and the next save writes the file without it. Rejecting the file and asking the user to repair it was the alternative; it keeps a file that differs from a valid one by one empty entry unusable. An entry with a malformed `surfaces` still fails the file.
 
 ### Why a read of unchanged file text reuses the accepted document
 

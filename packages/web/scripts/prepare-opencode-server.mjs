@@ -104,19 +104,19 @@ const mcpPoolCwdPlugin = (rewritten) => ({
         if (!code.includes(warning)) throw new Error('Cannot find MCP unfixed cwd warning');
         code = code.replace(warning, `${warning} && globalThis.__openchamberIsChatDirectory?.(input.spec.directory) !== true`);
       }
-      const keyCwd = 'McpStdio.resolveCwd(spec.directory, spec.target.config.cwd)';
+      const keyCwd = 'resolveCwd(spec.directory, configuredCwd)';
       if (code.includes(keyCwd)) {
         rewritten.add('pool-key');
-        code = code.replace(keyCwd, `McpStdio.resolveCwd(${sharedDirectory}, spec.target.config.cwd)`);
+        code = code.replace(keyCwd, `resolveCwd(${sharedDirectory}, configuredCwd)`);
       }
       const anchor = 'const makeEntry = (name, config, started) => {';
-      const pooledLine = 'const pooled = config.pool === true && config.protocol !== "legacy" && (config.type === "remote" || environment.local === true);';
+      const pooledLine = 'const pooled = identity === undefined && config.protocol !== "legacy" && (config.type === "remote" ? config.pool !== false : config.pool === true && environment.local === true);';
       const makeEntryIdx = code.indexOf(anchor);
       if (makeEntryIdx === -1) return code === original ? undefined : { loader: 'js', contents: code };
       const pooledIdx = code.indexOf(pooledLine, makeEntryIdx);
       if (pooledIdx === -1) return undefined;
       rewritten.add('defaults');
-      const pooledReplacement = 'const isChatDir = globalThis.__openchamberIsChatDirectory?.(location.directory) === true; const pooled = config.protocol !== "legacy" && (config.type === "remote" ? config.pool !== false : environment.local === true && (config.pool === true || (isChatDir && config.pool !== false)));';
+      const pooledReplacement = 'const isChatDir = globalThis.__openchamberIsChatDirectory?.(location.directory) === true; const pooled = identity === undefined && config.protocol !== "legacy" && (config.type === "remote" ? config.pool !== false : environment.local === true && (config.pool === true || (isChatDir && config.pool !== false)));';
       return {
         loader: 'js',
         contents: `${code.slice(0, pooledIdx)}${pooledReplacement}${code.slice(pooledIdx + pooledLine.length)}`,
@@ -176,6 +176,22 @@ const workerUrlPlugin = (rewritten) => ({
       }
       if (next === code) return undefined;
       return { loader: 'js', contents: next };
+    });
+  },
+});
+
+const v1MigrationPlugin = (coreDir) => ({
+  name: 'opencode-v1-migration',
+  setup(build) {
+    const migration = path.join(coreDir, 'dist', 'database', 'v1-migration.bun.js');
+    if (!fs.existsSync(migration)) throw new Error(`@opencode/core no longer ships its 1.x session import: ${migration}`);
+    build.onResolve({ filter: /^#v1-migration$/ }, () => ({ path: migration }));
+    build.onResolve({ filter: /^bun:sqlite$/ }, () => ({ path: path.join(webRoot, 'opencode-server', 'bun-sqlite.mjs') }));
+    build.onLoad({ filter: /[/\\]database[/\\]v1-migration\.bun\.js$/ }, async (args) => {
+      const code = await Bun.file(args.path).text();
+      const contents = code.replaceAll('new Bun.CryptoHasher("sha256")', 'createHash("sha256")');
+      if (contents === code || /\bBun\./.test(contents)) throw new Error('Failed to rewrite the 1.x session import for Node');
+      return { loader: 'js', contents: `import { createHash } from "node:crypto"\n${contents}` };
     });
   },
 });
@@ -277,6 +293,7 @@ export const bundleOpenCodeServer = async ({
       workerUrlPlugin(workerUrls),
       clientTlsHttp1Plugin(clientTlsAgents),
       pacoteGitFallbackPlugin(pacoteGitFallbacks),
+      v1MigrationPlugin(coreDir),
       nativeLoaderPlugin,
     ],
   });

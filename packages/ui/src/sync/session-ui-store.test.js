@@ -21,6 +21,7 @@ import { getDeferredSafeStorage } from '@/stores/utils/safeStorage';
 import { CHAT_DRAFT_PROJECT_ID } from '@/lib/chatDirectories';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
+import { isSessionUnread } from './session-unread';
 import { useUIStore } from '@/stores/useUIStore';
 import { createContextPart } from '@/lib/messages/contextParts';
 import { useSpacesStore } from '@/lib/spaces/spaces-store';
@@ -1071,7 +1072,7 @@ describe('working directory across a runtime switch', () => {
   });
 });
 
-describe('openNewSessionDraft project binding', () => {
+describe('openNewSessionDraft', () => {
   const projectA = { id: 'proj-a', path: '/projects/alpha', label: 'Alpha' };
   const projectB = { id: 'proj-b', path: '/projects/beta', label: 'Beta' };
 
@@ -1094,6 +1095,44 @@ describe('openNewSessionDraft project binding', () => {
 
   afterEach(() => {
     getDeferredSafeStorage().removeItem(DRAFT_TARGET_KEY);
+  });
+
+  test('leaves a reply that finishes behind a new draft unread until the session opens', async () => {
+    const session = {
+      id: 'ses_draft_unread',
+      directory: projectB.path,
+      projectID: projectB.id,
+      title: 'Delayed reply',
+      time: { created: 1, updated: 1 },
+    };
+    const { setCurrentSession, openNewSessionDraft, closeNewSessionDraft } = useSessionUIStore.getState();
+    const { upsertSession, removeSessions } = useGlobalSessionsStore.getState();
+    const viewSession = spyOn(opencodeClient, 'viewSession').mockResolvedValue(undefined);
+    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { hasFocus: () => true } });
+
+    try {
+      upsertSession(session);
+      await setCurrentSession(session.id, session.directory);
+      expect(useSessionUIStore.getState().currentSessionId).toBe(session.id);
+      openNewSessionDraft();
+
+      const idle = 2;
+      upsertSession({ ...session, time: { ...session.time, updated: idle, idle } });
+      expect(viewSession).not.toHaveBeenCalled();
+      expect(isSessionUnread(useGlobalSessionsStore.getState().entityById.get(session.id))).toBe(true);
+
+      await setCurrentSession(session.id, session.directory);
+      expect(viewSession.mock.calls).toEqual([[session.id, idle, session.directory]]);
+      expect(isSessionUnread(useGlobalSessionsStore.getState().entityById.get(session.id))).toBe(false);
+    } finally {
+      closeNewSessionDraft();
+      await setCurrentSession(null);
+      removeSessions([session.id]);
+      viewSession.mockRestore();
+      if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+      else Reflect.deleteProperty(globalThis, 'document');
+    }
   });
 
   test('defaults an implicit draft to Chat when active project differs', () => {
@@ -2375,6 +2414,7 @@ describe('routeMessage skill invocation', () => {
       const stage = spyOn(opencodeClient, 'stageRevert').mockImplementation(async () => {
         started();
         await stageGate;
+        return { messageID: 'msg_boundary' };
       });
       try {
         const reverting = revertToMessage('session-command', 'msg_boundary');
@@ -3289,19 +3329,17 @@ describe('setSessionDirectory and the model list', () => {
     useSessionUIStore.setState({ currentSessionId: null, currentSessionDirectory: null });
   });
 
-  test('a session that never loaded the model list takes the new folder for it', () => {
-    useConfigStore.setState({ providersLoaded: false });
-    useSessionUIStore.getState().setSessionDirectory('session-a', '/projects/hortai');
-    expect(useDirectoryStore.getState().currentDirectory).toBe('/projects/hortai');
-    expect(useSessionUIStore.getState().currentSessionDirectory).toBe('/projects/hortai');
-  });
-
-  test('a loaded model list stays, and with it the model of the session', () => {
-    useConfigStore.setState({ providersLoaded: true });
-    useSessionUIStore.getState().setSessionDirectory('session-a', '/projects/hortai');
-    expect(useDirectoryStore.getState().currentDirectory).toBe('/projects/gone');
-    expect(useSessionUIStore.getState().currentSessionDirectory).toBe('/projects/hortai');
-  });
+  for (const providersLoaded of [false, true]) {
+    test(`[issue-7951] the app follows the open session to its new folder, model list ${providersLoaded ? 'loaded' : 'not loaded'}`, () => {
+      useConfigStore.setState({ providersLoaded });
+      useSessionUIStore.getState().setSessionDirectory('session-a', '/projects/hortai');
+      expect(useSessionUIStore.getState().currentSessionDirectory).toBe('/projects/hortai');
+      expect(useDirectoryStore.getState().currentDirectory).toBe('/projects/hortai');
+      expect(opencodeClient.getDirectory()).toBe('/projects/hortai');
+      // The folder the next launch starts in, so it does not go back to the one the session left.
+      expect(getDeferredSafeStorage().getItem('lastDirectory')).toBe('/projects/hortai');
+    });
+  }
 
   test('another session changes nothing', () => {
     useConfigStore.setState({ providersLoaded: false });

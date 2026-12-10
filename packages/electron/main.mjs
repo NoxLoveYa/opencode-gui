@@ -16,6 +16,7 @@ import { createDesktopIdleUpdate } from './idle-update-window.mjs';
 import { installDownloadedDesktopUpdate } from './update-install.mjs';
 import { z } from 'zod';
 import { ElectronSshManager } from './ssh-manager.mjs';
+import { createDesktopMachines } from './desktop-machines.mjs';
 import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@openchamber/web/server/lib/diagnostics/local-files.js';
 import { mutateDesktopSettings } from './settings-writer.mjs';
 import { captureQuakeRestoreState, clearQuakeState, persistMainWindowState, quakeCloseSnapshot } from './window-state.mjs';
@@ -82,14 +83,12 @@ import {
   startupStartedAt,
   takeDeferredAppEvents,
   takeEarlyWindow,
-  usesFramelessChrome,
-  usesLinuxNativeFrame,
+  buildWindowChromeOptions,
   wasEarlyWindowClosed,
 } from './early-startup.mjs';
 import { sanitizeRuntimeRequestHeaders } from './runtime-request-headers.mjs';
 import {
   LOCAL_HOST_ID,
-  buildStoredHostEntry,
   normalizeHostUrl,
   sanitizeClientTokenForStorage,
   sanitizeHostRelayForStorage,
@@ -114,7 +113,7 @@ import { assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPac
 import { relaunchAfterExit } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
 import { checkForDesktopUpdate, markDesktopUpdateDownloaded } from './updater-check.mjs';
-import { downloadDesktopUpdateWithProgress, handleDesktopUpdatePreferenceCommand, isAutoUpdateSupported, readAutoUpdateEnabled, startBackgroundDesktopUpdateDownload, tryInstallUpdateOnQuit } from './auto-update.mjs';
+import { createSystemShutdownTracker, downloadDesktopUpdateWithProgress, handleDesktopUpdatePreferenceCommand, isAutoUpdateSupported, readAutoUpdateEnabled, startBackgroundDesktopUpdateDownload, tryInstallUpdateOnQuit } from './auto-update.mjs';
 import { resolveUpdaterChannel } from './updater-channel.mjs';
 import { convertShortcutComboToAccelerator, MINI_CHAT_GLOBAL_SHORTCUT_SETTING_KEY, normalizeStoredShortcutCombo, selectMiniChatGlobalShortcutAction } from './mini-chat-global-shortcut.mjs';
 import {
@@ -130,7 +129,8 @@ import {
 } from './quake-mode.mjs';
 import { createContextMenuLabels, menuLabel, normalizeMenuLocale, roleMenuItem } from './menu-locales.mjs';
 import { menuAccelerator, normalizeMenuShortcuts } from './menu-shortcuts.mjs';
-import { createCopyLinkMenuHook } from './context-menu-clipboard.mjs';
+import { contextMenuItems, createCopyLinkMenuHook } from './context-menu-clipboard.mjs';
+import { cancelInterruptedDownloads } from './download-interrupt.mjs';
 import { createCopyMenuAction } from './menu-copy-action.mjs';
 import {
   CANARY_MIRROR_UPDATER_FEED,
@@ -160,15 +160,15 @@ import { reconcileAppImageDesktopEntry } from './linux-desktop-entry.mjs';
 import { unsupportedAppSpecificOpenError, validateLocalPath } from './path-open-utils.mjs';
 import { keepSessionCookies } from './browser-panel-cookies.mjs';
 import {
-  applyBrowserPanelUserAgent, keepCameraFromAppWindows,
+  applyBrowserPanelUserAgent, browserPanelUserAgentOptions, keepCameraFromAppWindows,
   browserPanelPermissionAuditDetails,
   shouldAllowBrowserPanelPermission,
 } from './browser-panel-security.mjs';
 import { browserPanelKeyAction, browserPanelMouseAction, runBrowserPanelAction } from './browser-panel-navigation.mjs';
 import { isSpaceId, spaceIdOfPreviewPartition, spacePreviewPartition, spacePreviewProxyConfig } from './space-preview.mjs';
-import { attachWindowNavigationGuards } from './window-navigation-guards.mjs';
-import { createRelayDevTunnelBridge } from './relay-dev-tunnel.mjs';
-import { parsePairingDeepLink } from './pairing-deep-link.mjs';
+import { attachWindowNavigationGuards, findSavedHostForUrl, opensHostWindow } from './window-navigation-guards.mjs';
+import { createRelayDevTunnelBridge, tunnelTargetOf } from './relay-dev-tunnel.mjs';
+import { connectDeepLinkPrompt, parsePairingDeepLink } from './pairing-deep-link.mjs';
 import { INSTALL_LINK_TYPES, installLinkEvent, installLinkUrl, takePendingInstalls } from './install-links.mjs';
 import { attachRendererRecovery, takeSafeStart } from './renderer-recovery.mjs';
 import { initializeMainProcessLog } from './main-process-log.mjs';
@@ -177,6 +177,7 @@ import { fetchUpdateNotes } from '@openchamber/web/server/lib/changelog/update-n
 import { compareVersions } from '@openchamber/web/server/lib/version-order.js';
 import { applyConnectAttemptTimeout } from '@openchamber/web/server/lib/network-defaults.js';
 import { isNetworkAccessBlocked } from '@openchamber/web/server/lib/enterprise-mode.js';
+import { createRemoteHostsPolicy } from './remote-hosts-policy.mjs';
 import { createDesktopLocalClientToken } from '@openchamber/web/server/lib/client-auth/desktop-local-token.js';
 import { createLocalRuntimePreflight, desktopManagedProcessRegistryId } from './local-runtime-preflight.mjs';
 
@@ -506,6 +507,8 @@ const relaunchApp = () => {
   return 0;
 };
 
+const systemShutdown = createSystemShutdownTracker({ log, onCommitted: () => { state.quitRequested = true; } });
+
 const performConfirmedQuit = async ({ relaunch = false, installOnQuit = true } = {}) => {
   if (state.updateInstallPending) {
     log.info('[electron] quit suppressed: update install owns the exit');
@@ -514,8 +517,10 @@ const performConfirmedQuit = async ({ relaunch = false, installOnQuit = true } =
   if (state.quitInProgress) return;
   state.quitInProgress = true;
   backgroundWindowNotifications.stop();
-  log.info('[electron] quit started', { pid: process.pid, relaunch, installOnQuit });
-  const installAfterQuit = !relaunch && installOnQuit && state.pendingUpdate?.downloaded === true && isDesktopAutoUpdateEnabled();
+  const osShuttingDown = systemShutdown.isActive();
+  const effectiveInstallOnQuit = installOnQuit && !osShuttingDown;
+  log.info('[electron] quit started', { pid: process.pid, relaunch, installOnQuit: effectiveInstallOnQuit, systemShutdown: osShuttingDown });
+  const installAfterQuit = !relaunch && effectiveInstallOnQuit && state.pendingUpdate?.downloaded === true && isDesktopAutoUpdateEnabled();
   if (installAfterQuit) state.stopServerOnQuit = true;
 
   try {
@@ -523,12 +528,7 @@ const performConfirmedQuit = async ({ relaunch = false, installOnQuit = true } =
   } catch (error) {
     log.warn('[electron] background shutdown failed:', error);
   } finally {
-    if (installAfterQuit && tryInstallUpdateOnQuit({
-      app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall,
-      onFallbackExit: () => app.exit(0),
-    })) {
-      return;
-    }
+    if (installAfterQuit && !systemShutdown.isActive() && tryInstallUpdateOnQuit({ app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, onFallbackExit: () => app.exit(0) })) return;
     app.exit(relaunch ? relaunchApp() : 0);
   }
 };
@@ -589,11 +589,26 @@ const requestQuitWithConfirmation = async ({ stopServer = false } = {}) => {
   }
 };
 
-const sshManager = new ElectronSshManager({
-  settingsFilePath: settingsFilePath(),
-  appVersion: APP_VERSION,
-  emit: (event, detail) => emitToAllWindows(event, detail),
+const askLocalMachines = (method, pathname) => {
+  const localUrl = state.sidecarUrl;
+  if (!localUrl) return;
+  void fetch(new URL(pathname, localUrl), { method, headers: { authorization: `Bearer ${readDesktopLocalClientToken()}`, 'content-type': 'application/json' }, body: method === 'POST' ? '{}' : undefined }).catch(() => undefined);
+};
+const desktopMachines = createDesktopMachines({ settingsFilePath: settingsFilePath(), sanitizeSshInstance: (instance) => sshManager.sanitizeInstance(instance), onWindowsChanged: () => askLocalMachines('POST', '/api/openchamber/nodes/link'), onMachinesRemoved: (ids) => ids.forEach((id) => askLocalMachines('DELETE', `/api/openchamber/nodes/${id}?pending=1`)), log });
+const remoteHosts = createRemoteHostsPolicy({
+  localHostId: LOCAL_HOST_ID, BrowserWindow, dialog, log, showWindow: (window) => showWindow(window),
+  hasLocalServer: () => Boolean(state.sidecarUrl), exitApp: () => app.quit(),
+  isLocalUrl: (url) => isLocalRuntimeUrl(url), isPackagedUiUrl: (url) => url.startsWith(`${packagedUiOrigin()}/`),
+  localUiUrl: () => (shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : state.localUiUrl || state.sidecarUrl || ''),
+  localRuntimeConfig: () => ({ apiBaseUrl: state.sidecarUrl || '', clientToken: readDesktopLocalClientToken(), requestHeaders: {}, relayHostId: '' }),
+  mainWindow: () => state.mainWindow, allWindows: () => BrowserWindow.getAllWindows(), switchMainWindowToLocal: () => switchToHostById(LOCAL_HOST_ID),
+  openLocalWindow: () => createAdditionalWindow(shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : state.localUiUrl || state.sidecarUrl, {}), stopSshTunnels: () => sshManager.shutdownAll(),
+  drainHostActions: () => pendingHostActions.splice(0, pendingHostActions.length), readStoredDefaultHostId: () => readDesktopHostsConfig().defaultHostId,
+  isConfiguredHostUrl: (url) => Boolean(findConfiguredHostForUrl(url)), openExternal: (url) => shell.openExternal(url),
+  connectPrompt: (pairing) => connectDeepLinkPrompt(appMenuLocale, pairing),
 });
+const sshManager = remoteHosts.guardSshManager(new ElectronSshManager({ settingsFilePath: settingsFilePath(), appVersion: APP_VERSION, emit: (event, detail) => emitToAllWindows(event, detail), store: desktopMachines.sshStore, onForwardReady: () => askLocalMachines('POST', '/api/openchamber/nodes/link') }));
+const openSshForwardForHub = (hostId) => sshManager.readyForwardPort(hostId);
 
 let settingsMutationChain = Promise.resolve();
 const mutateSettingsRoot = (mutator) => {
@@ -693,27 +708,16 @@ const isLocalRuntimeUrl = (targetUrl) => {
 
 const readDesktopHostsConfig = () => {
   const root = readSettingsRoot();
-  const hostsRaw = Array.isArray(root.desktopHosts) ? root.desktopHosts : [];
-  const hosts = hostsRaw
-    .map(buildStoredHostEntry)
-    .filter(Boolean);
-
   return {
-    hosts,
-    defaultHostId: typeof root.desktopDefaultHostId === 'string' && root.desktopDefaultHostId.trim()
-      ? root.desktopDefaultHostId.trim()
-      : null,
+    hosts: desktopMachines.readHosts(),
+    defaultHostId: typeof root.desktopDefaultHostId === 'string' && root.desktopDefaultHostId.trim() ? root.desktopDefaultHostId.trim() : null,
     initialHostChoiceCompleted: root.desktopInitialHostChoiceCompleted === true,
   };
 };
 
 const writeDesktopHostsConfig = async (config) => {
+  if (Array.isArray(config?.hosts)) await desktopMachines.writeHosts(config.hosts);
   await mutateSettingsRoot((root) => {
-    root.desktopHosts = Array.isArray(config?.hosts)
-      ? config.hosts
-          .map(buildStoredHostEntry)
-          .filter(Boolean)
-      : [];
     root.desktopDefaultHostId = typeof config?.defaultHostId === 'string' && config.defaultHostId.trim()
       ? config.defaultHostId.trim()
       : null;
@@ -939,7 +943,7 @@ const browserPanelChallenges = createBrowserPanelChallenges({ app, isPanelSessio
 const hardenPanelSession = (panelSession) => {
   if (panelSessions.has(panelSession)) return;
   panelSessions.add(panelSession);
-  applyBrowserPanelUserAgent(panelSession, process.versions.electron);
+  applyBrowserPanelUserAgent(panelSession, process.versions.electron, browserPanelUserAgentOptions(app));
 
   panelSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     const allowed = shouldAllowBrowserPanelPermission({
@@ -973,7 +977,8 @@ const hardenBrowserPanelSession = () => {
   for (const partition of BROWSING_PARTITIONS) {
     const panelSession = session.fromPartition(partition);
     hardenPanelSession(panelSession);
-    panelSession.registerPreloadScript({ type: 'frame', filePath: resolveBrowserPanelPreloadPath() });
+    // external: https://www.electronjs.org/docs/latest/api/session#sesregisterpreloadscriptscripts Pages create about:blank and srcdoc frames with no origin of their own; matchOriginAsFallback makes the preload run there too, so an iframe has window.chrome like the top page.
+    panelSession.registerPreloadScript({ type: 'frame', filePath: resolveBrowserPanelPreloadPath(), matchOriginAsFallback: true });
   }
 };
 
@@ -1326,6 +1331,7 @@ const startEmbeddedServer = async (config) => {
     getIsWindowFocused: isAnyWindowFocused,
     getDesktopRuntimeConfig: localRuntimeConfig,
     desktopUpdater: localDesktopUpdater,
+    desktopSshForward: openSshForwardForHub,
   });
   await mutateSettingsRoot((root) => {
     root.desktopLocalPort = handle.getPort();
@@ -1362,6 +1368,7 @@ const startServerService = async (serverConfig) => {
       if (macNotifier?.available) for (const sessionId of sessionIds) sessionsWithHelperNotifications.add(sessionId);
     },
     updater: localDesktopUpdater,
+    openSshForward: openSshForwardForHub,
     onPortChanged: () => void handleInvoke(null, 'desktop_restart'),
     onInstallChanged: () => void performConfirmedQuit({ relaunch: true, installOnQuit: false }),
     onGaveUp: () => log.warn('[service] the OpenChamber server could not be restarted'),
@@ -1726,7 +1733,7 @@ const queueHostAction = (action) => {
 
 const switchToHostById = async (rawId) => {
   const id = typeof rawId === 'string' ? rawId.trim() : '';
-  if (!id) return;
+  if (!id || remoteHosts.refusesHost(id)) return;
   const config = readDesktopHostsConfig();
   let targetUrl = null;
   let apiBaseUrl = null;
@@ -1764,44 +1771,13 @@ const switchToHostById = async (rawId) => {
   await activateMainWindow(targetUrl, state.localOrigin, bootOutcome, { apiBaseUrl, clientToken, requestHeaders });
 };
 
-const confirmConnectDeepLink = async (payload) => {
-  const visible = BrowserWindow.getAllWindows().find((window) => !window.isDestroyed() && window.isVisible());
-  if (visible) {
-    showWindow(visible);
-    visible.focus();
-  }
-  const options = {
-    type: 'warning',
-    title: 'Connect to OpenChamber server?',
-    message: `Connect to "${payload.label}"?`,
-    detail:
-      `This will add ${payload.serverUrl} as a remote instance and route this app's activity ` +
-      'through it. Only continue if you trust this server and started the connection yourself.',
-    buttons: ['Connect', 'Cancel'],
-    defaultId: 1,
-    cancelId: 1,
-  };
-  try {
-    const result = visible
-      ? await dialog.showMessageBox(visible, options)
-      : await dialog.showMessageBox(options);
-    return result.response === 0;
-  } catch (error) {
-    log.warn('[electron] connect deep-link confirmation failed:', error);
-    return false;
-  }
-};
-
 const dispatchDeepLink = (link) => {
   if (!link) return;
   log.info('[electron] dispatching deep-link', { type: link.type, valueLen: link.value?.length || 0 });
   if (link.type === 'connect') {
     const pairing = parsePairingDeepLink(link.raw, { protocol: DEEP_LINK_PROTOCOL });
     if (pairing) {
-      void confirmConnectDeepLink({
-        serverUrl: pairing.target,
-        label: pairing.fingerprint ? `${pairing.label} (${pairing.fingerprint})` : pairing.label,
-      }).then((confirmed) => {
+      void remoteHosts.confirmConnect(pairing).then((confirmed) => {
         if (!confirmed) {
           log.info('[electron] connect pairing deep-link declined by user');
           return;
@@ -2235,7 +2211,8 @@ const isAppUiNavigationTarget = (raw) => {
   return false;
 };
 
-const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, adopt = null }) => {
+const createBrowserWindow = (options) => createAllowedBrowserWindow(remoteHosts.localWindowOptions(options));
+const createAllowedBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, adopt = null }) => {
   const { bounds, maximized } = adopt
     ? { bounds: null, maximized: adopt.maximized }
     : restoreGeometry ? resolveMainWindowBounds() : { bounds: null, maximized: false };
@@ -2433,7 +2410,7 @@ const startEarlyMainNavigation = (url) => {
   state.warmServiceProbe = serviceRuns;
   void serviceRuns.then((storedPortServedByUs) => localPreflight.predictOrigin(readSettingsRoot().desktopLocalPort, LOOPBACK_BIND_HOST, buildLocalUrl, { storedPortServedByUs })).then((origin) => {
     if (state.earlyNavigation !== early || mainWindow.isDestroyed()) return;
-    const bootOutcome = computeBootOutcome({ envTargetUrl: null, probe: null, config: readDesktopHostsConfig(), localAvailable: true });
+    const bootOutcome = computeBootOutcome({ envTargetUrl: null, probe: null, config: remoteHosts.effectiveHostsConfig(readDesktopHostsConfig()), localAvailable: true });
     applyMainRuntimeConfig(url, origin, bootOutcome, { apiBaseUrl: origin, clientToken: localPreflight.ownToken(), requestHeaders: {} });
     early.initScript = state.initScript;
   }, (error) => log.warn('[electron] could not predict the local server address:', error));
@@ -2481,7 +2458,8 @@ const applyMainRuntimeConfig = (url, localOrigin, bootOutcome, runtimeConfig) =>
   return mainWindow;
 };
 
-const activateMainWindow = async (url, localOrigin, bootOutcome, runtimeConfig = {}) => {
+const activateMainWindow = async (...requested) => {
+  const [url, localOrigin, bootOutcome, runtimeConfig] = remoteHosts.localMainWindowArgs(...requested);
   state.startupResolved = true;
   const earlyNavigation = state.earlyNavigation;
   state.earlyNavigation = null;
@@ -2527,7 +2505,7 @@ const openMainWindow = async () => {
     const { url, runtime } = targetForWindowReopen(previous, hostRoutingContext());
     return activateMainWindow(url, state.localOrigin, state.bootOutcome, runtime);
   }
-  const config = readDesktopHostsConfig();
+  const config = remoteHosts.effectiveHostsConfig(readDesktopHostsConfig());
   const localUiUrl = shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : (state.localOrigin || state.sidecarUrl);
   const host = config.defaultHostId && config.defaultHostId !== LOCAL_HOST_ID
     ? config.hosts.find((entry) => entry.id === config.defaultHostId)
@@ -2575,24 +2553,7 @@ const sessionRouteFromUrl = (raw) => {
   }
 };
 
-const findConfiguredHostForUrl = (raw) => {
-  let origin;
-  try {
-    origin = new URL(raw).origin;
-  } catch {
-    return null;
-  }
-  if (origin === 'null') return null;
-  const hosts = readDesktopHostsConfig()?.hosts || [];
-  return hosts.find((entry) => [entry?.url, entry?.apiUrl].some((candidate) => {
-    if (typeof candidate !== 'string' || !candidate) return false;
-    try {
-      return new URL(candidate).origin === origin;
-    } catch {
-      return false;
-    }
-  })) || null;
-};
+const findConfiguredHostForUrl = (raw) => findSavedHostForUrl(raw, readDesktopHostsConfig()?.hosts || []);
 
 const hostRoutingContext = () => ({
   hosts: readDesktopHostsConfig()?.hosts || [],
@@ -2745,9 +2706,7 @@ const createMiniChatWindow = async ({ mode, sessionId = '', directory = '', proj
     icon: getWindowIconPath(),
     show: false,
     backgroundColor: resolveSplashBackgroundColor(),
-    frame: usesLinuxNativeFrame(),
-    autoHideMenuBar: process.platform !== 'darwin',
-    titleBarStyle: process.platform === 'darwin' || usesFramelessChrome() ? 'hidden' : 'default',
+    ...buildWindowChromeOptions(),
     trafficLightPosition: process.platform === 'darwin' ? macTrafficLightPosition() : undefined,
     acceptFirstMouse: true,
     webPreferences: {
@@ -2851,7 +2810,8 @@ const setMiniChatPinned = (browserWindow, pinned) => {
   return { pinned: nextPinned };
 };
 
-const resolveMiniChatRuntimeConfig = (browserWindow, args = {}) => {
+const resolveMiniChatRuntimeConfig = (browserWindow, args = {}) => remoteHosts.localWindowOptions({ runtimeConfig: resolveRequestedMiniChatRuntimeConfig(browserWindow, args) }).runtimeConfig;
+const resolveRequestedMiniChatRuntimeConfig = (browserWindow, args = {}) => {
   const windowConfig = getWindowRuntimeConfig(browserWindow);
   const argApiBaseUrl = typeof args.apiBaseUrl === 'string' ? args.apiBaseUrl : '';
   const targetUrl = normalizeHostUrl(argApiBaseUrl || windowConfig.apiBaseUrl || state.apiBaseUrl || state.localOrigin || state.sidecarUrl || '');
@@ -2911,7 +2871,7 @@ const showSplashConnecting = (hostLabel) => {
 
 const isPlainLocalBoot = () => {
   if (normalizeHostUrl(process.env.OPENCHAMBER_SERVER_URL || '')) return false;
-  const { defaultHostId } = readDesktopHostsConfig();
+  const { defaultHostId } = remoteHosts.effectiveHostsConfig(readDesktopHostsConfig());
   return !defaultHostId || defaultHostId === LOCAL_HOST_ID;
 };
 
@@ -2954,6 +2914,7 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
 
   state.sidecarUrl = localUrl;
   state.localUiUrl = localUiUrl;
+  await desktopMachines.importFromSettings(readSettingsRoot()).catch((error) => log.warn('[machines] saved remote instances were not brought over:', error));
   const localAvailable = Boolean(localUrl);
 
   const localOrigin = localUrl ? new URL(localUrl).origin : null;
@@ -2963,8 +2924,8 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
   let requestHeaders = {};
   let remoteProbe = null;
 
-  const envTarget = normalizeHostUrl(process.env.OPENCHAMBER_SERVER_URL || '');
-  let config = readDesktopHostsConfig();
+  const envTarget = await remoteHosts.serverUrlOverride(normalizeHostUrl(process.env.OPENCHAMBER_SERVER_URL || ''));
+  let config = remoteHosts.effectiveHostsConfig(readDesktopHostsConfig());
   let sshStartupFallbackHostId = null;
   const defaultSshInstanceId = envTarget
     ? null
@@ -3299,26 +3260,6 @@ const parseSshConfigImports = () => {
   return results;
 };
 
-const readDesktopSshInstances = () => {
-  const root = readSettingsRoot();
-  return { instances: Array.isArray(root.desktopSshInstances) ? root.desktopSshInstances : [] };
-};
-
-const writeDesktopSshInstances = async (config) => {
-  const nextInstances = Array.isArray(config?.instances) ? config.instances : [];
-  await mutateSettingsRoot((root) => {
-    root.desktopSshInstances = nextInstances;
-  });
-  return { instances: nextInstances };
-};
-
-const updateHostUrlForSshInstance = async (id, label, localUrl) => {
-  const config = readDesktopHostsConfig();
-  const nextHosts = config.hosts.filter((entry) => entry.id !== id);
-  nextHosts.push({ id, label, url: localUrl });
-  await writeDesktopHostsConfig({ hosts: nextHosts, defaultHostId: config.defaultHostId });
-};
-
 const JETBRAINS_APP_IDS = new Set([
   'pycharm',
   'intellij',
@@ -3515,6 +3456,7 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
   if (command.startsWith('desktop_server_')) return serverServiceCommands(command, args);
   if (contextWindows.handles(command)) return contextWindows.invoke(browserWindow, command, args);
   if (browserPanelChallenges.handles(command)) return browserPanelChallenges.invoke(browserWindow, command, args);
+  if (remoteHosts.intercepts(browserWindow, command, args)) return remoteHosts.answer(command, args);
   switch (command) {
     case 'desktop_collect_local_diagnostics':
       {
@@ -3709,12 +3651,11 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       const port = Number.isFinite(args.port) ? Math.trunc(args.port) : 0;
       if (!baseUrl) throw new Error('baseUrl is required');
       if (!(port > 0 && port <= 65535)) throw new Error('A valid port is required');
-      const spaceId = args.spaceId ?? null;
-      if (spaceId !== null && !isSpaceId(spaceId)) throw new Error('A valid space id is required');
+      const { upstream, spaceId } = tunnelTargetOf({ upstream: args.upstream ?? null, spaceId: args.spaceId ?? null });
 
       if (args.relay === true) {
         const targetKey = typeof args.targetKey === 'string' ? args.targetKey.trim() : '';
-        const opened = await relayDevTunnelBridge.open({ targetKey, remotePort: port, spaceId, webContents: browserWindow?.webContents });
+        const opened = await relayDevTunnelBridge.open({ targetKey, remotePort: port, upstream, webContents: browserWindow?.webContents });
         if (spaceId) await openSpacePreviewPort(spaceId, opened.localPort);
         return opened;
       }
@@ -3729,7 +3670,7 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       }
 
       const client = await getDevTunnelClient();
-      const result = await client.open({ baseUrl, port, headers, spaceId });
+      const result = await client.open({ baseUrl, port, headers, upstream });
       if (spaceId) await openSpacePreviewPort(spaceId, result.localPort);
       return { localPort: result.localPort, reused: result.reused, url: `http://openchamber-preview.localhost:${result.localPort}/` };
     }
@@ -3738,10 +3679,10 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       const baseUrl = typeof args.baseUrl === 'string' ? args.baseUrl.trim() : '';
       const port = Number.isFinite(args.port) ? Math.trunc(args.port) : 0;
       if (!baseUrl || !(port > 0)) return { closed: false };
-      const spaceId = isSpaceId(args.spaceId) ? args.spaceId : null;
+      const { upstream, spaceId } = tunnelTargetOf({ upstream: args.upstream ?? null, spaceId: args.spaceId ?? null });
       const client = await getDevTunnelClient();
-      const tunnel = client.list().find((entry) => entry.baseUrl === baseUrl && entry.remotePort === port && entry.spaceId === spaceId);
-      const closed = client.close({ baseUrl, port, spaceId });
+      const tunnel = client.list().find((entry) => entry.baseUrl === baseUrl && entry.remotePort === port && entry.upstream === upstream);
+      const closed = client.close({ baseUrl, port, upstream });
       if (closed && spaceId && tunnel) await closeSpacePreviewPort(spaceId, tunnel.localPort);
       return { closed };
     }
@@ -3852,14 +3793,7 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
 
     case 'desktop_browser_capture_page': {
       const wc = resolveBrowserPanelContents(args.webContentsId);
-      const image = await wc.capturePage();
-      const buffer = image.toJPEG(82);
-      return {
-        mime: 'image/jpeg',
-        base64: buffer.toString('base64'),
-        width: image.getSize().width,
-        height: image.getSize().height,
-      };
+      return browserPanelDriver.captureViewport(wc);
     }
 
     case 'desktop_capture_page_rect': {
@@ -4085,7 +4019,7 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       const parsed = parseExternalUrl(target);
 
       const host = findConfiguredHostForUrl(parsed.toString());
-      if (host) {
+      if (host && opensHostWindow(parsed.toString(), host, { sessionRouteFromUrl })) {
         await openHostWindow(host, sessionRouteFromUrl(parsed.toString()), { reuseOpenWindow: true });
         return null;
       }
@@ -4255,19 +4189,19 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
     }
 
     case 'desktop_hosts_get': {
-      const config = readDesktopHostsConfig();
+      const config = remoteHosts.effectiveHostsConfig(readDesktopHostsConfig());
       return {
         ...config,
         hosts: config.hosts.map((host) => sshManager.isForwardedApiUrl(host.apiUrl || host.url, host.id)
           ? { ...host, sshForwarded: true }
           : host),
-        localOrigin: state.localOrigin || state.sidecarUrl || null,
+        localOrigin: state.localOrigin || state.sidecarUrl || null, remoteMachinesBlocked: remoteHosts.isBlocked(),
       };
     }
 
     case 'desktop_hosts_set': {
       const { input: nextConfigInput, config: updatedConfig } = await clientTokenSharing.writeHostsConfig(args, browserWindow);
-      const envTarget = normalizeHostUrl(process.env.OPENCHAMBER_SERVER_URL || '');
+      const envTarget = await remoteHosts.serverUrlOverride(normalizeHostUrl(process.env.OPENCHAMBER_SERVER_URL || ''));
       if (Object.prototype.hasOwnProperty.call(nextConfigInput, 'localClientToken') && isLocalRuntimeUrl(state.apiBaseUrl || state.sidecarUrl || state.localOrigin || '')) {
         state.clientToken = readDesktopLocalClientToken();
       }
@@ -4488,7 +4422,7 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
       return await detectLanIPv4Address();
 
     case 'desktop_new_window': {
-      const config = readDesktopHostsConfig();
+      const config = remoteHosts.effectiveHostsConfig(readDesktopHostsConfig());
       const localUiUrl = shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : (state.sidecarUrl || state.localOrigin);
       let targetUrl = localUiUrl;
       let runtimeConfig = {
@@ -4950,21 +4884,19 @@ contextMenu({
     onError: () => log.warn('[context-menu] Failed to copy link to clipboard'),
   }),
   showInspectElement: isDev,
-  showSaveImageAs: true,
-  showCopyImage: true,
-  showCopyLink: true,
+  ...contextMenuItems,
 });
+cancelInterruptedDownloads(app, session);
 
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'window') {
     guardAttachedWebviews(contents);
+    if (isPanelSession(contents.session)) browserPanelDriver.run(contents, 'emulate', { pageBackground: true }).catch(() => {});
     return;
   }
   if (contents.getType() !== 'webview') return;
 
-  browserPanelDriver.run(contents, 'emulate', { pageBackground: true }).catch((error) => {
-    log.warn(`[electron] could not give a panel page its default background: ${error?.message || error}`);
-  });
+  browserPanelDriver.run(contents, 'emulate', { pageBackground: true }).catch((error) => log.warn(`[electron] could not give a panel page its default background: ${error?.message || error}`));
 
   contents.on('before-input-event', (event, input) => {
     const action = browserPanelKeyAction(input, process.platform);
@@ -5470,6 +5402,7 @@ app.whenReady().then(async () => {
     emitToAllWindows('openchamber:system-resume', { timestamp: Date.now() });
     void idleUpdateController.noteResume();
   });
+  systemShutdown.attachApp({ app, BrowserWindow, powerMonitor });
 
   if (isBackgroundStart) {
     const { localOrigin, bootOutcome, apiBaseUrl, clientToken, requestHeaders } = await resolveInitialUrl();

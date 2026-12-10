@@ -76,6 +76,7 @@ mock.module('vscode', () => ({
 mock.module('./opencodeConfig', () => ({
   readConfig: mock(() => ({})),
   readConfigLayers: mock(() => ({ userConfig: {}, projectConfig: {}, customConfig: {}, mergedConfig: {}, paths: {} })),
+  readConfigSources: mock(() => []),
   removeProviderConfig: mock(),
   getProviderSources: mock(),
   getStoredProviderConfig: mock(),
@@ -83,6 +84,7 @@ mock.module('./opencodeConfig', () => ({
 }));
 mock.module('./opencodeAuth', () => ({
   getProviderAuth: mock(),
+  readOpenCodeCredentials: mock(async () => ({})),
   removeProviderAuth: mock(),
 }));
 mock.module('./quotaProviders', () => ({
@@ -90,6 +92,7 @@ mock.module('./quotaProviders', () => ({
   fetchQuotaForProvider: mock(),
   listConfiguredQuotaProviders: mock(),
 }));
+
 mock.module('./opencodeGoQuota', () => ({ fetchOpenCodeGoUsage: mock() }));
 mock.module('./quotaCredentials', () => ({
   credentialStatus: mock(),
@@ -766,5 +769,36 @@ describe('VS Code system bridge api:provider:remove', () => {
     }
     expect(removeProviderConfig).not.toHaveBeenCalled();
     expect(restart).not.toHaveBeenCalled();
+  });
+});
+
+describe('VS Code system bridge api:provider:renew-account', () => {
+  test('rejects an empty credential ID and refuses renewal in enterprise mode', async () => {
+    const missing = await handleSystemBridgeMessage({
+      id: 'renew-missing',
+      type: 'api:provider:renew-account',
+      payload: { credentialId: '   ' },
+    }, undefined, deps);
+    expect(missing).toEqual({
+      id: 'renew-missing',
+      type: 'api:provider:renew-account',
+      success: false,
+      error: 'Credential ID is required',
+    });
+
+    const previous = process.env.OPENCHAMBER_ENTERPRISE_MODE;
+    process.env.OPENCHAMBER_ENTERPRISE_MODE = '1';
+    try {
+      const enterprise = await handleSystemBridgeMessage({
+        id: 'renew-enterprise',
+        type: 'api:provider:renew-account',
+        payload: { credentialId: 'cred_1' },
+      }, undefined, deps);
+      expect(enterprise.success).toBe(false);
+      expect(enterprise.error).toContain('enterprise mode');
+    } finally {
+      if (previous === undefined) delete process.env.OPENCHAMBER_ENTERPRISE_MODE;
+      else process.env.OPENCHAMBER_ENTERPRISE_MODE = previous;
+    }
   });
 });

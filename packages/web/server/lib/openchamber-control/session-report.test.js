@@ -6,13 +6,14 @@ import { createSessionReport } from './session-report.js';
 
 const CHILD = { openchamber: { kind: 'operator-child', parentID: 'ses_lead' } };
 
-const setup = (metadata = CHILD, { parentID, lastIdleId = 'msg_idle' } = {}) => {
+const setup = (metadata = CHILD, { parentID, lastIdleId = 'msg_idle', readWork } = {}) => {
   const session = { id: 'ses_child', location: { directory: '/repo' }, metadata };
   if (parentID) session.parentID = parentID;
   const sessions = { ses_child: session };
   const writes = [];
   const { report } = createSessionReport({
     now: () => 1_000,
+    readWork,
     readSession: async (sessionId) => sessions[sessionId],
     readLastIdleId: async () => {
       if (lastIdleId instanceof Error) throw lastIdleId;
@@ -57,18 +58,61 @@ describe('openchamber_report', () => {
     expect(sessions.ses_child.metadata.openchamber.report).toEqual({ state: 'failed', summary: 'No access to the registry', at: 1_000, afterIdleId: 'msg_idle' });
   });
 
+  it('accepts long text fields intact without enforcing an arbitrary character cap', async () => {
+    const { report, sessions } = setup();
+    const summary = 'x'.repeat(1_200);
+    const waitingFor = 'y'.repeat(300);
+    await expect(report({ state: 'waiting', summary, waitingFor, minutes: 5 }, 'ses_child'))
+      .resolves.toEqual({ accepted: true, state: 'waiting', note: 'Accepted. End your turn now.' });
+    expect(sessions.ses_child.metadata.openchamber.report).toMatchObject({ state: 'waiting', summary, waitingFor, minutes: 5 });
+  });
+
+  describe('a wait bound to what it waits on', () => {
+    const build = { kind: 'shell', id: 'sh_build', label: 'bun run build', file: '/data/shell/sh_build.out', directory: '/repo' };
+    const review = { kind: 'subagent', id: 'ses_review', label: 'review', alias: 'job_review' };
+    const waiting = { state: 'waiting', summary: 'Build running', waitingFor: 'the build', minutes: 10 };
+
+    it("binds to the ids named, by a subagent's job id too, and stores what it bound", async () => {
+      const { report, sessions } = setup(CHILD, { readWork: async () => [build, review] });
+      await expect(report({ ...waiting, waitingOn: ['job_review'] }, 'ses_child')).resolves.toMatchObject({ accepted: true, waitingOn: ['subagent ses_review (review)'] });
+      expect(sessions.ses_child.metadata.openchamber.report.waitingOn).toEqual([{ kind: 'subagent', id: 'ses_review', label: 'review' }]);
+      await report({ ...waiting, waitingOn: 'sh_build' }, 'ses_child');
+      expect(sessions.ses_child.metadata.openchamber.report.waitingOn).toEqual([{ kind: 'shell', id: 'sh_build', label: 'bun run build', file: '/data/shell/sh_build.out', directory: '/repo' }]);
+      await report({ state: 'done', summary: 'Built' }, 'ses_child');
+      expect(sessions.ses_child.metadata.openchamber.report).not.toHaveProperty('waitingOn');
+    });
+
+    it('binds to everything the session runs when it names nothing', async () => {
+      const { report, sessions } = setup(CHILD, { readWork: async () => [build, review] });
+      await report(waiting, 'ses_child');
+      expect(sessions.ses_child.metadata.openchamber.report.waitingOn.map(({ id }) => id)).toEqual(['sh_build', 'ses_review']);
+    });
+
+    it('refuses a wait on nothing that runs, or on what is not running, saying how to bind it, and writes nothing', async () => {
+      const idle = setup(CHILD, { readWork: async () => [] });
+      await expect(idle.report(waiting, 'ses_child')).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('Nothing you started is running now, so nothing would wake this session. Start what you wait for so that it wakes you') });
+      const busy = setup(CHILD, { readWork: async () => [build] });
+      await expect(busy.report({ ...waiting, waitingOn: ['sh_old'] }, 'ses_child')).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('waitingOn names what is not running now: sh_old. What you run now: shell sh_build (bun run build).') });
+      expect([...idle.writes, ...busy.writes]).toEqual([]);
+    });
+
+    it('accepts an unbound wait when what the session runs cannot be read, as an OpenCode without the job list answers', async () => {
+      const { report, sessions } = setup(CHILD, { readWork: async () => null });
+      await expect(report(waiting, 'ses_child')).resolves.toEqual({ accepted: true, state: 'waiting', note: 'Accepted. End your turn now.' });
+      expect(sessions.ses_child.metadata.openchamber.report).not.toHaveProperty('waitingOn');
+    });
+  });
+
   it('refuses a mismatch with what to fix and writes nothing', async () => {
     const { report, writes } = setup();
     const refused = async (input, message) => expect(report(input, 'ses_child')).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining(message) });
     await refused({ summary: 'Done' }, 'state is required: one of done, waiting, needs-decision, failed');
     await refused({ state: 'finished', summary: 'Done' }, 'state is required');
     await refused({ state: 'done' }, 'summary is required');
-    await refused({ state: 'done', summary: 'x'.repeat(601) }, 'at most 600 characters');
     await refused({ state: 'waiting', summary: 'Verify is running' }, 'waiting needs waitingFor');
     await refused({ state: 'waiting', summary: 'Verify is running', waitingFor: 'bun run verify' }, 'waiting needs waitingFor');
     await refused({ state: 'waiting', summary: 'Verify is running', waitingFor: 'bun run verify', minutes: 0 }, 'a whole number from 1 to 1440');
     await refused({ state: 'waiting', summary: 'Verify is running', waitingFor: 'bun run verify', minutes: 1.5 }, 'a whole number from 1 to 1440');
-    await refused({ state: 'waiting', summary: 'Verify is running', waitingFor: 'x'.repeat(201), minutes: 5 }, 'at most 200 characters');
     await refused({ state: 'needs-decision', summary: 'Two ways' }, 'needs-decision needs question');
     await refused({ state: 'done' }, 'Fix it and call openchamber_report again');
     expect(writes).toEqual([]);

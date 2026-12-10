@@ -20,6 +20,7 @@ interface MemoryRuntimeDependencies {
   projectsDirPath: string;
   userConfigRoot: string;
   createId?: () => string;
+  storageIdOf?: (projectId: string) => string;
 }
 
 interface ResolvedMemoryTarget {
@@ -173,7 +174,7 @@ const hasRandomUuid = (value: Crypto | undefined): value is Crypto => (
 );
 
 export const createAgentMemoryRuntime = (deps: MemoryRuntimeDependencies) => {
-  const { fsPromises, path, projectsDirPath, userConfigRoot, createId } = deps;
+  const { fsPromises, path, projectsDirPath, userConfigRoot, createId, storageIdOf = (projectId: string) => projectId } = deps;
 
   const idFactory = createId
     ? createId
@@ -182,6 +183,11 @@ export const createAgentMemoryRuntime = (deps: MemoryRuntimeDependencies) => {
       : `mem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
 
   const writeLocks = new Map<string, Promise<void>>();
+  const listeners = new Set<(hint?: { origin: 'user' }) => void>();
+  const subscribe = (listener: (hint?: { origin: 'user' }) => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  };
 
   const sanitizeProjectId = (projectId: string | undefined) => {
     const value = asNonEmptyString(projectId);
@@ -194,17 +200,18 @@ export const createAgentMemoryRuntime = (deps: MemoryRuntimeDependencies) => {
     return value;
   };
 
+  const projectTargetOf = (storageKey: string): ResolvedMemoryTarget => ({
+    scope: 'project',
+    key: `project:${storageKey}`,
+    filePath: path.join(projectsDirPath, projectConfigFileStemOf(storageKey), 'memory.json'),
+  });
+
   const resolveTarget = (target: MemoryTarget): ResolvedMemoryTarget => {
     if (target?.scope === 'global') {
       return { scope: 'global', key: 'global', filePath: path.join(userConfigRoot, 'memory.json') };
     }
     if (target?.scope === 'project') {
-      const projectId = sanitizeProjectId(target.projectId);
-      return {
-        scope: 'project',
-        key: `project:${projectId}`,
-        filePath: path.join(projectsDirPath, projectConfigFileStemOf(projectId), 'memory.json'),
-      };
+      return projectTargetOf(sanitizeProjectId(storageIdOf(sanitizeProjectId(target.projectId))));
     }
     throw new Error('scope is required');
   };
@@ -248,24 +255,43 @@ export const createAgentMemoryRuntime = (deps: MemoryRuntimeDependencies) => {
     }
   };
 
-  const read = async (target: MemoryTarget) => {
-    const resolved = resolveTarget(target);
+  const readResolved = async (resolved: ResolvedMemoryTarget, strict = false) => {
     const stored = await readJson(resolved.filePath);
 
     if (!stored.missing) {
       if (!stored.value || !Array.isArray(stored.value.entries)) {
         throw new Error('Stored agent memory is malformed');
       }
-      return {
-        version: MEMORY_VERSION,
-        entries: sanitizeEntries(stored.value.entries, Date.now(), resolved.scope),
-      };
+      const entries = sanitizeEntries(stored.value.entries, strict ? 0 : Date.now(), resolved.scope);
+      if (strict && entries.length !== stored.value.entries.length) throw new Error('Stored agent memory has incomplete entries');
+      return { version: MEMORY_VERSION, entries };
     }
     return createEmptyMemory();
   };
+  const read = async (target: MemoryTarget) => readResolved(resolveTarget(target));
+  const readSyncEntries = async (target: MemoryTarget) => readResolved(resolveTarget(target), true);
 
-  const write = async (resolved: ResolvedMemoryTarget, entries: MemoryEntry[]) => {
+  const write = async (resolved: ResolvedMemoryTarget, entries: MemoryEntry[], hint?: { origin: 'user' }) => {
     await writeJsonAtomic(resolved.filePath, { version: MEMORY_VERSION, entries });
+    for (const listener of listeners) listener(hint);
+  };
+
+  const importEntry = (target: MemoryTarget, id: string, value: MemoryEntry | null, matches: (entry: MemoryEntry | null) => boolean, targetStillMatches: () => boolean) => {
+    const resolved = resolveTarget(target);
+    return withWriteLock(resolved.key, async () => {
+      if (!targetStillMatches()) return 'unavailable';
+      const current = await readResolved(resolved, true);
+      const existing = current.entries.find((entry) => entry.id === id) ?? null;
+      if (!matches(existing)) return 'changed';
+      const entries = current.entries.filter((entry) => entry.id !== id);
+      if (value) {
+        const [entry] = sanitizeEntries([value], Date.now(), resolved.scope);
+        if (!entry || entry.id !== id || entries.length >= limitForScope(resolved.scope)) return 'invalid';
+        entries.push(entry);
+      }
+      if (existing || value) await write(resolved, entries);
+      return 'applied';
+    });
   };
 
   const create = async (target: MemoryTarget, value: MemoryWriteInput) => {
@@ -325,7 +351,7 @@ export const createAgentMemoryRuntime = (deps: MemoryRuntimeDependencies) => {
     });
   };
 
-  const update = async (target: MemoryTarget, memoryId: string | undefined, patch: MemoryWriteInput) => {
+  const update = async (target: MemoryTarget, memoryId: string | undefined, patch: MemoryWriteInput, hint?: { origin: 'user' }) => {
     const resolved = resolveTarget(target);
     const id = asNonEmptyString(memoryId);
     if (!id) throw new Error('memoryId is required');
@@ -364,12 +390,12 @@ export const createAgentMemoryRuntime = (deps: MemoryRuntimeDependencies) => {
       delete updated.flagged;
       if (findThreatPattern(`${updated.title}\n${updated.body}`)) updated.flagged = true;
       const entries = current.entries.map((entry) => (entry.id === id ? updated : entry));
-      await write(resolved, entries);
+      await write(resolved, entries, hint);
       return { entry: updated, entries };
     });
   };
 
-  const remove = async (target: MemoryTarget, memoryId: string | undefined) => {
+  const remove = async (target: MemoryTarget, memoryId: string | undefined, hint?: { origin: 'user' }) => {
     const resolved = resolveTarget(target);
     const id = asNonEmptyString(memoryId);
     if (!id) throw new Error('memoryId is required');
@@ -380,7 +406,7 @@ export const createAgentMemoryRuntime = (deps: MemoryRuntimeDependencies) => {
         return { deleted: false, entries: current.entries };
       }
       const entries = current.entries.filter((entry) => entry.id !== id);
-      await write(resolved, entries);
+      await write(resolved, entries, hint);
       return { deleted: true, entries };
     });
   };
@@ -439,7 +465,7 @@ export const createAgentMemoryRuntime = (deps: MemoryRuntimeDependencies) => {
     });
   };
 
-  const undoDream = async (target: MemoryTarget) => {
+  const undoDream = async (target: MemoryTarget, hint?: { origin: 'user' }) => {
     const resolved = resolveTarget(target);
     return withWriteLock(resolved.key, async () => {
       const state = await readDreamState(target);
@@ -458,14 +484,40 @@ export const createAgentMemoryRuntime = (deps: MemoryRuntimeDependencies) => {
         if (!leftByPass.has(before.id) && !currentIds.has(before.id)) entries.push(before);
       }
       const restored = entries.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limitForScope(resolved.scope));
-      await write(resolved, restored);
+      await write(resolved, restored, hint);
       const record = { ...state.record, undone: true };
       await writeDreamState(resolved, { lastRunAt: state.lastRunAt, record, snapshot: null, after: null });
       return { entries: restored, record };
     });
   };
 
-  return { read, readAll, create, update, remove, resolveTarget, readDreamState, recordDream, undoDream };
+  const adoptProjectMemory = async (sourceKey: string, targetKey: string) => {
+    const source = projectTargetOf(sanitizeProjectId(sourceKey));
+    const target = projectTargetOf(sanitizeProjectId(targetKey));
+    if (source.key === target.key) return;
+    await withWriteLock(target.key, () => withWriteLock(source.key, async () => {
+      const from = await readJson(source.filePath);
+      if (!from.missing) {
+        if (!from.value || !Array.isArray(from.value.entries)) throw new Error(`Stored agent memory ${source.filePath} is malformed`);
+        const into = await readJson(target.filePath);
+        if (!into.missing && (!into.value || !Array.isArray(into.value.entries))) throw new Error(`Stored agent memory ${target.filePath} is malformed`);
+        const now = Date.now();
+        const byId = new Map<string, MemoryEntry>();
+        for (const entry of [...sanitizeEntries(from.value.entries, now, 'project'), ...sanitizeEntries(Array.isArray(into.value?.entries) ? into.value.entries : [], now, 'project')]) {
+          const kept = byId.get(entry.id);
+          if (!kept || entry.updatedAt >= kept.updatedAt) byId.set(entry.id, entry);
+        }
+        await write(target, [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt));
+      }
+      const sourceDream = await readJson(dreamStatePath(source));
+      if (!sourceDream.missing && (await readJson(dreamStatePath(target))).missing) {
+        await fsPromises.mkdir(path.dirname(target.filePath), { recursive: true });
+        await fsPromises.rename(dreamStatePath(source), dreamStatePath(target));
+      }
+    }));
+  };
+
+  return { read, readAll, create, update, remove, importEntry, readSyncEntries, subscribe, resolveTarget, readDreamState, recordDream, undoDream, adoptProjectMemory };
 };
 
 export type AgentMemoryRuntime = ReturnType<typeof createAgentMemoryRuntime>;

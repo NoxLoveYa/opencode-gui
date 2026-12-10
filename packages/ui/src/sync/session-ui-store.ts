@@ -32,7 +32,8 @@ import { normalizePath } from "@/lib/pathNormalization"
 import { descendingId } from "@/lib/opencode/ids"
 import { CHAT_DRAFT_PROJECT_ID, captureChatDirectoryCleanup as captureChatCleanup, createChatDirectory, deleteChatDirectory, getChatsRoot, isChatDirectoryPath, resolveChatsRootDirectory, warmChatsRootDirectory } from "@/lib/chatDirectories"
 import { isSpaceArchiveDirectory } from "@/lib/spaces/space-archives"
-import { isSpaceDirectory } from "@/lib/spaces/space-route"
+import { traitsOf } from "@/lib/locations/traits"
+import { isSameUpstream, machineProjectOf, nodeIdOfLocation } from "@/lib/locations/location"
 import { isSpaceDirectoryClosedToNewSessions } from "@/lib/spaces/spaces-store"
 import { isVSCodeRuntime } from "@/lib/desktop"
 import { isVSCodeWithoutWorkspace } from "@/lib/vscodeBootstrap"
@@ -45,7 +46,7 @@ import { resolveCreatedWorktreeStartDirectory, resolveStartDirectory, resolveWor
 import { resolveProjectForSessionDirectory } from "@/lib/projectResolution"
 import { isCheckoutRoot } from "@/lib/worktrees/integrateCheckouts"
 import type { ReadOnlySessionAssociation } from "@/lib/worktrees/readOnlySessionAssociation"
-import { admitSession, confirmNestedSessionTrust, isSessionAdmitted, nestedLineageProject, resolveAdmittedSessionProject, resolveProjectRefForWorktreeDirectory, withAdmittedLineage } from "./session-admission"
+import { admitSession, confirmNestedSessionTrust, isMachineWorktreeOfProject, isSessionAdmitted, nestedLineageProject, resolveAdmittedSessionProject, resolveProjectRefForWorktreeDirectory, withAdmittedLineage } from "./session-admission"
 import { isSessionDirectoryAdmitted } from "./session-admission-rule"
 import { revertAndReportFiles } from "./revert-outcome"
 import {
@@ -358,6 +359,7 @@ export type NewSessionDraftState = {
 export type SetCurrentSessionOptions = {
   transition?: "submitted-draft"
   keepSingleProject?: boolean
+  confirmedDirectory?: boolean
 }
 
 export type SessionUIState = {
@@ -580,16 +582,16 @@ const resolveSessionDirectory = (
   selected: string | null = null,
 ): string | null => {
   if (!sessionId) return null
-  const resolution = resolveSessionDirectoryFromSources(
-    collectSessionDirectorySources(sessionId, getWtMeta, selected),
-  )
+  const sources = collectSessionDirectorySources(sessionId, getWtMeta, selected)
+  if (nodeIdOfLocation(selected) && !isSameUpstream(selected, sources.authoritative)) return selected
+  const resolution = resolveSessionDirectoryFromSources(sources)
   reportSessionDirectoryConflict(sessionId, resolution)
   return resolution.directory
 }
 
 const activateConfigForDirectory = async (
   directory: string | null | undefined,
-  options?: { preserveManualModel?: boolean },
+  options?: { preserveManualModel?: boolean; keepSelection?: boolean },
 ): Promise<void> => {
   await useConfigStore.getState().activateDirectory(normalizePath(directory), options)
 }
@@ -743,7 +745,7 @@ export type PendingDraftSend = {
 }
 
 const waitForWorktreeBootstrapIfConfigured = async (directory: string | null, projectId?: string | null): Promise<void> => {
-  if (!directory || isSpaceDirectory(directory)) return
+  if (!directory || traitsOf(directory).isolated) return
   const project = resolveProjectRefForWorktreeDirectory(directory, projectId)
   if (project && await getWorktreeSetupWaitEnabled(project)) {
     await waitForWorktreeBootstrap(directory)
@@ -757,7 +759,7 @@ const projectOfWorktreeRoot = (
 ): { id: string; path: string } | null => {
   if (!directory) return null
   const target = normalizePath(directory)
-  const isWorktreeRoot = isCheckoutRoot(availableWorktreesByProject, target)
+  const isWorktreeRoot = isCheckoutRoot(availableWorktreesByProject, target) || isMachineWorktreeOfProject(target, projectId)
   return isWorktreeRoot ? resolveProjectRefForWorktreeDirectory(directory, projectId) : null
 }
 
@@ -781,7 +783,7 @@ const isRecoverableDraftDirectory = (draft: NewSessionDraftState, directory: str
   Boolean(directory)
   && draft.open
   && draft.preserveDirectoryOverride !== true
-  && !isSpaceDirectory(directory)
+  && !traitsOf(directory).foreignDisk
   && !draft.pendingWorktreeRequestId
   && !draft.bootstrapPendingDirectory
   && normalizePath(draft.directoryOverride) === normalizePath(directory)
@@ -1004,7 +1006,7 @@ const finishDraftSession = (
 
   const permissionMode = permissionModeForNewSession(
     draft.permissionMode,
-    isSpaceDirectory(createdDirectory),
+    traitsOf(createdDirectory).isolated,
     useUIStore.getState().permissionDefaultMode,
   )
   if (permissionMode) {
@@ -1201,10 +1203,9 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
   setCurrentSession: async (id, directoryHint?: string | null, options?: SetCurrentSessionOptions) => {
     const navigationRevision = ++admissionNavigationRevision
     if (id) {
-      const record = useGlobalSessionsStore.getState().entityById.get(id)
-      const directory = withAdmittedLineage(id, (record ? resolveGlobalSessionDirectory(record) : null)
-        ?? resolveSessionDirectory(id, (sid) => get().worktreeMetadata.get(sid))
-        ?? normalizePath(directoryHint))
+      const record = options?.confirmedDirectory ? undefined : useGlobalSessionsStore.getState().entityById.get(id)
+      const directory = options?.confirmedDirectory ? normalizePath(directoryHint) : withAdmittedLineage(id,
+        (record ? resolveGlobalSessionDirectory(record) : null) ?? resolveSessionDirectory(id, (sid) => get().worktreeMetadata.get(sid)) ?? normalizePath(directoryHint))
       if (directory && !isSessionAdmitted(directory) && nestedLineageProject(id, directory)) {
         if (!await confirmNestedSessionTrust(directory, () => navigationRevision === admissionNavigationRevision && Boolean(nestedLineageProject(id, directory)))) return
       } else if (!directory || !isSessionAdmitted(directory)) {
@@ -1236,7 +1237,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
     const previousSessionId = get().currentSessionId
     const directoryState = useDirectoryStore.getState()
 
-    const sessionDir = resolveSessionDirectory(
+    const sessionDir = options?.confirmedDirectory ? null : resolveSessionDirectory(
       id,
       (sid) => get().worktreeMetadata.get(sid),
     )
@@ -1245,7 +1246,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
     const resolvedDir = knownDir ?? fallbackDir
     const isGuessedDir = knownDir === null
     const projectsState = useProjectsStore.getState()
-    const sessionProject = resolvedDir
+    const sessionProject = resolvedDir && !isChatDirectoryPath(resolvedDir)
       ? resolveAdmittedSessionProject(
         id,
         resolvedDir,
@@ -1441,8 +1442,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
           : "chat"
     }
     const explicitProject = target === "project" && options?.selectedProjectId
-      ? projects.find((p) => p.id === options.selectedProjectId) ?? null
-      : null
+      ? projects.find((p) => p.id === options.selectedProjectId) ?? machineProjectOf(options.selectedProjectId, explicitDirectory) : null
 
     const inferredProjectFromDir = resolveDraftProjectForDirectory(projects, availableWorktreesByProject, explicitDirectory)
     const fallbackProject = (() => {
@@ -1485,7 +1485,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       directoryOverride: directory,
       pendingWorktreeRequestId: options?.pendingWorktreeRequestId ?? null,
       bootstrapPendingDirectory: normalizePath(options?.bootstrapPendingDirectory ?? null),
-      preserveDirectoryOverride: options?.preserveDirectoryOverride === true || isSpaceDirectory(directory),
+      preserveDirectoryOverride: options?.preserveDirectoryOverride === true || traitsOf(directory).isolated,
       parentID: options?.parentID ?? null,
       title: options?.title,
       initialPrompt: options?.initialPrompt,
@@ -1494,7 +1494,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       projectContextPins: options?.projectContextPins,
       lead: options?.lead === true ? true : undefined,
     }
-
+    setActiveSession("", "")
     set({
       newSessionDraft: nextDraft,
       currentSessionId: null,
@@ -1789,10 +1789,6 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       if (capturedRuntimeKey !== getRuntimeKey() || !isCurrentRuntimeInstance()) {
         throw new Error("Message was not sent because the runtime changed.")
       }
-      const responseStyleInstruction = inputMode === "shell"
-        ? undefined
-        : fetchResponseStyleInstruction().catch(() => undefined)
-
       const queuedGoal = options?.queuedGoal
       const goalArm = inputMode === "shell" || content.trim().length === 0
         ? { armed: false, objectiveOverride: null }
@@ -1879,7 +1875,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
             }
             markSessionStatus(sessionId, createdDirectory, "busy")
             await applyArmedGoal(sessionId, createdDirectory)
-            if (inputMode !== "shell") await syncSessionKnowledge(createdDirectory, sessionId, await responseStyleInstruction, capturedRuntimeKey)
+            if (inputMode !== "shell") await syncSessionKnowledge(createdDirectory, sessionId, await fetchResponseStyleInstruction(createdDirectory).catch(() => undefined), capturedRuntimeKey)
           } finally {
             resolveSessionCreated(false)
           }
@@ -2021,8 +2017,8 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
         filename: attachmentWireName(a),
       }))
 
-      const knowledgeSync = responseStyleInstruction
-        ? responseStyleInstruction.then((style) => syncSessionKnowledge(currentSessionDirectory, targetSessionId, style, capturedRuntimeKey))
+      const knowledgeSync = inputMode !== "shell"
+        ? fetchResponseStyleInstruction(currentSessionDirectory).catch(() => undefined).then((style) => syncSessionKnowledge(currentSessionDirectory, targetSessionId, style, capturedRuntimeKey))
         : undefined
 
       if (targetSessionId) {
@@ -2224,7 +2220,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
     let createdWorktreeProject: { id: string; path: string } | null = null
 
     if (execution.createWorktree) {
-      if (isSpaceDirectory(sourceDirectory)) {
+      if (traitsOf(sourceDirectory).isolated) {
         throw new Error("A fork of a session in an isolated space stays in the space")
       }
       const projects = useProjectsStore.getState().projects
@@ -2378,9 +2374,7 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
 
   setSessionDirectory: (sessionId, directory) => {
     const normalized = normalizePath(directory)
-    if (sessionId === guessedSelectionSessionId) {
-      guessedSelectionSessionId = null
-    }
+    if (sessionId === guessedSelectionSessionId) guessedSelectionSessionId = null
     if (sessionId === get().currentSessionId) {
       if (normalized && !isSessionAdmitted(normalized) && !nestedLineageProject(sessionId, normalized)) {
         get().setCurrentSession(null)
@@ -2391,9 +2385,10 @@ export const useSessionUIStore = create<SessionUIState>()((set, get) => ({
       set({ currentSessionDirectory: normalized })
       setActiveSession(normalized ?? "", sessionId)
       writeRuntimeSessionMemory(runtimeMemoryKey(), { sessionId, directory: normalized })
-      if (moved && normalized && !useConfigStore.getState().providersLoaded) {
+      persistLastActiveSession(runtimeMemoryKey(), { sessionId, directory: normalized })
+      if (moved && normalized && (isSessionAdmitted(normalized) || !useConfigStore.getState().providersLoaded)) {
+        void activateConfigForDirectory(normalized, { keepSelection: true })
         useDirectoryStore.getState().setDirectory(normalized, { showOverlay: false })
-        opencodeClient.setDirectory(normalized)
       }
     }
   },

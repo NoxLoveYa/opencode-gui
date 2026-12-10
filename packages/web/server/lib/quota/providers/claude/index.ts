@@ -1,13 +1,15 @@
 import { fetchWithOutboundProxy } from '../../../outbound-proxy.js';
 
 import { createHash } from 'crypto';
+import { z } from 'zod';
 
-import { buildResult } from '../../utils/index.js';
+import { buildResult, reportedNumber } from '../../utils/index.js';
 import type { ProviderUsage, QuotaResult } from '../../utils/contracts.js';
 import { readOpenCodeCredentials } from '../../../opencode/auth.js';
+import { activeCooldown, clearCooldowns, startCooldown } from '../../utils/cooldown.js';
 import type { LegacyAuthFile } from '../../../opencode/auth.js';
 import { findClaudeCredential, isClaudeConnected, readClaudeCredentialContext } from './auth.js';
-import type { ClaudeCredentialContext } from './auth.js';
+import type { ClaudeCredential, ClaudeCredentialContext } from './auth.js';
 import { toClaudeUsage } from './transforms.js';
 
 export const providerId = 'claude';
@@ -15,8 +17,8 @@ export const providerName = 'Claude';
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
 const OAUTH_BETA_HEADER = 'oauth-2025-04-20';
-const DEFAULT_COOLDOWN_MS = 5 * 60 * 1000;
-const MAX_COOLDOWN_MS = 60 * 60 * 1000;
+export const CLAUDE_COOLDOWN = { fallbackMs: 5 * 60 * 1000, maxMs: 60 * 60 * 1000 };
+const RATE_LIMITED_ERROR = 'Rate limited. Retrying soon.';
 const REQUEST_TIMEOUT_MS = 15_000;
 const SESSION_EXPIRED_ERROR = 'Claude session expired. Open Claude Code to sign in again.';
 const USAGE_DENIED_ERROR = 'Anthropic does not let this Claude token read usage. A token from `claude setup-token` cannot; a Claude Code sign-in (`/login`) can.';
@@ -26,8 +28,6 @@ const PANEL_REUSE_MAX_AGE_MS = 3 * 60 * 1000;
 
 type PendingFetch = { context: ClaudeCredentialContext; promise: Promise<QuotaResult> };
 let pendingFetch: PendingFetch | null = null;
-
-const cooldowns = new Map<string, number>();
 
 interface RememberedPayload {
   usage: ProviderUsage;
@@ -40,18 +40,14 @@ const payloads = new Map<string, RememberedPayload>();
 
 const tokenKeyOf = (accessToken: string) => createHash('sha256').update(accessToken).digest('hex');
 
-const cooldownRemaining = (accessToken: string, at: number) => Math.max(0, (cooldowns.get(tokenKeyOf(accessToken)) ?? 0) - at);
-
-const startCooldown = (accessToken: string, at: number, durationMs: number) => {
-  for (const [key, until] of cooldowns) {
-    if (until <= at) cooldowns.delete(key);
-  }
-  cooldowns.set(tokenKeyOf(accessToken), at + durationMs);
+const cooldownRemaining = (accessToken: string, at: number) => {
+  const cooldown = activeCooldown(providerId, accessToken, at);
+  return cooldown ? cooldown.until - at : 0;
 };
 
 const rememberPayload = (accessToken: string, usage: ProviderUsage, planLabel: string | null, readAt: number, at: number, source: RememberedPayload['source']) => {
   for (const [key, entry] of payloads) {
-    if (at - entry.readAt > MAX_COOLDOWN_MS) payloads.delete(key);
+    if (at - entry.readAt > CLAUDE_COOLDOWN.maxMs) payloads.delete(key);
   }
   payloads.set(tokenKeyOf(accessToken), { usage, planLabel, readAt, source });
 };
@@ -61,31 +57,25 @@ const freshPayload = (accessToken: string, maxAgeMs: number, at: number, source?
   return entry && at - entry.readAt < maxAgeMs && (source === undefined || entry.source === source) ? entry : null;
 };
 
-const cooldownFromHeader = (response: Response, now: () => number = Date.now) => {
-  const raw = response.headers.get('retry-after');
-  const retryAfter = raw ? Number(raw) : Number.NaN;
-  if (Number.isFinite(retryAfter) && retryAfter >= 0) {
-    return Math.min(retryAfter * 1000, MAX_COOLDOWN_MS);
-  }
-  const retryAt = raw ? Date.parse(raw) : Number.NaN;
-  if (Number.isFinite(retryAt) && retryAt > now()) {
-    return Math.min(retryAt - now(), MAX_COOLDOWN_MS);
-  }
-  return DEFAULT_COOLDOWN_MS;
-};
+const accountOf = ({ accountLabel, source }: ClaudeCredential) => ({
+  accountLabel: accountLabel ?? null,
+  accountSource: source === 'keychain' || source === 'credentials-file' ? 'claude-code' as const
+    : source === 'env' ? 'claude-env' as const : undefined,
+});
 
-const resultFromPayload = (entry: RememberedPayload, planLabel: string | null) => buildResult({
+const resultFromPayload = (entry: RememberedPayload, credential: ClaudeCredential) => buildResult({
   providerId,
   providerName,
   ok: true,
   configured: true,
   usage: entry.usage,
-  planLabel: planLabel ?? entry.planLabel
+  planLabel: credential.planLabel ?? entry.planLabel,
+  ...accountOf(credential),
 });
 
-const cachedResultFor = (accessToken: string, planLabel: string | null) => {
-  const entry = payloads.get(tokenKeyOf(accessToken));
-  return entry ? resultFromPayload(entry, planLabel) : null;
+const cachedResultFor = (credential: ClaudeCredential) => {
+  const entry = payloads.get(tokenKeyOf(credential.accessToken));
+  return entry ? resultFromPayload(entry, credential) : null;
 };
 
 const failure = (error: string, { configured = true } = {}) =>
@@ -96,6 +86,21 @@ export const isConfigured = (auth: LegacyAuthFile) => {
   const context = readClaudeCredentialContext();
   return Boolean(context.configDir || context.error || findClaudeCredential(auth, context));
 };
+
+const requestUsage = (
+  accessToken: string,
+  signal: AbortSignal,
+  redirect: RequestRedirect = 'follow',
+  fetchImpl: typeof fetch = fetchWithOutboundProxy,
+) => fetchImpl(USAGE_URL, {
+  method: 'GET',
+  redirect,
+  headers: {
+    Authorization: `Bearer ${accessToken}`,
+    'anthropic-beta': OAUTH_BETA_HEADER
+  },
+  signal
+});
 
 type ClaudeUsageOutcome =
   | { kind: 'ok'; usage: ProviderUsage; requestedAt: number }
@@ -114,20 +119,16 @@ const requestClaudeUsage = async (
   const requestedAt = now();
   let response: Response;
   try {
-    response = await fetchImpl(USAGE_URL, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${accessToken}`, 'anthropic-beta': OAUTH_BETA_HEADER },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    response = await requestUsage(accessToken, AbortSignal.timeout(REQUEST_TIMEOUT_MS), 'follow', fetchImpl);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'TimeoutError') return { kind: 'timeout' };
     return { kind: 'network', message: error instanceof Error ? error.message : 'Request failed' };
   }
 
   if (response.status === 429) {
-    const retryAfterMs = cooldownFromHeader(response, now);
-    startCooldown(accessToken, now(), retryAfterMs);
-    return { kind: 'rate-limited', retryAfterMs };
+    const at = now();
+    const cooldown = startCooldown(providerId, accessToken, response, CLAUDE_COOLDOWN, at);
+    return { kind: 'rate-limited', retryAfterMs: Math.max(0, cooldown.until - at) };
   }
   if (response.status === 401) return { kind: 'expired' };
   if (response.status === 403) return { kind: 'denied' };
@@ -141,6 +142,31 @@ const requestClaudeUsage = async (
   }
   const { windows, models } = toClaudeUsage(payload);
   return { kind: 'ok', usage: Object.keys(models).length > 0 ? { windows, models } : { windows }, requestedAt };
+};
+
+const legacyAccountWindow = z.looseObject({ utilization: reportedNumber });
+const accountAmount = z.looseObject({ amount_minor: reportedNumber.nullish() }).nullish();
+const accountQuotaPayload = z.looseObject({
+  limits: z.array(z.looseObject({ kind: z.string(), percent: z.unknown() }).refine(({ kind, percent }) =>
+    !['session', 'weekly_all', 'weekly_scoped'].includes(kind) || reportedNumber.safeParse(percent).success)).nullish(),
+  five_hour: legacyAccountWindow.nullish(),
+  seven_day: legacyAccountWindow.nullish(),
+  spend: z.looseObject({ enabled: z.boolean(), percent: reportedNumber.nullish(), used: accountAmount, limit: accountAmount }).nullish(),
+}).refine((payload) => 'limits' in payload || 'five_hour' in payload || 'seven_day' in payload || 'spend' in payload);
+
+export const readClaudeAccountUsage = async ({ accessToken }: { accessToken: string }, deadline: AbortSignal) => {
+  const cooldown = activeCooldown(providerId, accessToken);
+  if (cooldown) return { status: 'cooldown', ...cooldown } as const;
+  const response = await requestUsage(accessToken, AbortSignal.any([deadline, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]), 'error');
+  if (response.status === 401) return { status: 'expired' } as const;
+  if (response.status === 403) return { status: 'unsupported' } as const;
+  if (response.status === 429) return { status: 'cooldown', ...startCooldown(providerId, accessToken, response, CLAUDE_COOLDOWN) } as const;
+  if (!response.ok) return { status: 'transient' } as const;
+  const payload = accountQuotaPayload.safeParse(await response.json());
+  if (!payload.success) return { status: 'transient' } as const;
+  const usage = toClaudeUsage(payload.data);
+  if (payload.data.spend?.enabled && !usage.windows.extra_usage) return { status: 'transient' } as const;
+  return { status: 'fresh', usage, planLabel: null } as const;
 };
 
 const fetchQuotaUncoalesced = async (context: ClaudeCredentialContext, isCurrent: () => boolean) => {
@@ -165,11 +191,10 @@ const fetchQuotaUncoalesced = async (context: ClaudeCredentialContext, isCurrent
   }
 
   const recent = freshPayload(credential.accessToken, PANEL_REUSE_MAX_AGE_MS, Date.now(), 'guard');
-  if (recent) return resultFromPayload(recent, credential.planLabel);
+  if (recent) return resultFromPayload(recent, credential);
 
   if (cooldownRemaining(credential.accessToken, Date.now()) > 0) {
-    return cachedResultFor(credential.accessToken, credential.planLabel)
-      ?? failure('Rate limited. Retrying soon.');
+    return cachedResultFor(credential) ?? failure(RATE_LIMITED_ERROR);
   }
 
   const outcome = await requestClaudeUsage(credential.accessToken);
@@ -184,11 +209,11 @@ const fetchQuotaUncoalesced = async (context: ClaudeCredentialContext, isCurrent
         ok: true,
         configured: true,
         usage: outcome.usage,
-        planLabel: credential.planLabel
+        planLabel: credential.planLabel,
+        ...accountOf(credential),
       });
     case 'rate-limited':
-      return cachedResultFor(credential.accessToken, credential.planLabel)
-        ?? failure('Rate limited. Retrying soon.');
+      return cachedResultFor(credential) ?? failure(RATE_LIMITED_ERROR);
     case 'expired':
       return failure(SESSION_EXPIRED_ERROR);
     case 'denied':
@@ -277,8 +302,10 @@ export const fetchClaudeUsageForToken = async (
   }
 };
 
-export const resetClaudeQuotaCache = () => {
+export const forgetClaudeUsage = () => {
   payloads.clear();
-  cooldowns.clear();
+  clearCooldowns(providerId);
   pendingFetch = null;
 };
+
+export const resetClaudeQuotaCache = forgetClaudeUsage;

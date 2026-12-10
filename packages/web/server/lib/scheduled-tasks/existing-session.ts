@@ -9,6 +9,7 @@ import type { ScheduledTask, ScheduledTaskConfig, ScheduledTaskInput, ScheduledT
 import type { createMessageQueueRuntime } from '../message-queue/runtime.js';
 import type { createChatsScope } from './chats-scope.js';
 import type { resolvePrimaryWorktreeRoot } from '../git/service.js';
+import { retryNote } from './once-delivery.js';
 import { isCommandPrompt, runTaskCheck, withCheckContext, type RunCheckCommand } from './run-check.js';
 
 export interface ExistingSessionDependencies {
@@ -19,6 +20,7 @@ export interface ExistingSessionDependencies {
   chatsScope?: ReturnType<typeof createChatsScope> | null;
   resolvePrimaryWorktreeRoot?: typeof resolvePrimaryWorktreeRoot | null;
   isSessionArchived?: (sessionID: string) => boolean | Promise<boolean>;
+  isTrustedDirectory?: ((directory: string) => Promise<boolean>) | undefined;
   emitTaskRunEvent?: (event: ExistingSessionTaskRunEvent) => void;
   runCheckCommand?: RunCheckCommand | null;
   assertCheckAllowed?: (projectId: string, task: ScheduledTask) => Promise<void>;
@@ -52,7 +54,7 @@ const hasReadableError = (value: unknown): value is {
 const isFiniteNumber = (value: unknown): value is number => Number.isFinite(value);
 const isTargetCandidate = (value: unknown): value is { sessionId?: unknown; directory?: unknown } => value !== null && value !== undefined;
 
-export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueRuntime, createClient, listProjects, chatsScope, resolvePrimaryWorktreeRoot, isSessionArchived, emitTaskRunEvent, runCheckCommand = null, assertCheckAllowed }: ExistingSessionDependencies) => {
+export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueRuntime, createClient, listProjects, chatsScope, resolvePrimaryWorktreeRoot, isSessionArchived, emitTaskRunEvent, runCheckCommand = null, assertCheckAllowed, isTrustedDirectory }: ExistingSessionDependencies) => {
   const admissions = new Set<string>();
 
   const ownsDirectory = async (project: SessionProject | undefined, directory: string) => {
@@ -90,6 +92,7 @@ export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueR
     if (chatsScope && projectId === chatsScope.id) belongs = chatsScope.contains(directory);
     else if (project && directory) belongs = await ownsDirectory(project, directory);
     if (!belongs) throw new OpenChamberControlError('Scheduled target is outside the task project', 409);
+    if (isTrustedDirectory && !await isTrustedDirectory(directory)) throw new OpenChamberControlError('Trust the scheduled session folder on this machine', 403);
     return { session, directory };
   };
 
@@ -130,7 +133,7 @@ export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueR
     return result.task;
   };
 
-  const run = async (projectId: string, task: ScheduledTask, reason: 'manual' | 'scheduled', scheduledFor?: number, nextRunAt?: number | null) => {
+  const run = async (projectId: string, task: ScheduledTask, reason: 'manual' | 'scheduled', scheduledFor?: number, claimed: ScheduledTaskStatePatch = {}) => {
     const triggeredAt = Date.now();
     const key = `${projectId}:${task.id}`;
     if (admissions.has(key)) {
@@ -147,7 +150,7 @@ export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueR
       if (reason === 'scheduled') {
         const claim = await projectConfigRuntime.updateScheduledTaskStateIf(projectId, task.id,
           (candidate) => candidate.enabled && (task.schedule.kind !== 'once' || sameSchedule(candidate, task)) && (!isFiniteNumber(candidate.state?.lastScheduledFor) || Math.abs(candidate.state.lastScheduledFor - (scheduledFor === undefined ? Number.NaN : scheduledFor)) > 5_000),
-          { lastScheduledFor: scheduledFor, waitingForFolder: undefined, nextRunAt: nextRunAt ?? undefined });
+          { lastScheduledFor: scheduledFor, waitingForFolder: undefined, nextRunAt: undefined, ...claimed });
         if (!claim.updated) return { ok: false, skipped: true };
       }
       const { directory } = await validateTarget(projectId, task.targetSessionId);
@@ -175,10 +178,12 @@ export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueR
         sendConfig, scheduledTask,
       });
       admitted = true;
-      const result = await projectConfigRuntime.updateScheduledTaskState(projectId, task.id, {
-        lastRunAt: triggeredAt, lastStatus: 'queued', lastError: undefined,
+      const admittedState: ScheduledTaskStatePatch = {
+        lastRunAt: triggeredAt, lastStatus: 'queued', lastError: undefined, sendRetry: undefined,
         lastSessionId: task.targetSessionId, updatedAt: Date.now(),
-      });
+      };
+      if (claimed.sendRetry) admittedState.nextRunAt = undefined;
+      const result = await projectConfigRuntime.updateScheduledTaskState(projectId, task.id, admittedState);
       emitTaskRunEvent?.({ projectID: projectId, taskID: task.id, status: 'queued', ranAt: Date.now(), sessionID: task.targetSessionId });
       return { ok: true, task: result.task, sessionID: task.targetSessionId, directory };
     } catch (error) {
@@ -209,7 +214,7 @@ export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueR
   return {
     validateTarget, listEligibleTargets, run, beforeSend,
     pendingAdmissions: () => admissions.size,
-    result: ({ projectId, taskId }: ScheduledTaskProvenance, status: ScheduledTaskStatus, cause?: unknown) => record(projectId, taskId, status, cause),
+    result: ({ projectId, taskId }: ScheduledTaskProvenance, status: ScheduledTaskStatus, cause?: unknown) => record(projectId, taskId, status, status === 'queued' && cause ? retryNote(String(cause)) : cause),
     cancel: (projectId: string, taskId: ScheduledTaskInput['id']) => messageQueueRuntime.cancelScheduledTask(projectId, taskId),
   };
 };

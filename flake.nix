@@ -13,7 +13,7 @@
     # compiles, then exits on start with "Export named 'extension' not found
     # in module 'ws'" (its ws workaround, anomalyco/opencode#61518), so keep
     # nixpkgs on Bun 1.4.4 or newer.
-    opencode.url = "github:anomalyco/opencode/v2.4.4";
+    opencode.url = "github:anomalyco/opencode/v2.5.1";
   };
 
   outputs =
@@ -45,7 +45,7 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           # The desktop's Electron: the major is read from packages/electron
-          # devDependencies ("electron": "^45.0.0") at eval time, the same
+          # devDependencies ("electron": "^45.6.1") at eval time, the same
           # file that pins the bundled OpenCode, so an upstream bump fails
           # evaluation with the next step named instead of reaching the
           # runtime as a startup crash (2.4.0 shipped while the flake still
@@ -75,10 +75,10 @@
                     # so a nixpkgs update in flake.lock can change it.
                     hash =
                       {
-                        "v2.4.4" = {
-                          aarch64-darwin = "sha256-LZGpF9q4xyk56xQXEQ8jatf7ExWsQstLlahAm+r1atE=";
-                          aarch64-linux = "sha256-nFQnXEX9xGiipXzWkFLSi3VNU8o/uw53wE93olovbME=";
-                          x86_64-linux = "sha256-9UT1bxXzWyavSQuQed8P7jBGd21qIPQYIA7fnn2K2jI=";
+                        "v2.5.1" = {
+                          aarch64-darwin = "sha256-TuLM+ptqNDqsEwFsybaNqzfyIjcTiGVkdumGLA4rLB8=";
+                          aarch64-linux = "sha256-kMJT+JS4PHtnV42JpjNrNETRMwcJhG7f2U4n7jb0Nyc=";
+                          x86_64-linux = "sha256-DnYqeOBQPbAoC2X6xAHTzvKLSrX3ns3y6Asi9fpJAu8=";
                         };
                       }.${opencodeTag}.${system}
                         or (builtins.fromJSON (builtins.readFile "${opencode}/nix/hashes.json")).nodeModules.${system};

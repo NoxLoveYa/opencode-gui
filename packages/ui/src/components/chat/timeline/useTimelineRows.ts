@@ -1,14 +1,16 @@
 import React from 'react';
 
 import { turnHeaderCanStick } from '../lib/turns/stickyPrompt';
-import { getTurnsWithLaterAssistant } from '../lib/turns/liveActivity';
+import { getLiveFinalMessage, getTurnsWithLaterAssistant } from '../lib/turns/liveActivity';
 import type { ChatMessageEntry } from '../lib/turns/types';
 import { useTurnRecords } from '../hooks/useTurnRecords';
 import { buildHistoryEntries, findFirstVisibleMessageId } from '../lib/turns/timelineEntries';
 import { useLiveRowEntry } from './useLiveRowEntry';
 import { isTurnHeld, useSupersededTurns } from './useSupersededTurns';
+import { withAllStepsOpen } from '../lib/turns/stepExpansion';
 import { buildTimelineRows } from '../lib/turns/timelineRows';
 import { streamPerfCount, streamPerfMeasure } from '@/stores/utils/streamDebug';
+import { useUIStore } from '@/stores/useUIStore';
 import { EMPTY_STATIC_ENTRY_MESSAGES, EMPTY_UNGROUPED_MESSAGE_IDS } from './emptyCollections';
 import type { RenderEntry, RenderRow } from './types';
 
@@ -25,7 +27,7 @@ export const useTimelineRows = (
     },
 ) => {
     const { showTurnChangedFiles, showReasoningTraces, stickyUserHeader, sessionIsWorking, directory, turnExpansion } = options;
-    const { projection, staticTurns, streamingTurn } = useTurnRecords(displayMessages, {
+    const { projection, staticTurns, streamingTurn, waitingTurns } = useTurnRecords(displayMessages, {
         sessionKey,
         showTurnChangedFiles,
     });
@@ -75,6 +77,8 @@ export const useTimelineRows = (
     const trailingEntryFirstMessage = trailingStreamingEntry
         ? (trailingStreamingEntry.kind === 'turn' ? trailingStreamingEntry.turn.userMessage : trailingStreamingEntry.message)
         : undefined;
+    const trailingTurnAwaitsAnswer = sessionIsWorking === true && streamingTurn !== undefined && streamingTurn.turnId === projection.lastTurnId
+        && !getLiveFinalMessage(streamingTurn.assistantMessages);
     const previousHistoryEntriesRef = React.useRef<RenderEntry[]>([]);
     const hasStreamingTurn = Boolean(streamingTurn);
     const historyEntries = React.useMemo(() => streamPerfMeasure('ui.message_list.render_entries_ms', () => {
@@ -86,18 +90,40 @@ export const useTimelineRows = (
             ungroupedMessageIds: staticEntryUngroupedIds,
             hasStreamingTurn,
             trailingEntryFirstMessage,
+            trailingTurnAwaitsAnswer,
         }, previousHistoryEntriesRef.current);
         previousHistoryEntriesRef.current = entries;
         return entries;
-    }), [hasStreamingTurn, projection.lastTurnId, staticEntryMessages, staticEntryUngroupedIds, staticTurns, trailingEntryFirstMessage, turnsWithLaterAssistant]);
+    }), [hasStreamingTurn, projection.lastTurnId, staticEntryMessages, staticEntryUngroupedIds, staticTurns, trailingEntryFirstMessage, trailingTurnAwaitsAnswer, turnsWithLaterAssistant]);
 
     const liveRowEntry = useLiveRowEntry(trailingStreamingEntry, { enabled: true, directory, showTurnChangedFiles });
 
+    const waitingEntries = React.useMemo(() => waitingTurns.map((turn): RenderEntry => (
+        { kind: 'turn', key: `turn:${turn.turnId}`, turn, isLastTurn: false }
+    )), [waitingTurns]);
+
+    const displayMessagesRef = React.useRef(displayMessages);
+    displayMessagesRef.current = displayMessages;
     const allEntries = React.useMemo(() => {
-        return liveRowEntry ? [...historyEntries, liveRowEntry] : historyEntries;
-    }, [historyEntries, liveRowEntry]);
+        if (!liveRowEntry) return historyEntries;
+        if (waitingEntries.length === 0 || liveRowEntry.kind !== 'turn') return [...historyEntries, liveRowEntry];
+        const position = new Map(displayMessagesRef.current.map((message, index) => [message.info.id, index] as const));
+        const at = (entry: RenderEntry) => position.get(entry.kind === 'turn' ? entry.turn.userMessageId : entry.message.info.id) ?? 0;
+        const liveAt = at(liveRowEntry);
+        const isAfterLive = (entry: RenderEntry) => entry.kind === 'ungrouped' && at(entry) > liveAt;
+        const after = [...historyEntries.filter(isAfterLive), ...waitingEntries].sort((a, b) => at(a) - at(b));
+        return [...historyEntries.filter((entry) => !isAfterLive(entry)), liveRowEntry, ...after];
+    }, [historyEntries, liveRowEntry, waitingEntries]);
 
     const superseded = useSupersededTurns(sessionKey, directory, allEntries);
+
+    const keepStepNotes = useUIStore((state) => state.keepStepNotes);
+    const expandAllSteps = useUIStore((state) => state.expandAllSteps);
+    const filledExpansionRef = React.useRef<Map<string, boolean> | null>(null);
+    const expandedTurns = React.useMemo(() => {
+        filledExpansionRef.current = expandAllSteps ? withAllStepsOpen(turnExpansion, allEntries, filledExpansionRef.current) : null;
+        return filledExpansionRef.current ?? turnExpansion;
+    }, [allEntries, expandAllSteps, turnExpansion]);
 
     const previousRowsRef = React.useRef<RenderRow[]>([]);
     const rows = React.useMemo(() => streamPerfMeasure('ui.message_list.render_rows_ms', () => {
@@ -105,12 +131,13 @@ export const useTimelineRows = (
             isTurnHeld,
             working: sessionIsWorking,
             superseded,
-            expandedTurns: turnExpansion,
+            expandedTurns,
             showReasoningTraces,
+            keepNotes: keepStepNotes,
         }, previousRowsRef.current);
         previousRowsRef.current = next;
         return next;
-    }), [allEntries, sessionIsWorking, showReasoningTraces, superseded, turnExpansion]);
+    }), [allEntries, expandedTurns, keepStepNotes, sessionIsWorking, showReasoningTraces, superseded]);
 
     const stickyRowIndices = React.useMemo(() => {
         if (!stickyUserHeader) return undefined;
@@ -121,5 +148,5 @@ export const useTimelineRows = (
         return indices.length > 0 ? indices : undefined;
     }, [rows, stickyUserHeader]);
 
-    return { allEntries, trailingStreamingEntry, rows, stickyRowIndices };
+    return { allEntries, trailingStreamingEntry, rows, stickyRowIndices, unreadSince: superseded.unreadSince, expandedTurns };
 };

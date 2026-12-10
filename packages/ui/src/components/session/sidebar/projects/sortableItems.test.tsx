@@ -1,14 +1,15 @@
 import React, { act } from 'react';
 import { Window } from 'happy-dom';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import type { FileManager } from '@/lib/api/files-api';
 
-const REVEAL_LABEL = /Finder|File Explorer|file manager/i;
+const REVEAL_LABEL = /Finder|Explorer|file manager/i;
 const COPY_PATH_LABEL = /^Copy path$/;
 const SOURCE_BOARD_LABEL = /^Issues and PRs$/;
 
-type ProjectMenuOptions = { onOpenFolder?: () => void; isRepo?: boolean; onOpenSourceBoard?: () => void };
+type ProjectMenuOptions = { onOpenFolder?: () => void; fileManager?: FileManager; isRepo?: boolean; onOpenSourceBoard?: () => void };
 
-const ProjectItem = ({ onOpenFolder, isRepo = false, onOpenSourceBoard, SortableProjectItem }: ProjectMenuOptions & { SortableProjectItem: typeof import('./sortableItems').SortableProjectItem }) => {
+const ProjectItem = ({ onOpenFolder, fileManager, isRepo = false, onOpenSourceBoard, SortableProjectItem }: ProjectMenuOptions & { SortableProjectItem: typeof import('./sortableItems').SortableProjectItem }) => {
   const [openMenuKey, setOpenMenuKey] = React.useState<string | null>(null);
   return (
     <SortableProjectItem
@@ -25,6 +26,7 @@ const ProjectItem = ({ onOpenFolder, isRepo = false, onOpenSourceBoard, Sortable
       onNewSession={() => undefined}
       onOpenSourceBoard={onOpenSourceBoard}
       onOpenFolder={onOpenFolder}
+      fileManager={fileManager}
       onRenameStart={() => undefined}
       onClose={() => undefined}
       openSidebarMenuKey={openMenuKey}
@@ -35,9 +37,15 @@ const ProjectItem = ({ onOpenFolder, isRepo = false, onOpenSourceBoard, Sortable
 
 const renderOpenProjectMenu = async (options: ProjectMenuOptions = {}) => {
   const win = new Window({ url: 'http://localhost' });
-  const values = { window: win, document: win.document, navigator: win.navigator, localStorage: win.localStorage, requestAnimationFrame: win.requestAnimationFrame.bind(win), cancelAnimationFrame: win.cancelAnimationFrame.bind(win), ResizeObserver: win.ResizeObserver, MutationObserver: win.MutationObserver, Node: win.Node, Element: win.Element, HTMLElement: win.HTMLElement, Event: win.Event, MouseEvent: win.MouseEvent, PointerEvent: win.PointerEvent, KeyboardEvent: win.KeyboardEvent, getComputedStyle: win.getComputedStyle.bind(win), IS_REACT_ACT_ENVIRONMENT: true };
+  const values = { window: win, document: win.document, navigator: win.navigator, localStorage: win.localStorage, requestAnimationFrame: win.requestAnimationFrame.bind(win), cancelAnimationFrame: win.cancelAnimationFrame.bind(win), ResizeObserver: win.ResizeObserver, MutationObserver: win.MutationObserver, Node: win.Node, Element: win.Element, HTMLElement: win.HTMLElement, Event: win.Event, CustomEvent: win.CustomEvent, MouseEvent: win.MouseEvent, PointerEvent: win.PointerEvent, KeyboardEvent: win.KeyboardEvent, getComputedStyle: win.getComputedStyle.bind(win), IS_REACT_ACT_ENVIRONMENT: true };
   const previous = new Map(Object.keys(values).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, value });
+  const fetchStub = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), win.location.href);
+    if (url.pathname === '/api/fs/home') return Response.json({ home: '/home/test', chatsRoot: '/home/test/chats' });
+    if (url.pathname === '/api/config/settings') return Response.json({});
+    return new Response(null, { status: 404 });
+  });
   const copied: string[] = [];
   Object.defineProperty(win.navigator, 'clipboard', {
     configurable: true,
@@ -67,6 +75,7 @@ const renderOpenProjectMenu = async (options: ProjectMenuOptions = {}) => {
   const sourceBoardItem = () => menuItem(SOURCE_BOARD_LABEL);
   const cleanup = async () => {
     await act(async () => root.unmount());
+    fetchStub.mockRestore();
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else Reflect.deleteProperty(globalThis, key);
@@ -76,18 +85,26 @@ const renderOpenProjectMenu = async (options: ProjectMenuOptions = {}) => {
   return { revealItem, copyPathItem, sourceBoardItem, copied, cleanup };
 };
 
-test('the project menu reveals the project folder when the runtime can', async () => {
-  let opened = 0;
-  const menu = await renderOpenProjectMenu({ onOpenFolder: () => { opened += 1; } });
-  try {
-    const item = menu.revealItem();
-    expect(item).not.toBeNull();
-    await act(async () => item?.click());
-    expect(opened).toBe(1);
-  } finally {
-    await menu.cleanup();
-  }
-});
+const fileManagers = [
+  ['finder', 'Reveal in Finder'],
+  ['explorer', 'Show in Explorer'],
+  ['other', 'Show in file manager'],
+] as const;
+
+for (const [fileManager, label] of fileManagers) {
+  test(`the project menu names the runtime file manager: ${fileManager}`, async () => {
+    let opened = 0;
+    const menu = await renderOpenProjectMenu({ fileManager, onOpenFolder: () => { opened += 1; } });
+    try {
+      const item = menu.revealItem();
+      expect(item?.textContent?.trim()).toBe(label);
+      await act(async () => item?.click());
+      expect(opened).toBe(1);
+    } finally {
+      await menu.cleanup();
+    }
+  });
+}
 
 test('the project menu has no reveal entry without a reveal action', async () => {
   const menu = await renderOpenProjectMenu();

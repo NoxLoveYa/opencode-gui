@@ -27,7 +27,7 @@ const rowsInFold = (rows: readonly RenderRow[], key: string): ReadonlySet<string
 
 const selfClosedGroup = (previous: readonly RenderRow[], next: readonly RenderRow[]): { key: string; inside: ReadonlySet<string> } | undefined => {
     const row = [...previous].reverse().find((candidate) => candidate.kind === 'turn-group');
-    if (!row || row.kind !== 'turn-group' || row.open) return undefined;
+    if (!row || row.kind !== 'turn-group' || !row.preview) return undefined;
     const inside = rowsInFold(previous, row.key);
     const closed = inside.size > 0 && next.some((candidate) => candidate.key === row.key) && rowsInFold(next, row.key).size === 0;
     return closed ? { key: row.key, inside } : undefined;
@@ -46,15 +46,20 @@ const settledFold = (previous: readonly RenderRow[], next: readonly RenderRow[])
 
 const shiftedGroup = (previous: readonly RenderRow[], next: readonly RenderRow[]): { key: string; inside: ReadonlySet<string> } | undefined => {
     const row = [...previous].reverse().find((candidate) => candidate.kind === 'turn-group');
-    if (!row || row.kind !== 'turn-group' || row.open) return undefined;
+    if (!row || row.kind !== 'turn-group' || !row.preview) return undefined;
     const before = rowsInFold(previous, row.key);
     const after = rowsInFold(next, row.key);
     if (before.size === 0 || after.size === 0) return undefined;
     const firstOf = (rows: readonly RenderRow[], keys: ReadonlySet<string>) => {
-        const first = rows.find((candidate) => keys.has(candidate.key));
-        return first?.kind === 'turn-message' ? `${first.key}|${first.slice?.from?.partId ?? ''}` : first?.key;
+        const first = rows.find((candidate) => keys.has(candidate.key) && candidate.kind === 'turn-message');
+        return first?.kind === 'turn-message' ? `${first.key}|${first.slice?.from?.partId ?? ''}` : undefined;
     };
     return firstOf(previous, before) === firstOf(next, after) ? undefined : { key: row.key, inside: before };
+};
+
+const foldsAboveReader = (container: HTMLElement, key: string): boolean => {
+    const header = container.querySelector(`[data-list-row="${CSS.escape(key)}"]`);
+    return header !== null && header.getBoundingClientRect().bottom <= container.getBoundingClientRect().top;
 };
 
 export const useFoldMotion = (
@@ -105,7 +110,7 @@ export const useFoldMotion = (
     const captureSelfClosing = React.useCallback((previous: readonly RenderRow[], next: readonly RenderRow[]) => {
         const container = listRef.current?.getScrollableNode();
         const closed = container && !startRef.current ? settledFold(previous, next) ?? selfClosedGroup(previous, next) : undefined;
-        if (container && closed) startRef.current = captureFoldMotion(container, closed.key, closed.inside);
+        if (container && closed && !foldsAboveReader(container, closed.key)) startRef.current = captureFoldMotion(container, closed.key, closed.inside);
         const shifted = container && !startRef.current ? shiftedGroup(previous, next) : undefined;
         const shiftStart = container && shifted ? captureRowShift(container, shifted.inside) : null;
         shiftRef.current = shifted && shiftStart ? { key: shifted.key, start: shiftStart } : null;
@@ -114,7 +119,8 @@ export const useFoldMotion = (
     const toggleWithMotion = React.useCallback<ToggleTurnActivity>((key, options) => {
         const container = listRef.current?.getScrollableNode();
         const lineKey = options?.deep ? undefined : foldLineKey(key);
-        startRef.current = container && lineKey ? captureFoldMotion(container, lineKey, expansionRef.current.get(key) === true ? rowsInFold(rowsRef.current, lineKey) : NO_ROWS) : null;
+        const shownOpen = expansionRef.current.get(key) === true || rowsRef.current.some((row) => row.kind === 'turn-group' && row.key === key && row.open);
+        startRef.current = container && lineKey ? captureFoldMotion(container, lineKey, shownOpen ? rowsInFold(rowsRef.current, lineKey) : NO_ROWS) : null;
         toggle(key, options);
     }, [listRef, toggle]);
 

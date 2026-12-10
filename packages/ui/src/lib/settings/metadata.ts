@@ -32,7 +32,8 @@ export type SettingsPageSlug =
   | 'isolated-spaces'
   | 'about'
   | 'integrations'
-  | 'extensions';
+  | 'extensions'
+  | 'account';
 
 type SettingsPageGroup =
   | 'general'
@@ -48,6 +49,10 @@ export interface SettingsRuntimeContext {
   routingAvailable: boolean;
   enterpriseMode: boolean;
   jevBlockedByEnterprise: boolean;
+  accountsAvailable: boolean;
+  remoteMachines?: boolean;
+  devicesBlocked?: boolean;
+  policyKnown?: boolean;
 }
 
 export interface SettingsPageMeta {
@@ -85,11 +90,11 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
   },
   {
     slug: 'remote-instances',
-    title: 'Remote Instances',
+    title: 'Machines',
     group: 'projects',
     kind: 'single',
-    keywords: ['ssh', 'remote', 'instances', 'tunnels', 'forwarding', 'connection'],
-    isAvailable: (ctx) => !ctx.isVSCode,
+    keywords: ['machine', 'machines', 'computer', 'ssh', 'remote', 'instance', 'instances', 'tunnel', 'tunnels', 'forwarding', 'connection', 'hub'],
+    isAvailable: (ctx) => !ctx.isVSCode && (ctx.remoteMachines !== false || ctx.devicesBlocked !== true),
   },
   {
     slug: 'providers',
@@ -223,6 +228,7 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
     keywords: ['prompt', 'templates', 'multi-run', 'strategy', 'approach'],
   },
 
+  { slug: 'account', title: 'Account', group: 'general', kind: 'single', keywords: ['account', 'sign in', 'sign out', 'login', 'profile', 'openchamber.dev'], isAvailable: (ctx) => !ctx.isVSCode && ctx.accountsAvailable },
   { slug: 'notifications', title: 'Notifications', group: 'general', kind: 'single', keywords: ['alerts', 'native', 'summary', 'summarization'], },
   { slug: 'sounds', title: 'Sounds', group: 'general', kind: 'single', keywords: ['sound', 'audio', 'chime', 'beep', 'mute', 'quiet hours', 'typing', 'volume'] },
   { slug: 'voice', title: 'Voice', group: 'general', kind: 'single', keywords: ['tts', 'speech', 'voice'], isAvailable: (ctx) => !ctx.isVSCode },
@@ -270,6 +276,7 @@ export function resolveSettingsSlug(value: string | null | undefined): SettingsP
     return 'home';
   }
 
+  if (normalized === 'machines') return 'remote-instances';
   const legacy = (LEGACY_SIDEBAR_SECTION_TO_SETTINGS_SLUG as Record<string, SettingsPageSlug>)[normalized];
   if (legacy) {
     return legacy;
@@ -290,7 +297,7 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
     case 'projects':
       return 'folders';
     case 'remote-instances':
-      return 'computer';
+      return 'server';
     case 'appearance':
       return 'palette';
     case 'chat':
@@ -333,6 +340,8 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
     case 'git':
       return 'git-branch';
 
+    case 'account':
+      return 'user-3';
     case 'integrations':
       return 'plug';
     case 'extensions':

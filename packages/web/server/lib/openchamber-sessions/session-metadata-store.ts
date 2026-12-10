@@ -86,6 +86,7 @@ export const createOpenCodeSessionMetadata = ({
 
 interface SessionMetadataStoreOptions extends FileStoreOptions {
   openCode: OpenCodeSessionMetadata;
+  prepareTakeover?: (sessionID: string, before: SessionMetadata | undefined, after: SessionMetadata) => Promise<(() => Promise<void>) | undefined>;
   withStoredFields?: (sessionID: string, metadata: SessionMetadata) => Promise<SessionMetadata>;
 }
 
@@ -110,6 +111,7 @@ export async function compareAndSetMetadata(
 export const createSessionMetadataStore = ({
   dataDir,
   openCode,
+  prepareTakeover,
   withStoredFields = async (_sessionID, metadata) => metadata,
   fsPromises = fsDefault.promises,
   path = pathDefault,
@@ -232,7 +234,9 @@ export const createSessionMetadataStore = ({
       const { fromLegacy, current } = await readCurrent(id, { directory });
       if (current === null) throw sessionNotFound(id);
       const merged = mergeMetadataPatch(current, preserveUnchangedLinkOwners(current, patch));
+      const reportTakeover = await prepareTakeover?.(id, current, merged);
       await openCode.write(id, merged, { directory });
+      await reportTakeover?.();
       if (fromLegacy) await forgetLegacy(id);
       return merged;
     });

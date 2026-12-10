@@ -44,6 +44,10 @@ mock.module('@/lib/desktopHosts', () => ({
   ...hosts,
   desktopHostsGet: async () => ({ hosts: [host], defaultHostId: 'local' }),
   desktopHostsSet: async (config: { hosts: DesktopHost[] }) => { saved = config.hosts; },
+  desktopHostsPatch: async ({ upsert = [], remove = [], defaultHostId = 'local' }: { upsert?: DesktopHost[]; remove?: string[]; defaultHostId?: string | null }) => {
+    saved = [host].filter((entry) => !remove.includes(entry.id)).map((entry) => upsert.find((changed) => changed.id === entry.id) ?? entry);
+    return { hosts: saved, defaultHostId };
+  },
   desktopHostProbe: async (_url: string, options: unknown) => {
     directOptions.push(options);
     return { status: directStatus, latencyMs: 1 };
@@ -52,10 +56,12 @@ mock.module('@/lib/desktopHosts', () => ({
 }));
 
 const { I18nProvider } = await import('@/lib/i18n');
+const { useEnterprisePolicyStore } = await import('@/stores/useEnterprisePolicyStore');
 const { RemoteInstancesPage } = await import('./RemoteInstancesPage');
 const { createRoot } = await import('react-dom/client');
 let root: Root;
 beforeEach(() => {
+  useEnterprisePolicyStore.setState({ status: 'known', remoteMachines: true });
   host = { ...baseHost };
   saved = [];
   directStatus = 'wrong-service';
@@ -80,7 +86,8 @@ for (const apiUrl of [undefined, 'http://192.0.2.10:3000/']) {
   test(`relay host rename preserves transport fields ${apiUrl ? 'after' : 'before'} learning a LAN address`, async () => {
     host = { ...host, ...(apiUrl ? { apiUrl } : {}) };
     await render();
-    await act(async () => button('Edit').click());
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Actions for Paired server"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === 'Edit connection')!.click());
     const dialog = document.querySelector('[role="dialog"]')!;
     const inputs = dialog.querySelectorAll<HTMLInputElement>('input');
     expect(inputs).toHaveLength(1);
@@ -101,7 +108,7 @@ for (const status of ['wrong-service', 'incompatible'] as const) {
     expect(directOptions).toHaveLength(1);
     expect(directOptions[0]).toMatchObject({ expectedServerId: host.relay!.serverId, clientToken: host.clientToken });
     expect(relayCalls).toBe(1);
-    expect(document.body.textContent).toContain('Connected');
+    expect(document.body.querySelector('[aria-label="Connected"]')).not.toBeNull();
     expect(document.body.textContent).not.toContain(status === 'wrong-service' ? 'Wrong service' : 'Incompatible');
   });
 }

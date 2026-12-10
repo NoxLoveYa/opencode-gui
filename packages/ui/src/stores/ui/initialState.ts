@@ -55,6 +55,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'pendingFileFocusPath'
   | 'isMobile'
   | 'isCommandPaletteOpen'
+  | 'isFileContentSearchOpen'
   | 'isHelpDialogOpen'
   | 'isProjectActionsDialogOpen'
   | 'isAboutDialogOpen'
@@ -90,6 +91,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'sessionRecapEnabled'
   | 'sessionSuggestionEnabled'
   | 'sessionWorkEnabled'
+  | 'sessionDoneHintEnabled'
   | 'sessionWorkAutoDoneDays'
   | 'sessionReviewOfferEnabled'
   | 'sessionGoalEnabled'
@@ -105,6 +107,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'fileEditorWrapLines'
   | 'confirmFileTreeMove'
   | 'layoutAnimations'
+  | 'sidebarEdgePeekEnabled'
   | 'openLinksInBrowserPanel'
   | 'liveBrowserTabLimit'
   | 'agentBrowserSharesLogins'
@@ -156,6 +159,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'diffFileTreeWidth'
   | 'walkthroughTocWidth'
   | 'gitChangesViewMode'
+  | 'gitShowAllRepositories'
   | 'lastGitPanelScope'
   | 'toolJsonViewMode'
   | 'isTimelineDialogOpen'
@@ -169,6 +173,8 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'mobileKeepScreenAwake'
   | 'questionsInChat'
   | 'notifyOnCompletion'
+  | 'notifyOnWorkDone'
+  | 'notifyOnWaitingOnYou'
   | 'notifyOnPullRequests'
   | 'notifyOnError'
   | 'notifyOnQuestion'
@@ -202,6 +208,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'agentWorkflowToolEnabled'
   | 'agentWorkflowAutoApprove'
   | 'agentWorkflowAutoApproveLeads'
+  | 'leadsAutoCompact'
   | 'isolatedSpacesEnabled'
   | 'permissionDefaultMode'
   | 'agentMemoryFeatureAvailable'
@@ -225,6 +232,8 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'showToolFileIcons'
   | 'showTurnChangedFiles'
   | 'keepEarlierReplies'
+  | 'keepStepNotes'
+  | 'expandAllSteps'
   | 'timeFormatPreference'
   | 'weekStartPreference'
   | 'desktopWindowControlsPosition'
@@ -291,6 +300,7 @@ export const createInitialUIState = (): Pick<UIStore,
   pendingFileFocusPath: null,
   isMobile: false,
   isCommandPaletteOpen: false,
+  isFileContentSearchOpen: false,
   isHelpDialogOpen: false,
   isProjectActionsDialogOpen: false,
   isAboutDialogOpen: false,
@@ -326,6 +336,7 @@ export const createInitialUIState = (): Pick<UIStore,
   sessionRecapEnabled: true,
   sessionSuggestionEnabled: true,
   sessionWorkEnabled: true,
+  sessionDoneHintEnabled: true,
   sessionWorkAutoDoneDays: 0,
   sessionReviewOfferEnabled: false,
   sessionGoalEnabled: true,
@@ -341,6 +352,7 @@ export const createInitialUIState = (): Pick<UIStore,
   fileEditorWrapLines: true,
   confirmFileTreeMove: true,
   layoutAnimations: true,
+  sidebarEdgePeekEnabled: true,
   openLinksInBrowserPanel: false,
   liveBrowserTabLimit: LIVE_BROWSER_TABS_DEFAULT,
   agentBrowserSharesLogins: false,
@@ -392,6 +404,7 @@ export const createInitialUIState = (): Pick<UIStore,
   diffFileTreeWidth: 240,
   walkthroughTocWidth: 224,
   gitChangesViewMode: 'flat',
+  gitShowAllRepositories: true,
   lastGitPanelScope: 'working',
   toolJsonViewMode: 'summary',
   isTimelineDialogOpen: false,
@@ -405,6 +418,8 @@ export const createInitialUIState = (): Pick<UIStore,
   mobileKeepScreenAwake: 'off',
   questionsInChat: false,
   notifyOnCompletion: true,
+  notifyOnWorkDone: false,
+  notifyOnWaitingOnYou: false,
   notifyOnPullRequests: true,
   notifyOnError: true,
   notifyOnQuestion: true,
@@ -413,6 +428,8 @@ export const createInitialUIState = (): Pick<UIStore,
     error: { ...EMPTY_NOTIFICATION_TEMPLATES.error },
     question: { ...EMPTY_NOTIFICATION_TEMPLATES.question },
     subtask: { ...EMPTY_NOTIFICATION_TEMPLATES.subtask },
+    workDone: { ...EMPTY_NOTIFICATION_TEMPLATES.workDone },
+    waitingOnYou: { ...EMPTY_NOTIFICATION_TEMPLATES.waitingOnYou },
   },
   summarizeLastMessage: false,
   summaryThreshold: 200,
@@ -443,6 +460,7 @@ export const createInitialUIState = (): Pick<UIStore,
   agentWorkflowToolEnabled: false,
   agentWorkflowAutoApprove: false,
   agentWorkflowAutoApproveLeads: false,
+  leadsAutoCompact: true,
   isolatedSpacesEnabled: false,
   permissionDefaultMode: 'ask',
   agentMemoryFeatureAvailable: false,
@@ -466,6 +484,8 @@ export const createInitialUIState = (): Pick<UIStore,
   showToolFileIcons: true,
   showTurnChangedFiles: false,
   keepEarlierReplies: true,
+  keepStepNotes: false,
+  expandAllSteps: false,
   timeFormatPreference: 'auto',
   weekStartPreference: 'auto',
   desktopWindowControlsPosition: 'right',

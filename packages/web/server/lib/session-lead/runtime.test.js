@@ -442,7 +442,7 @@ describe('lead actions', () => {
 });
 
 describe('sleep compaction', () => {
-  const setup = ({ metadata = LEAD, tokens = SLEEP_COMPACTION_MIN_TOKENS, busy = false, warm = false, revert = undefined, model = { id: 'm', providerID: 'p', cacheLifetimeMs: 60_000, window: 1_000_000 }, brief = '# Goal\n', onContext = () => {}, turnEndedAt = undefined, trailing = [], failing = {}, listLeads = async () => [{ id: 'ses_lead', directory: '/repo' }] } = {}) => {
+  const setup = ({ metadata = LEAD, tokens = SLEEP_COMPACTION_MIN_TOKENS, busy = false, warm = false, revert = undefined, model = { id: 'm', providerID: 'p', cacheLifetimeMs: 60_000, window: 1_000_000 }, brief = '# Goal\n', onContext = () => {}, turnEndedAt = undefined, trailing = [], failing = {}, listLeads = async () => [{ id: 'ses_lead', directory: '/repo' }], settings = async () => ({}) } = {}) => {
     const timers = [];
     const requests = [];
     const fetchImpl = vi.fn(async (url, init = {}) => {
@@ -468,6 +468,7 @@ describe('sleep compaction', () => {
       buildOpenCodeUrl: (route) => `http://opencode${route}`,
       getOpenCodeAuthHeaders: () => ({}),
       readModel: async () => (typeof model === 'function' ? model() : model),
+      readSettings: settings,
       isSessionWarm: () => warm,
       listChildren: async () => [{ id: 'ses_child', title: 'Migrate git', status: { type: 'busy' } }],
       listLeads,
@@ -539,6 +540,31 @@ describe('sleep compaction', () => {
       await fire();
       expect(requests.some((request) => request.route.endsWith('/compact'))).toBe(false);
     }
+  });
+
+  it('compacts unless the user turned the setting off', async () => {
+    const compacts = async (settings) => {
+      const { requests, resume, fire } = setup({ settings, turnEndedAt: 1 });
+      await resume();
+      await fire();
+      return requests.some((request) => request.route.endsWith('/compact'));
+    };
+    expect(await compacts(async () => ({}))).toBe(true);
+    expect(await compacts(async () => ({ themeId: 'dark' }))).toBe(true);
+    expect(await compacts(async () => ({ leadsAutoCompact: true }))).toBe(true);
+    expect(await compacts(async () => ({ leadsAutoCompact: false }))).toBe(false);
+  });
+
+  it('skips a sleep whose settings read failed, before any other read, and lets the next readable read decide', async () => {
+    const settings = vi.fn().mockRejectedValueOnce(new Error('Cannot read settings.json')).mockResolvedValue({});
+    const run = setup({ settings, turnEndedAt: 1 });
+    await run.resume();
+    await run.fire();
+    expect(run.requests).toEqual([{ route: '/api/session/ses_lead/context', method: 'GET' }]);
+    run.runtime.processPayload({ type: 'session.idle', properties: { sessionID: 'ses_lead' } }, '/repo');
+    await vi.waitFor(() => expect(run.timers).toHaveLength(2));
+    await run.fire();
+    expect(run.requests).toContainEqual({ route: '/api/session/ses_lead/compact', method: 'POST' });
   });
 
   it('counts from the newest of the idle it saw and the last answer, also one that has no tokens', async () => {
@@ -669,6 +695,26 @@ describe('sleep compaction', () => {
     expect(requests.some((request) => request.route.endsWith('/compact'))).toBe(false);
   });
 
+  it('waits again when the history has a turn it never saw, or the cache turns out longer than it thought', async () => {
+    const otherServer = setup({ turnEndedAt: 1_000, trailing: [{ type: 'user', time: { created: 50_000 } }] });
+    await otherServer.idle();
+    await otherServer.fire();
+    expect(otherServer.requests.some((request) => request.route.endsWith('/compact'))).toBe(false);
+    await vi.waitFor(() => expect(otherServer.timers).toHaveLength(2));
+    expect(otherServer.timers[1].delay).toBe(49_000);
+
+    let model = { id: 'fable', providerID: 'claude-agent', cacheLifetimeMs: null, window: null };
+    const listLoading = setup({ model: () => model });
+    await listLoading.idle();
+    expect(listLoading.timers[0].delay).toBe(330_000);
+    model = { ...model, cacheLifetimeMs: 60 * 60_000 };
+    listLoading.tick(330_000);
+    await listLoading.timers[0].run();
+    expect(listLoading.requests.some((request) => request.route.endsWith('/compact'))).toBe(false);
+    await vi.waitFor(() => expect(listLoading.timers).toHaveLength(2));
+    expect(listLoading.timers[1].delay).toBe(60 * 60_000 + 30_000 - 330_000);
+  });
+
   it('stands down when a turn starts while it is checking', async () => {
     let runtime;
     const turnStarts = () => runtime.processPayload({ type: 'session.status', properties: { sessionID: 'ses_lead', status: { type: 'busy' } } }, '/repo');
@@ -788,8 +834,8 @@ describe('handing a session to a lead', () => {
   });
 
   it('refuses a lead, a session another one runs and the lead itself, and undoes the permissions when the link fails', async () => {
-    const refused = setup({ sessions: { ses_other_lead: LEAD, ses_theirs: { openchamber: { kind: 'operator-child', parentID: 'ses_x' } } } });
-    for (const sessionId of ['ses_other_lead', 'ses_theirs', 'ses_lead']) {
+    const refused = setup({ sessions: { ses_other_lead: LEAD, ses_theirs: { openchamber: { kind: 'operator-child', parentID: 'ses_x' } }, ses_hubs: { openchamber: { kind: 'operator-child', remoteOwner: { hub: 'hub-server-id-0123456789', hubLabel: 'Laptop', sessionId: 'ses_hubparent' } } } } });
+    for (const sessionId of ['ses_other_lead', 'ses_theirs', 'ses_hubs', 'ses_lead']) {
       await expect(refused.handover.handOver(sessionId, 'ses_lead')).rejects.toHaveProperty('status');
     }
     await expect(refused.handover.handOver('ses_old', 'ses_old')).rejects.toMatchObject({ status: 400 });

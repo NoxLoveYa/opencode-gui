@@ -1,4 +1,4 @@
-import { createDeferredSafeJSONStorage, getSafeStorage } from '../utils/safeStorage';
+import { createDeferredSafeJSONStorage, getSafeStorage, type DeferredPersistStorage } from '../utils/safeStorage';
 import { contextWindowOwnerId } from '@/lib/contextWindow/role';
 import { createContextWindowUIStorage } from '@/lib/contextWindow/storage';
 import type { ContextWindowRecord } from '@/lib/contextWindow/layoutState';
@@ -17,9 +17,29 @@ import { withoutForeignComparisons, sanitizeContextPanelByDirectory } from './co
 import { desktopWindowMaterialOpacitySchema, desktopWindowMaterialSchema } from '@/lib/desktop';
 import type { LegacyZoneSizes, UIStore } from './types';
 
+let adoptingDepth = 0;
+
+export const adoptWithoutSaving = (apply: () => void): void => {
+  adoptingDepth += 1;
+  try {
+    apply();
+  } finally {
+    adoptingDepth -= 1;
+  }
+};
+
+const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): DeferredPersistStorage<S> | undefined => (
+  storage && {
+    ...storage,
+    setItem: (name, value) => {
+      if (adoptingDepth > 0 && !storage.hasPendingWrite(name)) return;
+      return storage.setItem(name, value);
+    },
+  }
+);
+
 const uiStorePersistOptions = {
   name: 'ui-store',
-  storage: createDeferredSafeJSONStorage(),
   version: 33,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
@@ -186,6 +206,8 @@ const uiStorePersistOptions = {
           error: { ...EMPTY_NOTIFICATION_TEMPLATES.error },
           question: { ...EMPTY_NOTIFICATION_TEMPLATES.question },
           subtask: { ...EMPTY_NOTIFICATION_TEMPLATES.subtask },
+          workDone: { ...EMPTY_NOTIFICATION_TEMPLATES.workDone },
+          waitingOnYou: { ...EMPTY_NOTIFICATION_TEMPLATES.waitingOnYou },
         };
       }
     }
@@ -331,6 +353,7 @@ const uiStorePersistOptions = {
     sessionRecapEnabled: state.sessionRecapEnabled,
     sessionSuggestionEnabled: state.sessionSuggestionEnabled,
     sessionWorkEnabled: state.sessionWorkEnabled,
+    sessionDoneHintEnabled: state.sessionDoneHintEnabled,
     sessionReviewOfferEnabled: state.sessionReviewOfferEnabled,
     sessionGoalEnabled: state.sessionGoalEnabled,
     sessionGoalChecker: state.sessionGoalChecker,
@@ -345,6 +368,7 @@ const uiStorePersistOptions = {
     fileEditorWrapLines: state.fileEditorWrapLines,
     confirmFileTreeMove: state.confirmFileTreeMove,
     layoutAnimations: state.layoutAnimations,
+    sidebarEdgePeekEnabled: state.sidebarEdgePeekEnabled,
     openLinksInBrowserPanel: state.openLinksInBrowserPanel,
     liveBrowserTabLimit: state.liveBrowserTabLimit,
     agentBrowserSharesLogins: state.agentBrowserSharesLogins,
@@ -393,6 +417,7 @@ const uiStorePersistOptions = {
     diffFileTreeWidth: state.diffFileTreeWidth,
     walkthroughTocWidth: state.walkthroughTocWidth,
     gitChangesViewMode: state.gitChangesViewMode,
+    gitShowAllRepositories: state.gitShowAllRepositories,
     lastGitPanelScope: state.lastGitPanelScope,
     toolJsonViewMode: state.toolJsonViewMode,
     nativeNotificationsEnabled: state.nativeNotificationsEnabled,
@@ -406,6 +431,8 @@ const uiStorePersistOptions = {
     mobileKeepScreenAwake: state.mobileKeepScreenAwake,
     questionsInChat: state.questionsInChat,
     notifyOnCompletion: state.notifyOnCompletion,
+    notifyOnWorkDone: state.notifyOnWorkDone,
+    notifyOnWaitingOnYou: state.notifyOnWaitingOnYou,
     notifyOnPullRequests: state.notifyOnPullRequests,
     notifyOnError: state.notifyOnError,
     notifyOnQuestion: state.notifyOnQuestion,
@@ -451,6 +478,8 @@ const uiStorePersistOptions = {
     showToolFileIcons: state.showToolFileIcons,
     showTurnChangedFiles: state.showTurnChangedFiles,
     keepEarlierReplies: state.keepEarlierReplies,
+    keepStepNotes: state.keepStepNotes,
+    expandAllSteps: state.expandAllSteps,
     timeFormatPreference: state.timeFormatPreference,
     weekStartPreference: state.weekStartPreference,
     desktopWindowControlsPosition: state.desktopWindowControlsPosition,
@@ -477,7 +506,9 @@ const uiStorePersistOptions = {
 export const contextWindowPersistOptions = (): PersistOptions<UIStore, unknown> => {
   const ownerId = contextWindowOwnerId();
   const layoutStorage = ownerId ? createDeferredSafeJSONStorage<ContextWindowRecord>() : undefined;
-  if (!ownerId || !layoutStorage) return uiStorePersistOptions;
+  if (!ownerId || !layoutStorage) {
+    return { ...uiStorePersistOptions, storage: skippingAdoptions(createDeferredSafeJSONStorage()) };
+  }
   return {
     ...uiStorePersistOptions,
     partialize: (state) => ({ ...uiStorePersistOptions.partialize(state), contextPanelByDirectory: state.contextPanelByDirectory }),

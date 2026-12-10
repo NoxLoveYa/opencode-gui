@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { z } from 'zod';
 import { writeFileDurableSync } from '../shared/durable-write.js';
-import { requestedDirectories } from './dispatcher.js';
+import { requestedDirectories } from '../upstreams/forwarder.js';
 
 import { SpaceError } from './errors.js';
 import { archivedChatOf, chatIdSchema } from './space-opencode.js';

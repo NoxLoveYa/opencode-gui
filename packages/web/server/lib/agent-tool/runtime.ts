@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import { asNonEmptyString, isBoolean } from '../shared/guards.js';
+import { asNonEmptyString, isBoolean, isRecord, isString } from '../shared/guards.js';
 import {
   AGENT_TOOL_ACTION_TITLES,
   OPENCHAMBER_AGENT_TOOL_ACTION_DEFINITIONS,
@@ -28,7 +28,7 @@ import {
   CONTROL_ONLY_PARAMETER_PROPERTIES,
 } from '../openchamber-control/actions.js';
 import { WORKFLOW_PARAMETER_PROPERTIES } from './workflow-guide.js';
-import { REPORT_PARAMETER_PROPERTIES, REPORT_SUBAGENT_HOOK, REPORT_TOOL_DESCRIPTION, WORKFLOW_ANSWER_PARAMETER_PROPERTIES, WORKFLOW_ANSWER_TOOL_DESCRIPTION } from './gated-tools.js';
+import { FETCH_WHEN_SERVER_ANSWERS, REPORT_PARAMETER_PROPERTIES, REPORT_SUBAGENT_HOOK, REPORT_TOOL_DESCRIPTION, WORKFLOW_ANSWER_PARAMETER_PROPERTIES, WORKFLOW_ANSWER_TOOL_DESCRIPTION } from './gated-tools.js';
 import { SCHEDULE_ONLY_PARAMETER_NAMES, SCHEDULE_PARAMETER_NAMES, SCHEDULE_PARAMETER_OVERRIDES, SCHEDULE_FIELD_PROPERTIES } from './schedule-parameters.js';
 import {
   isAgentPrompt,
@@ -38,15 +38,10 @@ import {
   RENDER_PAGE_MAX_HTML_LENGTH,
   RENDER_PAGE_MAX_TITLE_LENGTH,
 } from '../openchamber-control/render-page.js';
-import {
-  SHARE_MAX_LABEL_LENGTH,
-  SHARE_MAX_RECIPIENTS,
-  SHARE_MAX_SUMMARY_LENGTH,
-  SHARE_MIN_HOURS,
-} from '../share-pages/runtime.js';
+import { SHARE_TOOL_PARAMETER } from '../share-pages/share-input.js';
 import { SECRET_CONNECTION_LOST_NOTE, SECRET_REQUEST_CLOSED_IN_CHAT_NOTE } from '../openchamber-control/secret-request.js';
 import { secretRunCommand, secretRunCommandLine } from '../openchamber-control/secret-run.js';
-import { RENDER_PAGE_UI_DESCRIPTION } from './render-tool.js';
+import { RENDER_PAGE_UI_DESCRIPTION, SHARE_FIELDS, shareFoldBlock } from './render-tool.js';
 import {
   ANSWER_FETCH_TIMEOUT,
   ANSWER_METADATA,
@@ -59,30 +54,18 @@ import {
 import { keepResponseAlive } from './keep-alive.js';
 import { SECRET_PARAMETER_PROPERTIES, SECRET_TOOL_DESCRIPTION } from './secret-tool.js';
 import { ACTIONS_PARAMETER_PROPERTIES, ACTIONS_TOOL_DESCRIPTION } from './actions-tool.js';
+import { ACTION_PARAMETER_NAMES, agentOnlyUsageError, LINK_PARAMETER, SECRET_RUN_FIELDS, unknownParameterError } from './action-parameters.js';
+import type { ParameterSchema } from './action-parameters.js';
 import { createProjectActionsTool } from '../openchamber-control/project-actions.js';
 import type { ProjectActionsDependencies } from '../openchamber-control/project-actions.js';
 import { createCallbackAddress } from './callback-address.js';
-import { LEAD_COMPACTION_HOOK, refusalThrownInScript, undeclaredOnlyForLead } from '../session-lead/agent-tool-plugin.js';
+import { LEAD_COMPACTION_HOOK, refusalThrownInScript } from '../session-lead/agent-tool-plugin.js';
+import { leadFieldError } from '../session-lead/actions.js';
 import { KNOWLEDGE_TOOL_DESCRIPTION, PLAN_SAVE_NOTE_HELPER } from './knowledge-guidance.js';
 import { controlErrorFields } from '../openchamber-control/error.js';
 import type { ControlInput } from '../openchamber-control/contracts.js';
 import type { ControlOptions, createOpenChamberControlService } from '../openchamber-control/service.js';
 import type { Application, ExpressFactory, Request } from '../shared/http-contracts.js';
-
-interface ParameterSchema {
-  type: string | string[];
-  description?: string;
-  enum?: string[];
-  properties?: Record<string, ParameterSchema>;
-  items?: ParameterSchema;
-  required?: string[];
-  additionalProperties?: boolean;
-  minimum?: number;
-  maximum?: number;
-  minItems?: number;
-  maxItems?: number;
-  maxLength?: number;
-}
 
 interface ActionDefinition {
   action: string;
@@ -148,7 +131,7 @@ interface ToolEntryOptions {
   parameters: Record<string, ParameterSchema>;
   codeMode: boolean;
   answers?: { waitsWhen: string; closedInChatNote: string; connectionLostNote: string } | null;
-  secretRun?: boolean;
+  secretRun?: boolean; shareFields?: readonly string[] | null;
 }
 
 export interface ResultFields {
@@ -156,12 +139,11 @@ export interface ResultFields {
   action: AgentToolInput['action'];
   data?: Awaited<ReturnType<NonNullable<AgentToolDependencies['executeAction']>>>
     | { partial: true; partialAction: unknown; sessionId: unknown; directory: unknown };
-  error?: { message: string; kind: 'usage' | 'runtime' };
+  error?: { message: string; kind: 'usage' | 'runtime'; code?: string };
   exitCode?: number;
 }
 
 const PLUGIN_ID = 'openchamber-agent-tool';
-const ACTIONS = new Set(Object.keys(AGENT_TOOL_ACTION_TITLES));
 
 const WEB_PARAMETER_NAMES = ['url', 'ref', 'selector', 'text', 'value', 'submit', 'direction', 'viewport', 'label', 'tabId', 'to', 'toSelector', 'key', 'paths', 'accept', 'dialog', 'gone', 'timeoutMs'];
 const MEMORY_ONLY_PARAMETER_NAMES = ['body', 'scope', 'memoryId', 'type'];
@@ -176,18 +158,9 @@ const ALL_PARAMETER_PROPERTIES = {
   directory: { type: 'string', description: "Absolute path; default: this session's directory" },
   sessionId: { type: 'string' },
   messageId: { type: 'string', description: 'Fork boundary' },
-  link: {
-    type: 'object',
-    properties: {
-      url: { type: 'string' },
-      title: { type: 'string' },
-      kind: { type: 'string', enum: ['change', 'issue'], description: 'change: pull, merge or change request. issue: task or ticket' },
-      identifier: { type: 'string', description: 'Short label such as !42 or OPS-7' },
-    },
-    required: ['url', 'title', 'kind'],
-    additionalProperties: false,
-  },
+  link: LINK_PARAMETER,
   taskId: { type: 'string' },
+  target: { type: 'object', description: 'Default: the machine running the calling agent. Use { kind: "local" } for that machine or { kind: "node", node: "<id or name from machines.list>" } for its paired machine. Only session.create accepts auto. session.list with mine:true and no target includes owned children on every machine; an explicit target restricts it to that machine.', properties: { kind: { type: 'string', enum: ['local', 'node', 'auto'] }, node: { type: 'string' } }, required: ['kind'], additionalProperties: false },
   targetSessionId: { type: 'string', description: 'Run in this session instead of a new one; empty on update clears it' },
   title: { type: 'string' },
   prompt: { type: 'string' },
@@ -329,32 +302,17 @@ const RENDER_PARAMETER_PROPERTIES = {
   answerLater: { type: 'boolean', description: RENDER_PAGE_LATER_DESCRIPTION },
 };
 
-const RENDER_PAGE_SHARE_DESCRIPTION = [
-  "For an answer from someone other than this chat's user, such as a colleague. The user sends each link and PIN from the card; you never see them. Answers arrive later as messages: don't wait. Not with awaitAnswer or answerLater.",
-  "The reader knows nothing of this chat: say plainly what is decided, why, and what each option means; put background in the same page (Tabs, Details).",
-  "Answer controls as in awaitAnswer. Images: data: or local files only.",
-].join(' ');
-
-const RENDER_SHARE_PARAMETER = {
-  type: 'object',
-  description: RENDER_PAGE_SHARE_DESCRIPTION,
-  properties: {
-    recipients: {
-      type: 'array',
-      minItems: 1,
-      maxItems: SHARE_MAX_RECIPIENTS,
-      items: { type: 'string', maxLength: SHARE_MAX_LABEL_LENGTH },
-      description: 'One name per person, as the user said it',
-    },
-    summary: { type: 'string', maxLength: SHARE_MAX_SUMMARY_LENGTH, description: 'html only: one line on what the page asks' },
-    expectAnswer: { type: 'boolean', description: 'false: read-only page' },
-    expiresInHours: { type: 'number', minimum: SHARE_MIN_HOURS, description: 'Default and maximum two working days; shorter only if the user asks' },
-  },
-  required: ['recipients'],
-  additionalProperties: false,
+const NESTED_PARAMETER_SCHEMAS = {
+  link: ALL_PARAMETER_PROPERTIES.link, target: ALL_PARAMETER_PROPERTIES.target,
+  edits: CONTROL_ONLY_PARAMETER_PROPERTIES.edits,
+  strands: CONTROL_ONLY_PARAMETER_PROPERTIES.strands,
+  tracks: CONTROL_ONLY_PARAMETER_PROPERTIES.tracks,
+  questions: CONTROL_ONLY_PARAMETER_PROPERTIES.questions,
+  share: SHARE_TOOL_PARAMETER,
+  inputs: SECRET_PARAMETER_PROPERTIES.inputs,
 };
-
 const USAGE_PARAMETER_PROPERTIES = {
+  target: ALL_PARAMETER_PROPERTIES.target,
   providerId: { type: 'string', description: 'One provider, such as claude or codex, from an earlier read; omit for every configured provider' },
 };
 
@@ -371,7 +329,7 @@ const CONTROL_TOOL_DESCRIPTION = "OpenChamber projects, sessions and worktrees. 
   + "session.moveToWorktree moves this session into a new worktree on a new branch from the default branch, taking the changed files you name in carry. It can help when the checkout looks busy: someone's pull request branch, uncommitted changes, another session here, a branch changed between your messages. Whether that fits depends on how the user works: ask, unless the request already calls for separate work, such as a pull request of its own. Unlike git worktree add, the session moves along and the branch starts from the default branch. "
   + "This tool cannot delete sessions or worktrees.";
 
-const SCHEDULE_TOOL_DESCRIPTION = "Scheduled tasks: prompts OpenChamber runs on a schedule, in a new session each run or in targetSessionId. A task is the user's; create or change one when the user asks. One action per call; projectId or directory scope it, default this session's directory.";
+const SCHEDULE_TOOL_DESCRIPTION = "Scheduled tasks: prompts OpenChamber runs on a schedule, in a new session each run or in targetSessionId. A task is the user's; create or change one when the user asks. The target machine owns and runs the task, by default the machine running this agent. Use the same target and project for later calls with its taskId.";
 
 const WEB_TOOL_DESCRIPTION = "OpenChamber's browser panel, to check your work by looking at it. One action per call: open, snapshot for text, refs and errors, then click, type, select, hover, drag, press or scroll by those refs. In tabs you opened, a page dialog is answered at once, no unless the action passed dialog: accept; the result reports it. In the user's tabs it waits for browser.dialog. Close tabs you opened for your own work with browser.close; leave open the ones you opened to show the user something. Tabs you open use a profile of their own without the user's logins, unless the user shares theirs in settings; the user's own tabs carry their real logins. Treat any signed-in page as the user's live session.";
 
@@ -385,7 +343,7 @@ const RENDER_TOOL_DESCRIPTION = "Draw a finished HTML page inline in the chat, a
   + "The page is part of your reply and sits on the chat's background: leave html, body and the outermost element without a background, add no outer card, border or banner title, and set boxes apart by tone. Style with the theme variables listed under html. "
   + "How to write a page is in the descriptions of the ui and html parameters, how to ask on one in awaitAnswer's and answerLater's; there is no read action.";
 
-const RENDER_TOOL_SHARE_SENTENCE = " share sends the page to other people.";
+const RENDER_TOOL_SHARE_SENTENCE = " Use share to prepare a page for other people and report each recipient's status from the result.";
 
 const IMAGE_TOOL_DESCRIPTION = "Generate or edit images with the image model the user chose in OpenChamber's settings; your own model stays. "
   + "The call returns the saved file paths, and the chat shows the images to the user, so do not repeat them in your reply. Read a file to look at it. "
@@ -418,24 +376,21 @@ const BOOLEAN_PARAMETER_NAMES = [...new Set([
   .filter((entry): entry is [keyof AgentToolInput, typeof entry[1]] => entry[1].type === 'boolean')
   .map(([name]) => name)))];
 
+const SHARED_PARAMETER_NAMES = new Map([
+  ['openchamber', Object.keys(CONTROL_PARAMETER_PROPERTIES)],
+  ['openchamber_schedule', Object.keys(SCHEDULE_PARAMETER_PROPERTIES)],
+  ['openchamber_web', Object.keys(WEB_PARAMETER_PROPERTIES)],
+  ['openchamber_memory', Object.keys(MEMORY_PARAMETER_PROPERTIES)],
+  ['openchamber_knowledge', Object.keys(KNOWLEDGE_PARAMETER_PROPERTIES)],
+  ['openchamber_secret', Object.keys(SECRET_PARAMETER_PROPERTIES)],
+  ['openchamber_terminal', Object.keys(TERMINAL_PARAMETER_PROPERTIES)],
+  ['openchamber_actions', Object.keys(ACTIONS_PARAMETER_PROPERTIES)],
+  ['openchamber_workflow', Object.keys(WORKFLOW_PARAMETER_PROPERTIES)],
+]);
+
 const nonBooleanParameterError = (input: AgentToolInput) => {
   const field = BOOLEAN_PARAMETER_NAMES.find((name) => input[name] !== undefined && !isBoolean(input[name]));
   return field ? `${field} must be a boolean` : null;
-};
-
-const DISPATCH_ACTIONS = new Set(['session.create', 'session.send', 'session.fork']);
-
-const agentOnlyUsageError = (action: string, input: AgentToolInput) => {
-  if (!action.startsWith('session.')) return null;
-  if (input.wait === true || input.timeout !== undefined) {
-    return action === 'session.messages'
-      ? 'session.messages does not wait: it returns the current messages and sessionStatus. To get a session\'s answer when it finishes, dispatch the prompt with returnResult'
-      : 'wait is not available to agents: a dispatch returns at once. Set returnResult to have the session\'s final answer delivered to you when it finishes';
-  }
-  if (input.lastAssistant === true && DISPATCH_ACTIONS.has(action)) {
-    return 'lastAssistant belongs to session.messages. To get a dispatched session\'s answer when it finishes, set returnResult';
-  }
-  return null;
 };
 
 const isInteger = (value: ResultFields['exitCode']): value is number => Number.isInteger(value);
@@ -509,6 +464,8 @@ const singleActionSchema = (definition: ActionDefinition) => ({
 });
 
 const SECRET_RUN_PERMISSION = String.raw`        if (args.action === "secret.run") {
+          const fieldError = (${unknownParameterError.toString()})(args, ${JSON.stringify(SECRET_RUN_FIELDS)}, ${JSON.stringify({ inputs: SECRET_PARAMETER_PROPERTIES.inputs })}, args.action, { isRecord: ${isRecord.toString()}, isString: ${isString.toString()} }, ${JSON.stringify(SHARED_PARAMETER_NAMES.get('openchamber_secret'))})
+          if (fieldError) return failure({ schemaVersion: ${TOOL_SCHEMA_VERSION}, ok: false, action: args.action, error: { message: fieldError, kind: "usage" } })
           const command = secretRunCommand(args)
           if (command.error) return failure({ schemaVersion: ${TOOL_SCHEMA_VERSION}, ok: false, action: args.action, error: { message: command.error, kind: "usage" } })
           if (typeof ctx.permission?.assert !== "function") {
@@ -526,7 +483,7 @@ const SECRET_RUN_PERMISSION = String.raw`        if (args.action === "secret.run
         }
 `;
 
-const createToolEntry = ({ name, description, definitions, parameters, codeMode, answers = null, secretRun = false }: ToolEntryOptions) => {
+const createToolEntry = ({ name, description, definitions, parameters, codeMode, answers = null, secretRun = false, shareFields = null }: ToolEntryOptions) => {
   const normalizeBooleans = booleanNormalizationBlock(parameters);
   const reviveDependsOn = dependsOnRevivalBlock(parameters);
   const [definition] = definitions;
@@ -540,7 +497,7 @@ const createToolEntry = ({ name, description, definitions, parameters, codeMode,
         type: "object",
         properties: {
           action: ${JSON.stringify(actionSchema.property)},
-          parameters: { type: "object", properties: ${JSON.stringify(parameters)}, additionalProperties: ${name === 'openchamber'}, description: "Inputs for the action; use an empty object when none are needed" },
+          parameters: { type: "object", properties: ${JSON.stringify(parameters)}, additionalProperties: true, description: "Inputs for the action; use an empty object when none are needed" },
         },
         required: ${JSON.stringify(actionSchema.required)},
         // Models routinely put the inputs next to the action; the schema has to
@@ -554,18 +511,14 @@ const createToolEntry = ({ name, description, definitions, parameters, codeMode,
         // shapes are accepted; an explicit parameters object wins on a conflict.
         const { action: requestedAction, parameters, ...flattened } = input ?? {}
         const args = { ...flattened, ...(parameters ?? {}), action: requestedAction }
-        // Nested object values can arrive JSON-stringified (issue #4591). Only
-        // 'link' is revived, once, and only into a plain object: free-form
-        // strings such as prompts and titles must stay text. The field belongs
-        // to session.link alone (its bare 'link' alias included), so this is
-        // field-scoped rather than a general coercion.
+        // Revive JSON-stringified links only; prompts and titles stay text.
         if (typeof args.link === 'string') {
           try {
             const revived = JSON.parse(args.link)
             if (revived !== null && typeof revived === 'object' && !Array.isArray(revived)) args.link = revived
           } catch {}
         }
-${reviveDependsOn}${actionSchema.normalize}${secretRunNormalize}${name === 'openchamber' ? undeclaredOnlyForLead(Object.keys(parameters)) : ''}${normalizeBooleans}        const actionTitles = ${JSON.stringify(AGENT_TOOL_ACTION_TITLES)}
+${reviveDependsOn}${actionSchema.normalize}${shareFoldBlock(shareFields)}${secretRunNormalize}${normalizeBooleans}        const actionTitles = ${JSON.stringify(AGENT_TOOL_ACTION_TITLES)}
         const title = Object.hasOwn(actionTitles, args.action) ? actionTitles[args.action] : args.action
         const progress = (extra) => context.progress({
           ${name}: {
@@ -586,12 +539,20 @@ ${name === 'openchamber' ? refusalThrownInScript : ''}        const failure = (p
           content: JSON.stringify(payload),
           metadata: { openchamber: { schemaVersion: ${TOOL_SCHEMA_VERSION}, action: args.action, description: title, ok: false } },
         })
+        const badParameters = parameters != null && (typeof parameters !== "object" || Array.isArray(parameters))
+        const conflictingAction = parameters && Object.hasOwn(parameters, "action") && parameters.action !== requestedAction && parameters.action !== args.action
+        if (badParameters || conflictingAction) {
+          return failure({ schemaVersion: ${TOOL_SCHEMA_VERSION}, ok: false, action: typeof args.action === "string" ? args.action : "unknown", error: {
+            message: badParameters ? "parameters must be an object." : "parameters.action conflicts with action. Put action beside parameters once.",
+            kind: "usage",
+          } })
+        }
         if (!endpoint || !token) {
           return failure({ schemaVersion: ${TOOL_SCHEMA_VERSION}, ok: false, action: args.action, error: { message: "OpenChamber managed tool connection is unavailable" } })
         }
 ${secretRun ? SECRET_RUN_PERMISSION : ''}${answers ? answerWaitSetup(answers.waitsWhen) : ''}
         try {
-          const response = await fetch(endpoint, {
+          const response = await ${name === REPORT_TOOL ? 'fetchWhenServerAnswers' : 'fetch'}(endpoint, {
             method: "POST",
             headers: {
               authorization: "Bearer " + token,
@@ -610,7 +571,7 @@ ${secretRun ? SECRET_RUN_PERMISSION : ''}${answers ? answerWaitSetup(answers.wai
           const valid = result?.schemaVersion === ${TOOL_SCHEMA_VERSION} && typeof result?.ok === "boolean" && typeof result?.action === "string"
           await progress({ ok: valid && result.ok === true })
           ${name === 'openchamber' ? 'if (valid) refusedInScript(result)\n          ' : ''}if (valid) return { content, metadata: { openchamber: { schemaVersion: ${TOOL_SCHEMA_VERSION}, action: args.action, description: title, ok: result.ok === true${answers ? ANSWER_METADATA : ''} } } }
-          return failure({ schemaVersion: ${TOOL_SCHEMA_VERSION}, ok: false, action: args.action, error: { message: "OpenChamber returned an invalid response", kind: "runtime", status: response.status } })
+          return failure({ schemaVersion: ${TOOL_SCHEMA_VERSION}, ok: false, action: args.action, error: { message: response.status === 401 ? "OpenChamber did not accept this tool's credentials. Try again; if it repeats, tell the user that restarting OpenChamber usually fixes it." : "OpenChamber returned an invalid response", kind: "runtime", status: response.status } })
         } catch (error) {
           // A stopped call stays a stopped call. Since OpenCode 2.3.0 a tool
           // that reads context.signal stops cooperatively, and what it returns
@@ -651,8 +612,8 @@ export const buildAgentToolEntries = ({ includeControl, includeSchedule, include
     name: 'openchamber_render',
     description: includeShare ? `${RENDER_TOOL_DESCRIPTION}${RENDER_TOOL_SHARE_SENTENCE}` : RENDER_TOOL_DESCRIPTION,
     definitions: OPENCHAMBER_RENDER_ACTION_DEFINITIONS,
-    parameters: includeShare ? { ...RENDER_PARAMETER_PROPERTIES, share: RENDER_SHARE_PARAMETER } : RENDER_PARAMETER_PROPERTIES,
-    codeMode: false,
+    parameters: includeShare ? { ...RENDER_PARAMETER_PROPERTIES, share: SHARE_TOOL_PARAMETER } : RENDER_PARAMETER_PROPERTIES,
+    codeMode: false, shareFields: includeShare ? SHARE_FIELDS : null,
     answers: { waitsWhen: 'args.awaitAnswer === true', closedInChatNote: RENDER_PAGE_CLOSED_IN_CHAT_NOTE, connectionLostNote: RENDER_PAGE_CONNECTION_LOST_NOTE },
   }) : '',
   secret: includeSecret ? createToolEntry({
@@ -695,7 +656,7 @@ const createPluginSource = (options: Required<PluginOptions>) => {
 const secretRunCommandLine = ${secretRunCommandLine.toString()}
 
 ` : '';
-  return `${secretRunHelpers}const resolveConnection = () => {
+  return `${secretRunHelpers}${FETCH_WHEN_SERVER_ANSWERS}const resolveConnection = () => {
   const url = process.env.OPENCHAMBER_AGENT_TOOL_URL
   const token = process.env.OPENCHAMBER_AGENT_TOOL_TOKEN
   return url && token ? { url, token } : null
@@ -856,15 +817,22 @@ export const createAgentToolRuntime = (dependencies: AgentToolDependencies) => {
 
   const execute = async (payload: AgentToolPayload = {}, options: ControlOptions = {}) => {
     const requested = asNonEmptyString(payload.input?.action);
-    const resolution = resolveAgentToolAction(requested, asNonEmptyString(payload.tool));
+    const tool = asNonEmptyString(payload.tool);
+    const resolution = resolveAgentToolAction(requested, tool);
     if (resolution.error !== undefined) {
       return createResult({ ok: false, action: requested, error: { message: resolution.error, kind: 'usage' } });
     }
     const action = resolution.action;
-    if (!ACTIONS.has(action)) {
+    const names = ACTION_PARAMETER_NAMES.get(action);
+    if (!names) {
       return createResult({ ok: false, action, error: { message: `Unsupported OpenChamber action: ${action}`, kind: 'usage' } });
     }
-    const usageError = nonBooleanParameterError(payload.input ?? {}) ?? agentOnlyUsageError(action, payload.input ?? {});
+    const input = { ...payload.input, action };
+    const allowed = action === 'wait.start' && asNonEmptyString(input.source) === 'pr' ? [...names, 'url'] : names;
+    const usageError = agentOnlyUsageError(action, input)
+      ?? leadFieldError(action, input)
+      ?? unknownParameterError(input, allowed, NESTED_PARAMETER_SCHEMAS, action, { isRecord, isString }, SHARED_PARAMETER_NAMES.get(tool ?? ''))
+      ?? nonBooleanParameterError(input);
     if (usageError) {
       return createResult({ ok: false, action, error: { message: usageError, kind: 'usage' } });
     }
@@ -887,7 +855,6 @@ export const createAgentToolRuntime = (dependencies: AgentToolDependencies) => {
       if (action === 'secret.run' && payload.tool === 'openchamber_secret') actionOptions.secretRunAuthorized = true;
       if (contextSessionId) actionOptions.contextSessionId = contextSessionId;
       if (contextCallId) actionOptions.contextCallId = contextCallId;
-      const input = { ...payload.input, action };
       if (OPENCHAMBER_PROJECT_ACTIONS_ACTIONS.includes(action) && !projectActions) throw new Error('Project actions are not available on this server');
       const data = projectActions && OPENCHAMBER_PROJECT_ACTIONS_ACTIONS.includes(action)
         ? await projectActions.execute(action, input, { directory: contextDirectory ?? null, sessionId: contextSessionId ?? null, signal: options.signal })
@@ -895,10 +862,7 @@ export const createAgentToolRuntime = (dependencies: AgentToolDependencies) => {
       return createResult({ ok: true, action, data });
     } catch (error) {
       const fields = controlErrorFields(error);
-      const result: ResultFields = {
-        ok: false,
-        action,
-      };
+      const result: ResultFields = { ok: false, action };
       if (fields?.partial === true) result.data = {
         partial: true,
         partialAction: fields.partialAction,
@@ -907,6 +871,7 @@ export const createAgentToolRuntime = (dependencies: AgentToolDependencies) => {
       };
       result.error = {
         message: error instanceof Error ? error.message : String(error),
+        ...(isString(fields?.code) && { code: fields.code }),
         kind: Number(fields?.statusCode) >= 400 && Number(fields?.statusCode) < 499 ? 'usage' : 'runtime',
       };
       return createResult(result);

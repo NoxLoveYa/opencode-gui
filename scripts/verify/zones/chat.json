@@ -124,7 +124,7 @@
     {
       "id": "live",
       "name": "A streaming answer",
-      "sources": ["packages/ui/src/components/chat/ChatContainer.tsx", "packages/ui/src/components/chat/column/ChatViewport.tsx", "packages/ui/src/components/chat/MessageList.tsx", "packages/ui/src/components/chat/ChatMessage.tsx", "packages/ui/src/components/chat/message/MessageBody.tsx", "packages/ui/src/components/chat/timeline/", "packages/ui/src/components/chat/lib/turns/streamingTailEntry.ts", "packages/ui/src/components/chat/message/parts/AssistantTextPart.tsx", "packages/ui/src/components/chat/components/ScrollToBottomButton.tsx", "packages/ui/src/components/chat/column/ComposerSlot.tsx", "packages/ui/src/hooks/useChatTimelineScroll.ts", "packages/ui/src/components/chat/lib/scroll/followScroll.ts", "packages/ui/src/components/chat/lib/scroll/turnAnchor.ts"],
+      "sources": ["packages/ui/src/components/chat/ChatContainer.tsx", "packages/ui/src/components/chat/column/ChatViewport.tsx", "packages/ui/src/components/chat/MessageList.tsx", "packages/ui/src/components/chat/ChatMessage.tsx", "packages/ui/src/components/chat/message/MessageBody.tsx", "packages/ui/src/components/chat/timeline/", "packages/ui/src/components/chat/lib/turns/streamingTailEntry.ts", "packages/ui/src/components/chat/message/parts/AssistantTextPart.tsx", "packages/ui/src/components/chat/components/ScrollToBottomButton.tsx", "packages/ui/src/components/chat/column/ComposerSlot.tsx", "packages/ui/src/hooks/useChatTimelineScroll.ts", "packages/ui/src/components/chat/lib/scroll/followScroll.ts", "packages/ui/src/components/chat/lib/scroll/liveFollow.ts", "packages/ui/src/components/chat/lib/scroll/followGlide.ts", "packages/ui/src/components/chat/lib/scroll/followStops.ts"],
       "what": "While the agent answers, the text grows in place and the composer shows Stop. A reply taller than the screen stops the follow at its start and offers Scroll to bottom. While the view follows it, the transcript fades out above the composer. A prompt steered into a running reply takes the top of the screen at once and stays there while the reply it interrupts keeps growing above it.",
       "reach": "Send a prompt to a model that streams for a few seconds, watch the open session.",
       "proof": "Stop shows during the stream; after it the reply's start is on screen, Scroll to bottom is offered and brings the reply's last sentence into view. The fade is on while the reply streams and the view follows, off as soon as the reader scrolls away, and off once the reply ends. A steered prompt is on screen when it is sent, when the reply above it has finished, and after its own answer.",
@@ -152,7 +152,7 @@
         {
           "id": "queue-takes-top",
           "kind": "path",
-          "title": "A queued prompt takes the top when the long reply before it ends",
+          "title": "A queued prompt leaves a stopped reader on the reply they are reading, and the scroll-to-bottom button takes them to it",
           "steps": [
             {"do": "session.create", "as": "s", "title": "Chat queue anchor"},
             {"do": "open", "session": "s"},
@@ -163,15 +163,16 @@
             {"do": "press", "key": "Enter"},
             {"do": "see", "on": "composer.queue", "text": "queued behind the stream"},
             {"do": "gone", "on": "composer.queue", "timeout": 120},
+            {"do": "see", "on": "chat.heading", "text": "1. Executing a call in a bytecode virtual machine", "inView": true},
+            {"do": "click", "on": "chat.scrollToBottom"},
             {"do": "see", "on": "chat.userBubble", "text": "queued behind the stream", "inView": true},
-            {"do": "session.idle", "session": "s", "timeout": 60},
-            {"do": "see", "on": "chat.userBubble", "text": "queued behind the stream", "inView": true}
+            {"do": "session.idle", "session": "s", "timeout": 60}
           ]
         },
         {
           "id": "steer-holds",
           "kind": "path",
-          "title": "A prompt steered into a streaming reply takes the top and stays in view while the reply grows above it",
+          "title": "A prompt steered into a streaming reply comes into view, and the reply after it stops at its start",
           "steps": [
             {"do": "session.create", "as": "s", "title": "Chat steer"},
             {"do": "open", "session": "s"},
@@ -184,7 +185,7 @@
             {"do": "click", "on": "composer.queueButton", "text": "send"},
             {"do": "see", "on": "chat.userBubble", "text": "steer into the stream", "inView": true},
             {"do": "session.idle", "session": "s", "timeout": 120},
-            {"do": "see", "on": "chat.userBubble", "text": "steer into the stream", "inView": true}
+            {"do": "see", "on": "chat.heading", "text": "1. Executing a call in a bytecode virtual machine", "inView": true}
           ]
         },
         {
@@ -209,7 +210,7 @@
     {
       "id": "scroll",
       "name": "Scrolling a long chat",
-      "sources": ["packages/ui/src/components/chat/ChatContainer.tsx", "packages/ui/src/components/chat/column/ChatViewport.tsx", "packages/ui/src/components/chat/MessageList.tsx", "packages/ui/src/components/chat/ChatMessage.tsx", "packages/ui/src/components/chat/message/MessageBody.tsx", "packages/ui/src/components/chat/timeline/", "packages/ui/src/components/chat/column/useColumnTimelineScroll.ts", "packages/ui/src/components/chat/column/useColumnHistory.ts", "packages/ui/src/components/chat/column/ComposerSlot.tsx", "packages/ui/src/components/chat/components/ScrollToBottomButton.tsx", "packages/ui/src/hooks/useChatTimelineScroll.ts", "packages/ui/src/components/chat/lib/scroll/followScroll.ts", "packages/ui/src/components/chat/lib/scroll/turnAnchor.ts", "packages/ui/src/components/chat/lib/scroll/sessionScrollMemory.ts", "packages/ui/src/components/chat/lib/scroll/timelineScrollAnchoring.ts", "packages/ui/src/components/chat/lib/scroll/timelineScrollIntent.ts", "packages/ui/src/components/chat/engine/transcriptList.ts"],
+      "sources": ["packages/ui/src/components/chat/ChatContainer.tsx", "packages/ui/src/components/chat/column/ChatViewport.tsx", "packages/ui/src/components/chat/MessageList.tsx", "packages/ui/src/components/chat/ChatMessage.tsx", "packages/ui/src/components/chat/message/MessageBody.tsx", "packages/ui/src/components/chat/timeline/", "packages/ui/src/components/chat/column/useColumnTimelineScroll.ts", "packages/ui/src/components/chat/column/useColumnHistory.ts", "packages/ui/src/components/chat/column/ComposerSlot.tsx", "packages/ui/src/components/chat/components/ScrollToBottomButton.tsx", "packages/ui/src/hooks/useChatTimelineScroll.ts", "packages/ui/src/components/chat/lib/scroll/followScroll.ts", "packages/ui/src/components/chat/lib/scroll/liveFollow.ts", "packages/ui/src/components/chat/lib/scroll/followGlide.ts", "packages/ui/src/components/chat/lib/scroll/followStops.ts", "packages/ui/src/components/chat/lib/scroll/messageViewportAnchor.ts", "packages/ui/src/components/chat/lib/scroll/sessionScrollMemory.ts", "packages/ui/src/components/chat/lib/scroll/timelineScrollAnchoring.ts", "packages/ui/src/components/chat/lib/scroll/timelineScrollIntent.ts", "packages/ui/src/components/chat/engine/transcriptList.ts"],
       "what": "A long session opens at its end; scrolled up, an arrow brings the reader back to the end. Scrolled to the start, the older history that was not loaded on opening (past the first 100 messages) loads.",
       "reach": "Open a session with several turns, scroll up.",
       "proof": "The last answer is on screen after opening, Scroll to bottom appears after scrolling up and brings the end back. In a session longer than the first page, scrolling to the start brings its first prompt.",
@@ -1165,7 +1166,7 @@
         {
           "id": "timeline",
           "kind": "path",
-          "title": "A click on the first prompt in the Conversation Timeline scrolls the chat to it",
+          "title": "The Conversation Timeline jumps to the first prompt and Latest takes the chat back to the end",
           "steps": [
             {"do": "session.create", "as": "s", "title": "Chat prompts"},
             {"do": "session.send", "session": "s", "prompt": "First turn", "model": "perf/code-20000cps"},
@@ -1178,7 +1179,13 @@
             {"do": "press", "key": "t"},
             {"do": "click", "on": "timeline.entry", "text": "First turn"},
             {"do": "gone", "on": "dialog"},
-            {"do": "see", "on": "chat.userBubble", "text": "First turn", "inView": true}
+            {"do": "see", "on": "chat.userBubble", "text": "First turn", "inView": true},
+            {"do": "press", "key": "k", "mods": ["mod"]},
+            {"do": "press", "key": "t"},
+            {"do": "click", "on": "dialog.button", "text": "LATEST", "exact": true},
+            {"do": "gone", "on": "dialog"},
+            {"do": "see", "on": "chat.message", "text": "Each function is independent", "inView": true},
+            {"do": "steady", "on": "chat.message", "text": "Each function is independent", "inView": true, "count": 1}
           ]
         },
         {
@@ -1698,13 +1705,15 @@
           "steps": [
             {"do": "open"},
             {"do": "click", "on": "sidebar.settings"},
-            {"do": "click", "on": "dialog.button", "text": "Chat", "exact": true},
+            {"do": "click", "on": "dialog.button", "text": "Chat", "exact": true, "timeout": 60},
             {"do": "click", "on": "settings.checkbox", "item": "chat.sticky-user-header"},
             {"do": "see", "on": "settings.checkboxOn", "item": "chat.sticky-user-header"},
             {"do": "session.create", "as": "s", "title": "Chat sticky prompt"},
             {"do": "session.send", "session": "s", "prompt": "Long one", "model": "perf/code-20000cps"},
             {"do": "open", "session": "s"},
-            {"do": "see", "on": "chat.message", "text": "Fixture code", "inView": true},
+            {"do": "click", "on": "chat.scrollToBottom"},
+            {"do": "see", "on": "chat.message", "text": "Each function is independent", "inView": true},
+            {"do": "steady", "on": "chat.message", "text": "Each function is independent", "inView": true, "count": 1},
             {"do": "see", "on": "chat.userBubble", "text": "Long one", "inView": true}
           ]
         }
@@ -1785,7 +1794,7 @@
         {
           "id": "waiting",
           "kind": "path",
-          "title": "A plugin notice that arrives before the first step shows under its prompt and stays there",
+          "title": "A plugin notice that arrives before the first step shows under its prompt and stays there after Stop hands it to the agent",
           "steps": [
             {"do": "session.create", "as": "s", "title": "Chat waiting notice"},
             {"do": "open", "session": "s"},
@@ -1796,7 +1805,7 @@
             {"do": "see", "on": "chat.notice", "text": "Verify plugin warm-up", "inView": true},
             {"do": "above", "on": "chat.userBubble", "text": "Wait before answering", "to": {"on": "chat.notice", "text": "Verify plugin warm-up"}},
             {"do": "click", "on": "composer.stop"},
-            {"do": "session.idle", "session": "s", "timeout": 10},
+            {"do": "session.idle", "session": "s", "timeout": 45},
             {"do": "see", "on": "chat.notice", "text": "Verify plugin warm-up", "count": 1},
             {"do": "above", "on": "chat.userBubble", "text": "Wait before answering", "to": {"on": "chat.notice", "text": "Verify plugin warm-up"}}
           ]

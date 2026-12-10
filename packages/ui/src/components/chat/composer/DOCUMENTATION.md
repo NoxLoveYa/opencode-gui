@@ -253,9 +253,20 @@ so one wait shows one line, and appears only once the creation has taken
 review loop and, once it ends, its result until dismissed, a dispute unfolding in place (`AutoReviewStrip`), the pull requests the agent waits on with Stop watching, several collapsed into a count (`PullRequestWatchStrip`), background commands, a staged revert
 (`RevertedMessagesStrip`), the queue (`QueuedMessagesStrip`),
 the "looks done" hint or the review offer, the suggestion
-(`SessionSuggestionChip`). BTW hides all of them. A pending form, a nonempty
-queue, composer content and a new-session draft hide the suggestion; a
+(`SessionSuggestionChip`), and the agent notice. BTW hides the other top rows.
+A pending form, a nonempty queue, composer content and a new-session draft hide the suggestion; a
 new-session draft also hides the queue.
+
+The agent notice compares the prompt agent with the recorded agent for this
+composer's session. A direct send shows any switch it will carry. The main
+composer hides a transient mismatch while the global selection follows the
+record or restores the saved agent. A queued follow-up names the agent it carries
+when it captures a model and a matching pick that differs from the record.
+The notice is one line naming the agent, and nothing shows while the prompt
+agent matches the record. Magic prompt commands send the composer's agent.
+Shell, local actions, `/btw` handoff, and parallel launch hide the notice. With
+Auto, routing may replace the agent at send time, so the notice names only the
+composer's selected agent and promises nothing about the next message.
 
 A paused goal's row shows a hint ("Paused during chat") in place of the status
 word, because sending a message moves the chat on while the goal stays paused.
@@ -455,11 +466,18 @@ glyph in the muted text. Which glyph it shows:
   (`--status-error`) on the quiet disc (`data-idle`): a bright disc for the
   whole length of a run pulled the eye; the bare Stop shown beside
   Send (below) takes the same red square;
-- a turn running, input with content: Send again, taking the same path as
-  plain Enter under the follow-up setting: with Queue it queues and is
+- a turn running, input with content: the action takes the same path as
+  plain Enter under the follow-up setting: with Queue it shows the same
+  clock (`time`) as the queue row, queues the message and is
   labelled "Queue message", with Steer it steers into the running turn.
+  Steer, shell input, BTW, a waiting page and local or extension commands keep
+  the send arrow because the action does not queue there.
   Ctrl/Cmd+Enter sends now instead of the setting's choice, as it does for
-  Enter.
+  Enter;
+- a confirmed outage: the action is disabled. Send keeps the arrow and is
+  labelled "Reconnect to send", and Stop is labelled "Reconnect to stop". The
+  clock is not shown, because nothing can queue while the server is
+  unavailable. Reconnecting leaves the draft in the composer.
 
 A run stays stoppable with the draft intact. Whether double Escape
 (`abort_run`, `hooks/useComposerAbortEscape.ts`) reaches a composer's session
@@ -804,6 +822,9 @@ the row's head states the file and line it anchors to.
   responsible for rejecting an invalid path.
 - File identity includes a file URL's host. Dropped-path decoding alone loses
   that host and can merge different files.
+- A project-relative mention path ignores the case of a Windows drive letter.
+  One VS Code drop carries the same file as `c:\…` and `C:\…`, and both must
+  become the same mention.
 - The mobile comment engine clears the wrapper engine's active flag when it
   takes over, so an unmounted recording cannot keep the shell expanded.
 - A kept editor's compartments and callback ref outlive its component instance.
@@ -928,7 +949,7 @@ the row's head states the file and line it anchors to.
 |---|---|
 | `language/` | What the text *means*: `@` references, `/` and `#` tokens, markdown, and which picker a caret asks for |
 | `editor/` | The CodeMirror view that renders the language and owns the caret |
-| `state/` | Composer-local lifecycle state: ArrowUp/ArrowDown browsing, draft stash/restore, mobile shell, popup placement, draft targeting |
+| `state/` | Composer-local lifecycle state: ArrowUp/ArrowDown browsing, draft stash/restore, mobile shell, popup placement, draft targeting and the heading's request into the project picker |
 | `comment/` | Mobile comment mode: quoted-selection state, its scope ownership, and the shell that replaces the composer while a comment is written |
 | `submit/` | Turning what the user has into what gets sent. `guestCommands.ts` routes an extension's slash command (`contributes.commands`) before anything is sent: `/name args` never reaches the model, the extension resolves it into a chip |
 | `attachments/` | Files: paths, drop payloads |
@@ -945,6 +966,18 @@ as `[name]`; images get a generated unique name first, other files keep their
 own name and are cited only after they attached. Pickers allow all file types;
 binary formats no model reads stay local chips and become path notes at Send. A copied file's filename text
 is suppressed so only the citation lands in the draft.
+
+The mobile attachment sheet lists **Take photo** first, before **Attach
+files**. The camera action opens a single-image capture input during the
+tap. That input and the general file input stay outside the
+sheet and the two composer variants so closing or swapping them does not
+detach a picker before it returns. The photo uses the regular attachment
+intake only if the draft and runtime that opened the picker still own the
+composer's attachment slot. A new standalone Chat can reuse that slot, so the
+picker also checks the draft's own ID. The draft holds a copy of the photo's
+bytes, not the picked file: the Android app deletes the camera's file once the
+picker releases it (`lib/nativeCameraCaptures.ts`, after the copy or after a
+dropped photo).
 
 ### Attachments are chips in the text
 
@@ -1333,10 +1366,11 @@ transcript and writes the cleaned text in batches: it inserts a paragraph `DIV`
 and keeps writing into that same `DIV`. Stock `@codemirror/view` reads the
 paragraph at once and replaces the `DIV` with its own line, so everything the
 keyboard writes after the first paragraph break lands in a detached node and
-never reaches the draft. A temporary Bun patch
-(`bun-patches/@codemirror%2Fview@6.43.15.patch`) reads such a paragraph one
-frame later, with the rest of its batch, and reads it early instead of dropping
-it when the editor updates, takes focus or reads its layout within that
+never reaches the draft. Since 6.44 `@codemirror/view` reads such a paragraph
+one frame later, with the rest of its batch, and reads it early when the editor
+updates within that frame. A temporary Bun patch
+(`bun-patches/@codemirror%2Fview@6.44.2.patch`) also reads it early instead of
+dropping it when the editor takes focus or reads its layout within that
 frame. It applies to every CodeMirror view on iOS, not only the composer. When
 bumping `@codemirror/view`,
 carry the patch over and rerun `editor/__tests__/iosNativeParagraph.test.ts`;
@@ -1728,6 +1762,11 @@ command can leave the queue untouched and delivery can take only part of it.
   two seconds. The branch list's 30-second window has no timer of its own, so
   without these triggers a branch changed outside the app stayed on screen
   until the project changed.
+- Auto previews with the displayed model. A pending answer belongs to the
+  draft and target selection that asked for it. A later manual choice replaces
+  that selection. The pick holds no slot, so two drafts sent at once can both
+  land on a machine's last slot (known residual); agent-started Auto sessions
+  reserve theirs on the machine.
 - `ui/DraftTargetSelectors.tsx` owns the controlled project/worktree picker
   state and registers its application shortcuts locally. The desktop project
   picker is a searchable popup: it ranks the current projects with
@@ -1740,9 +1779,20 @@ command can leave the queue untouched and delivery can take only part of it.
   the popup opens upward with the search field at its bottom, next to the
   trigger, and the results above it. The side is chosen once per open
   (`usePopupSideOnOpen`, `components/ui/popup-side.ts`) and never flips while
-  open. The worktree picker remains a Select and follows the same rule, with
-  its items in the same order either way; mobile keeps its bottom sheets.
-  Both end with the two ways to make a worktree: **Quick worktree**
+  open. The desktop branch/worktree picker (`ui/DraftBranchPicker.tsx`) is the
+  same searchable popup: it ranks the project root, worktrees and isolated
+  spaces (or, with another machine selected, that machine's root and
+  worktrees) with `rankByQuery` over their labels, and keeps the query and the
+  active row transient: its panel mounts with the popup, so every opening,
+  the trigger or the `open_draft_worktree_picker` shortcut, starts with an
+  empty query and the selected directory as the active row. The results scroll
+  as one list and mount only the rows in view (`useVirtualRows`); the arrow
+  keys and Ctrl+N/P move through every result and scroll the active one into
+  view, and Enter picks the active result.
+  Quick worktree, New worktree… and New space sit outside the listbox, so they
+  stay reachable while filtering and Enter on them runs the action instead of
+  selecting the active row. Mobile keeps its bottom sheets.
+  Both offer the two ways to make a worktree: **Quick worktree**
   (`createWorktreeDraft`, auto-named, at once) and **New worktree…**, which
   opens `NewWorktreeDialog` for the draft's own project. `ChatInput` hosts
   that dialog, like the isolated-space one, because Timeline has no project
@@ -1755,6 +1805,56 @@ command can leave the queue untouched and delivery can take only part of it.
   draft target UI is mounted.
   Keyboard selection returns focus to the current form's composer, including
   when the selected value is unchanged.
+  The project's name inside a new-session heading is the same entry with a
+  larger touch target: it asks `state/draftProjectPickerRequest.ts` for the
+  picker, and the surface that owns the popup or the mobile sheet answers
+  through `hooks/useDraftProjectPickerOwner.ts`, which also reports the
+  picker's open state back for the name's `aria-expanded`. The heading and
+  the `open_draft_project_picker` shortcut share one open, which seeds the
+  active row from the committed project the way the trigger does, so Enter
+  without typing repeats it. On desktop the heading toggles: a second click
+  closes the popup. The popover counts a press or a focus move onto the
+  heading as inside (`isDraftProjectPickerRequestEvent` cancels the
+  `outside-press` and `focus-out` dismissals); otherwise pressing the heading
+  closes the popup on pointer down and its click opens it again with the
+  search cleared. The compact draft welcome renders the same name, so a
+  phone reaches the sheet from the heading too, and there the whole heading
+  line is the target: the project name alone is too small for a touch
+  screen. That includes a heading that names no project (a chat draft),
+  since the sheet is where the user picks one. Desktop keeps the name as the
+  target and the words around it stay plain text. Both headings take the
+  template from `useDraftHeading` and put the name at its `{project}`
+  placeholder, never at the first match in the finished sentence: a project
+  called `lead` would otherwise make the earlier word in "What will this
+  lead take on in lead?" the target. The request travels through a module listener rather than a
+  callback because that welcome renders the heading in another component
+  from the composer, and the owner is called from inside the tap's click
+  handler so the picker's state lands in the same batch as the tap, before
+  the mobile shell decides whether to fold the composer as the keyboard
+  hides. On a phone the composer's draft-target hook owns the request and
+  the sheet's state, since the desktop selectors are not mounted there;
+  desktop answers through the selectors. VS Code shows no draft target
+  selectors, so there the heading stays plain text. While the draft fades
+  out the heading stops being a target: the fading wrapper's
+  `pointer-events-none` keeps the mouse out but not the keyboard, so the
+  button is not rendered at all.
+- The draft target row (machine, project, worktree) shows each picker's label
+  whole or folds it to its icon; it never truncates them together.
+  `useFittingLabels` (`hooks/useFittingLabels.ts`) folds the machine label
+  first, then the branch, then the project, and brings a label back, last
+  folded first, once the row has room for it whole. A label is capped at
+  16rem, so one very long branch name truncates instead of folding every
+  label. The worktree's uncommitted-changes mark is a dot after the label; its
+  tooltip carries the explanation.
+
+### Why fold whole labels and not shrink every trigger
+
+Three shrinking triggers each cut to a few letters ("This comp…",
+"bohda…") read worse than an icon with a chevron: the icon still says which
+picker it is, and the labels left are readable. Folded labels stay in the DOM
+as `sr-only`, so their full width is still measurable and the row knows when
+one fits again. Measuring waits while a trigger's width eases
+(`data-width-morphing`), so the easing frames never fold a second label.
 - `input/createComposerKeyHandler.ts` maps Ctrl+N/P to the active command, skill, snippet, or
   mention picker after its IME guard.
 
@@ -2374,9 +2474,13 @@ The desktop model picker offers "Run on several models" right under Auto
 not a separate button: arrows and the pointer highlight it like Auto, and Enter
 runs it. On a new-session draft it turns the composer
 into parallel mode; elsewhere it opens a new draft in that mode with the typed
-text. The command palette and "Start new multi-run from this
-answer" reach the same mode through `useUIStore.requestParallelComposer`, which
-`useParallelComposer` consumes once. Mobile and BTW never enter it.
+text. The command palette, "Start new multi-run from this
+answer" and a saved plan's "Run on several models" reach the same mode through
+`useUIStore.requestParallelComposer`, which `useParallelComposer` consumes once.
+A request can ask for worktrees: the plan's run does, because the plan asks for
+one isolated attempt per model; a folder without git still drops them. The
+plan's request also names the plan, and a launch that created lanes links the
+first one to it. Mobile and BTW never enter it.
 
 The state lives in `parallel/useParallelComposer.ts`, local to `ChatInput`.
 The editor stays the one `ComposerEditor` and always shows the active variant's
@@ -2389,7 +2493,7 @@ lane) plus a summary button that opens the launch settings dialog: two fixed
 columns (where lanes work, base branch, setup | fusion, judge and its effort,
 prompt variants) where options that do not apply are disabled, not hidden, so
 the dialog keeps its size. Lanes share the project directory by default;
-worktrees are opt-in, and a tab row only
+worktrees are opt-in (on from the start for a plan's run), and a tab row only
 once there are two or more variants. Model pickers there render through a
 portal because the box clips its content; the footer drops the model button
 but keeps the agent picker (`ModelControls` with `agentOnly`), because every

@@ -213,7 +213,7 @@ generic rendering.
   for (the Providers page reads for the project selected in Settings), and are
   provisional when Settings opens. A read first waits for that location's
   plugins (`requireLocationPlugins`), because a location OpenCode has not opened
-  yet lists no integrations until they load. Credential writes and credential events trigger replacement reads;
+  yet lists no integrations until they load. Credential writes, credential and integration events, config invalidation, and unreplayed stream gaps trigger replacement reads for mounted Providers pages;
   earlier reads cannot overwrite later ones. A failed web-search-provider read
   keeps integrations visible rather than filtering out possible model providers.
 - Plugin inventories throw on failed reads. Checks retain the last outdated
@@ -225,6 +225,11 @@ generic rendering.
   spilled-action recovery so a page the server waits on also appears in chat.
   Other multi-action tools do not recover spilled actions. Shared-page JSON text
   is decoded once, as on the server.
+- A question call's `questions` sent as JSON text or as one object reads as the
+  list OpenCode repairs it to before the tool runs (`askedQuestions`): OpenCode
+  stores the call as the model sent it, so a strict array read left the row of
+  a question the user was really asked without its count and its questions.
+  A call without `questions` stays unread: OpenCode rejects it.
 - Render-page title extraction and secret-run command formatting match their
   server implementations. Waiting pages survive interruption; shared pages
   appear as cards and cannot wait for answers in this chat. User-facing cards
@@ -239,6 +244,12 @@ generic rendering.
   provider filtering. Unsupported connection forms remain with OpenCode's
   connect flow. Unknown result or consent shapes fall back to generic rendering,
   and failed reads never become empty inventories.
+- MCP Apps (OpenCode's `mcp_apps` flag): `mcp-apps.ts` reads the view a tool
+  attached from the call's `metadata.mcpApp`, and from each completed row of a
+  Code Mode script's `metadata.toolCalls` whose own `metadata.mcpApp` carries
+  one (a row holds its inner call's metadata), keyed by the row's
+  index so a running script's updates keep each view. Only `ui://` views of
+  completed calls count. The host that draws them is `lib/mcpApps`.
 
 ## Decisions
 

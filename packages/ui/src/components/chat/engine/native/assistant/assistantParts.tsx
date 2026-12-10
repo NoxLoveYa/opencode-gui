@@ -1,14 +1,16 @@
 import type { ReactElement, RefObject } from 'react';
-import type { Part, ReasoningPart as ReasoningData, TextPart } from '@/lib/opencode/model';
-import { readSessionNoticePart } from '@/lib/opencode/session-notices';
+import type { Message, Part, ReasoningPart as ReasoningData, TextPart } from '@/lib/opencode/model';
+import { readSessionNoticePart, readSessionReportPart } from '@/lib/opencode/session-notices';
 import { isShownInPlace } from '@/lib/opencode/tools';
 import { isInvisibleText } from '@/lib/invisibleText';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useMessageSelectionStore } from '@/stores/useMessageSelectionStore';
 import { isToolRowShown } from '../../../lib/turns/activityRows';
 import type { MessageSlice } from '../../../lib/turns/timelineRows';
-import type { TurnGroupingContext } from '../../../lib/turns/types';
+import type { ChatMessageEntry, TurnGroupingContext } from '../../../lib/turns/types';
 import { ShownToolCard } from '../../../message/parts/ShownToolCard';
+import { McpAppViews } from '../../../message/parts/McpAppViews';
+import { hasMcpAppViews } from '@/lib/opencode/mcp-apps';
 import { isExpandableTool } from '../../../message/parts/toolRenderUtils';
 import type { StreamPhase, ToolPopupContent } from '../../../message/types';
 import { el, islandHost, patchChildren, syncAttribute } from '../dom';
@@ -18,6 +20,7 @@ import type { NativeContext } from '../types';
 import { createAssistantTextPart } from './assistantTextPart';
 import { createReasoningPart } from './reasoningPart';
 import { createSessionNotice } from './sessionNotice';
+import { TimelineNoticeView } from '../rows/timelineNotice';
 
 type PartsInput = {
     slice?: MessageSlice | null;
@@ -31,6 +34,17 @@ type PartsInput = {
 };
 
 type PartView = { node: ChildNode; dispose(): void };
+
+const reportEntries = new WeakMap<Message, ChatMessageEntry>();
+const reportEntry = (info: Message): ChatMessageEntry => {
+    let entry = reportEntries.get(info);
+    if (!entry) {
+        entry = { info, parts: [] };
+        reportEntries.set(info, entry);
+    }
+    return entry;
+};
+
 type AnswerSelection = {
     mark: HTMLElement;
     checked: boolean;
@@ -194,6 +208,15 @@ export function createAssistantParts(content: HTMLDivElement, end: Comment, onSh
                     if (view.element) answer.splice(answer.length - 1, 0, view.element);
                     continue;
                 }
+                const report = readSessionReportPart(part);
+                if (report) {
+                    const view = place(`report:${part.id}`, () => {
+                        const row = new TimelineNoticeView({ message: reportEntry(report), inline: true }, context);
+                        return { node: row.element, row, dispose: () => row.dispose() };
+                    });
+                    view.row.update({ message: reportEntry(report), inline: true }, context);
+                    continue;
+                }
                 if (!isToolRowShown(part)) continue;
                 if (isShownInPlace(part.tool, part.state)) {
                     island(`shown-tool:${part.id}`, part, () => <ShownToolCard part={part} onShowPopup={onShowPopup} />);
@@ -223,6 +246,7 @@ export function createAssistantParts(content: HTMLDivElement, end: Comment, onSh
                         view.context = context;
                     }
                 }
+                if (hasMcpAppViews(part)) island(`mcp-app:${part.id}`, part, () => <McpAppViews part={part} />);
             }
 
             for (const [id, view] of parts) {

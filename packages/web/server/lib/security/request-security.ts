@@ -2,6 +2,7 @@ import type http from 'node:http';
 import { sessionCookieNameForRequest } from '../ui-auth/session-cookie.js';
 import { readAdvertisedLanUrl } from './bind-host.js';
 import { guardServerHosts } from './host-guard.js';
+import { hasRelayProvenance } from '../relay/provenance.js';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 
@@ -57,7 +58,7 @@ export const buildFrameAncestorsPolicy = ({ allowLocalDevOrigins = false, extra 
 
 const CLIENT_CORS_ORIGINS = ['openchamber-ui://app', 'capacitor://localhost', 'http://localhost', 'https://localhost'];
 const HEADER_REFLECTING_ORIGINS = new Set(['openchamber-ui://app']);
-const CLIENT_CORS_ALLOW_HEADERS = 'Content-Type,Authorization,Accept,X-Requested-With,Cache-Control,X-OpenCode-Directory,X-OpenCode-Directory-Encoding,Ngrok-Skip-Browser-Warning,CF-Access-Client-Id,CF-Access-Client-Secret,X-OpenChamber-Surface,X-OpenChamber-Provider,X-OpenChamber-Model,X-OpenChamber-Part-Shells,X-OpenChamber-Roots-Only';
+const CLIENT_CORS_ALLOW_HEADERS = 'Content-Type,Authorization,Accept,X-Requested-With,Cache-Control,X-OpenCode-Directory,X-OpenCode-Directory-Encoding,Ngrok-Skip-Browser-Warning,CF-Access-Client-Id,CF-Access-Client-Secret,X-OpenChamber-Surface,X-OpenChamber-Provider,X-OpenChamber-Model,X-OpenChamber-Part-Shells,X-OpenChamber-Roots-Only,X-OpenChamber-Machine-Head,X-OpenChamber-Settings-Global';
 // external: https://www.rfc-editor.org/rfc/rfc9110#section-5.6.2 field names are tokens; list separators allow only space or tab around the comma.
 const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
@@ -90,6 +91,8 @@ export const resolveClientCorsHeaders = (
     Vary: 'Origin, Access-Control-Request-Headers',
   };
 };
+
+export const needsSocketAuth = (uiAuthEnabled: boolean | undefined, req: SecurityRequest) => uiAuthEnabled === true || hasRelayProvenance(req);
 
 export const isPasswordlessSocketOriginAllowed = async (req: SecurityRequest, isRequestOriginAllowed: RequestOriginChecker) => {
   const header = req?.headers?.origin;

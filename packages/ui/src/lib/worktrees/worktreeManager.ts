@@ -31,6 +31,7 @@ import type {
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useSessionWorktreeStore } from '@/sync/session-worktree-store';
 import { generatedBranchPrefix } from '@/lib/git/branchNameGenerator';
+import { noteMachineWorktrees } from '@/lib/locations/nodes-store';
 
 export type ProjectRef = { id: string; path: string };
 
@@ -595,6 +596,7 @@ export async function createWorktree(project: ProjectRef, args: CreateWorktreeAr
     });
   }
 
+  noteMachineWorktrees(projectDirectory, [metadata.path], 'chosen');
   invalidateWorktreeList(projectDirectory);
   invalidateResolvedProjectRootCache();
 
@@ -705,6 +707,7 @@ export async function archiveProjectWorktree(
 }
 
 export async function removeProjectWorktree(project: ProjectRef, worktree: WorktreeMetadata, options?: {
+  discardChanges?: boolean;
   deleteRemoteBranch?: boolean;
   deleteLocalBranch?: boolean;
   remoteName?: string;
@@ -742,6 +745,7 @@ export async function removeProjectWorktree(project: ProjectRef, worktree: Workt
     }
     const raw = await git.worktree.remove(projectDirectory, {
       directory: worktree.path,
+      ...(options?.discardChanges && { discardChanges: true }),
       deleteLocalBranch,
       teardownCommand,
     });

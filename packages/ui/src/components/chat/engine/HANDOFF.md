@@ -144,8 +144,8 @@ Next concrete step:
    the past-the-last-row snap, the `undefined` at-end fallbacks and the
    duplicated glide end are gone. Kept on purpose, from an `analyze` map and
    a review: the 150/400/800 ms return-to-end reasserts (a row the engine
-   builds in a queued frame can grow the end after the jump, and nothing
-   follows the end while a turn runs), `confirmEndArrived`, the restore frame loop, the
+   builds in a queued frame can grow the end after the jump; a reassert
+   leaves a follow glide still aimed at the end), `confirmEndArrived`, the restore frame loop, the
    animation end correction, the `listen('totalSize')` channel (it offers the
    return pill; moving that to the content observer is its own change).
    The touch at-end bug is fixed on perf/engine-polish (one visual end
@@ -472,14 +472,15 @@ answer.
 ## Parity oracle units (VM workers)
 
 A parity test draws a row with today's React component and with the native
-view and compares the DOM (`native/testing/parity.ts`). Six of the nine
-compare against React components the product still renders: `ChatMessage`
-(the BTW panel, `btw/BtwPanel.tsx`), `ToolPart`, `MarkdownRendererImpl`,
-`FileAttachment`, `ShownToolCard`, `ToolOutputDialog` (islands). Those keep
-their live React oracle: while both renderers ship, the oracle is what
-catches them drifting apart. Leave `assistantMessage`, `userMessage`,
-`messagePopup`, `nativeMarkdown`, `assistantFiles` and `toolRows` parity
-tests as they are.
+view and compares the DOM (`native/testing/parity.ts`). Five of the nine
+compare against React components the product still renders: `ToolPart`,
+`MarkdownRendererImpl`, `FileAttachment`, `ShownToolCard`, `ToolOutputDialog`
+(islands). Those keep their live React oracle: while both renderers ship, the
+oracle is what catches them drifting apart. `ChatMessage` lost its last
+product render when the BTW panel moved to the shared transcript, so its
+oracle is test-only until the stored-fixture conversion lands. Leave
+`assistantMessage`, `userMessage`, `messagePopup`, `nativeMarkdown`,
+`assistantFiles` and `toolRows` parity tests as they are.
 
 Three parity tests are the only reason seven React components still exist:
 `components/TurnItem.tsx`, `components/TurnLine.tsx`,

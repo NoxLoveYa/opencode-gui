@@ -14,7 +14,7 @@ import { formatInputForDisplay, coerceToText } from '../../toolRenderers';
 import { Icon } from '@/components/icon/Icon';
 import { DiffViewToggle, type DiffViewMode } from '../../DiffViewToggle';
 import { useDefaultDiffViewMode } from '../../useDefaultDiffViewMode';
-import { type GuestToolRule } from '@/lib/guests/tool-presentation';
+import { resolveGuestToolInputCode, type GuestToolRule } from '@/lib/guests/tool-presentation';
 import { prepareTaskToolOutput } from '../taskToolModel';
 import { fenceUiBlocks } from '../../../uiBlocks/taggedBlocks';
 import { useProgramCheck } from '../../../uiBlocks/useUiBlockComponent';
@@ -26,6 +26,7 @@ import { useStreamingTextThrottle } from '../../../hooks/useStreamingTextThrottl
 import { getToolOutput } from '../toolOutput';
 import { toAbsoluteFilePath } from '@/lib/path-utils';
 import { executeOutputTruncation, executeScript, executeToolCalls, isEditTool, isExecuteTool, isFileChangeTool, isPatchTool, isQuestionTool, isShellTool, isSubagentTool, isTodoWriteTool, isWebSearchTool, todoWriteItems, isWriteTool, isOpenChamberTool, openChamberCallSummary } from '@/lib/opencode/tools';
+import { askedQuestions } from '@/lib/opencode/questionInput';
 import { parseWebSearchOutput, webSearchProviderOf } from '@/lib/opencode/websearch';
 import { OpenChamberToolOutput } from '../OpenChamberToolOutput';
 import { LeadToolOutput } from '../LeadToolOutput';
@@ -116,7 +117,9 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
         [input, part.tool, state.status],
     );
     const showTodoList = todoItems !== null && todoItems.length > 0;
-    const hideToolInputPreview = isOpenChamberTool(part.tool)
+    const inputCode = resolveGuestToolInputCode(presentation?.inputCode, input);
+    const hideToolInputPreview = presentation?.hideInputPreview === true
+        || isOpenChamberTool(part.tool)
         || showTodoList
         || (opencodeResult !== null && !showRawToolAnswer)
         || isPatchTool(part.tool)
@@ -135,7 +138,7 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
     );
 
     const inputTextContent = React.useMemo(() => {
-        if (!input || typeof input !== 'object' || Object.keys(input).length === 0) {
+        if (hideToolInputPreview || !input || typeof input !== 'object' || Object.keys(input).length === 0) {
             return '';
         }
 
@@ -148,8 +151,8 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
         }
 
         return formatInputForDisplay(input, part.tool);
-    }, [input, part.tool]);
-    const hasInputText = !hideToolInputPreview && inputTextContent.trim().length > 0;
+    }, [hideToolInputPreview, input, part.tool]);
+    const hasInputText = inputTextContent.trim().length > 0;
     const webSearchOutput = React.useMemo(
         () => (isWebSearchTool(part.tool) && state.status === 'completed' && hasStringOutput ? parseWebSearchOutput(outputString) : null),
         [hasStringOutput, outputString, part.tool, state.status],
@@ -305,21 +308,21 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
                 );
             }
 
-            const questionInput = input as { questions?: Array<{ question?: string; header?: string; options?: Array<{ label: string; description: string }>; multiple?: boolean }> } | undefined;
-            if (questionInput?.questions && Array.isArray(questionInput.questions) && questionInput.questions.length > 0) {
+            const questions = askedQuestions(input);
+            if (questions.length > 0) {
                 return renderScrollableBlock(
                     <div className="space-y-2">
-                        {questionInput.questions.map((q, index) => (
+                        {questions.map((q, index) => (
                             <div key={index} className="space-y-0.5">
                                 {q.header ? (
-                                    <div dir="auto" className="typography-micro text-muted-foreground">{coerceToText(q.header)}</div>
+                                    <div dir="auto" className="typography-micro text-muted-foreground">{q.header}</div>
                                 ) : null}
-                                <FormMarkdown content={coerceToText(q.question)} size="meta" className="text-foreground" />
-                                {Array.isArray(q.options) && q.options.length > 0 ? (
+                                <FormMarkdown content={q.question} size="meta" className="text-foreground" />
+                                {q.options.length > 0 ? (
                                     <div className="flex flex-col items-start gap-1 mt-0.5">
                                         {q.options.map((opt) => (
-                                            <span key={coerceToText(opt.label)} dir="auto" className="typography-micro max-w-full px-1.5 py-0.5 rounded oc-tile-inset text-muted-foreground [overflow-wrap:anywhere]">
-                                                {coerceToText(opt.label)}
+                                            <span key={opt.label} dir="auto" className="typography-micro max-w-full px-1.5 py-0.5 rounded oc-tile-inset text-muted-foreground [overflow-wrap:anywhere]">
+                                                {opt.label}
                                             </span>
                                         ))}
                                     </div>
@@ -515,6 +518,18 @@ export const ToolExpandedContent: React.FC<ToolExpandedContentProps> = React.mem
 
     return (
         <div className="relative space-y-2">
+            {inputCode ? renderScrollableBlock(
+                <div dir="ltr">
+                    <HighlightedCode
+                        {...inputCode}
+                        style={TOOL_COLLAPSED_CUSTOM_STYLE}
+                        codeStyle={CODE_TAG_PROPS.style}
+                        wrap
+                        preserveLineEndings
+                    />
+                </div>,
+                { maxHeightClass: 'max-h-60', className: 'tool-input-surface' },
+            ) : null}
             {isQuestionTool(part.tool) ? (
                 renderResultContent()
             ) : (

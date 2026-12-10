@@ -23,11 +23,12 @@ export interface SettingsChangeHandlers {
   onLastDirectoryChanged?: (directory: SettingsDocument[string]) => void;
   onOutboundProxyChanged?: (url: SettingsDocument[string]) => void;
   onClaudeUsageGuardSettingsChanged?: () => void;
+  onProjectsChanged?: (projects: SettingsDocument[string]) => Promise<void> | void;
 }
 
 export const createRuntimeSettingsApplier = ({
   onManagedPluginSettingsChanged, onMessageSearchEnabledChanged,
-  onPermissionDefaultModeChanged, onLastDirectoryChanged, onOutboundProxyChanged, onClaudeUsageGuardSettingsChanged,
+  onPermissionDefaultModeChanged, onLastDirectoryChanged, onOutboundProxyChanged, onClaudeUsageGuardSettingsChanged, onProjectsChanged,
 }: Required<SettingsChangeHandlers>) => async (previous: SettingsDocument, next: SettingsDocument, changedKeys: string[]) => {
   if (changedKeys.some((key) => MANAGED_PLUGIN_SETTING.test(key) || MANAGED_PLUGIN_SETTINGS_KEYS.has(key))) {
     await Promise.resolve(onManagedPluginSettingsChanged(next)).catch((error) => {
@@ -41,6 +42,11 @@ export const createRuntimeSettingsApplier = ({
   if (changedKeys.some((key) => CLAUDE_USAGE_GUARD_KEYS.has(key))) onClaudeUsageGuardSettingsChanged();
   if (changedKeys.includes('lastDirectory') && next.lastDirectory !== previous.lastDirectory) onLastDirectoryChanged(next.lastDirectory);
   if (changedKeys.includes('outboundProxyUrl')) onOutboundProxyChanged(next.outboundProxyUrl);
+  if (changedKeys.includes('projects') && !isDeepStrictEqual(next.projects, previous.projects)) {
+    await Promise.resolve(onProjectsChanged(next.projects)).catch((error) => {
+      console.warn('Failed to resolve project identities:', error?.message ?? error);
+    });
+  }
 };
 
 const SNAPSHOT_ATTEMPTS = 3;
@@ -84,8 +90,13 @@ export const createExternalSettingsReconciler = ({
     const values = sanitizeSettingsUpdate(Object.fromEntries(selectionKeys
       .filter((key) => Object.hasOwn(instance, key)).map((key) => [key, instance[key]])));
     for (const [key, value] of Object.entries(values)) {
-      fields[key] = { value, updatedAt: Date.now() };
-      changed = true;
+      if (value !== undefined) {
+        fields[key] = { value, updatedAt: Date.now() };
+        changed = true;
+      } else if (Object.hasOwn(fields, key)) {
+        delete fields[key];
+        changed = true;
+      }
     }
     if (fields.themeId && !profileKeys.includes('themeId') && profileKeys.some(isPaletteKey)) {
       delete fields.themeId;

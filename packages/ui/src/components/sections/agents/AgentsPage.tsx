@@ -1,11 +1,12 @@
 import React from 'react';
+import { captureDraftGuard } from '@/lib/settings/draft-guard';
 import { modelVariantNames } from '@/lib/modelVariants';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumberInput } from '@/components/ui/number-input';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui';
-import { useSettingsDirectory } from '@/hooks/useSettingsDirectory';
+import { hasSettingsCheckout, useSettingsDirectory } from '@/hooks/useSettingsDirectory';
 import { selectAgentsForDirectory, useAgentsStore, type AgentConfig, type AgentEntityEnvelope, type AgentMutationResult, type AgentRequest, type AgentRequestBody, type AgentScope, type AgentWithExtras } from '@/stores/useAgentsStore';
 import { useShallow } from 'zustand/react/shallow';
 import { ModelSelector } from './ModelSelector';
@@ -14,7 +15,7 @@ import { configuredAgentColor } from '@/lib/agentColors';
 import { useI18n } from '@/lib/i18n';
 import { formatModelSelection, parseModelIdentifier, parseModelSelection } from '@/lib/modelIdentifier';
 import { findCatalogModel } from '@/lib/opencode/model';
-import { useConfigStore } from '@/stores/useConfigStore';
+import { selectProvidersForDirectory, useConfigStore } from '@/stores/useConfigStore';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import {
   useAutosave,
@@ -29,9 +30,7 @@ import {
   SettingsStackedField,
   SettingsChipGroup,
   SETTINGS_NUMBER_INPUT_CLASS,
-  SETTINGS_SELECT_ROW_TRIGGER_CLASS,
   SETTINGS_ICON_BUTTON_CLASS,
-  SETTINGS_CUSTOM_TRIGGER_CLASS,
   SETTINGS_HELPER_CLASS,
 } from '@/components/sections/shared/SettingsSection';
 import {
@@ -69,7 +68,6 @@ const storedAgentColor = (stored: string | null | undefined): string => configur
 
 export const AgentsPage: React.FC = () => {
   const { t } = useI18n();
-  const providers = useConfigStore((state) => state.providers) as AgentVariantProvider[];
   const {
     selectedAgentName,
     getAgentByName,
@@ -91,6 +89,7 @@ export const AgentsPage: React.FC = () => {
   })));
 
   const settingsDirectory = useSettingsDirectory();
+  const providers = useConfigStore((state) => selectProvidersForDirectory(state, settingsDirectory)) as AgentVariantProvider[];
   const agents = useAgentsStore((state) => selectAgentsForDirectory(state, settingsDirectory));
   // SAFETY: the agents store attaches scope, group, path and legacy to every
   // entry it loads (`AgentWithExtras`); the editable fields are read from the
@@ -106,6 +105,7 @@ export const AgentsPage: React.FC = () => {
   const [mode, setMode] = React.useState<'primary' | 'subagent' | 'all'>('subagent');
   const [model, setModel] = React.useState('');
   const [variant, setVariant] = React.useState('');
+  const [editingCustomVariant, setEditingCustomVariant] = React.useState(false);
   const [steps, setSteps] = React.useState<number | undefined>(undefined);
   const [temperature, setTemperature] = React.useState<number | undefined>(undefined);
   const [topP, setTopP] = React.useState<number | undefined>(undefined);
@@ -151,12 +151,9 @@ export const AgentsPage: React.FC = () => {
   currentFieldsRef.current = currentFields;
 
   const variantOptions = React.useMemo(() => getVariantOptionsForModel(providers, model), [model, providers]);
-  const hasVariantOptions = variantOptions.length > 0;
-  const selectedVariantValue = variant || '__default';
-  const shouldUseVariantSelect = hasVariantOptions;
-  const variantSelectOptions = React.useMemo(() => (
-    variant && !variantOptions.includes(variant) ? [variant, ...variantOptions] : variantOptions
-  ), [variant, variantOptions]);
+  const showCustomVariant = Boolean(
+    editingCustomVariant || (model && variantOptions.length === 0) || (variant && !variantOptions.includes(variant)),
+  );
 
   React.useEffect(() => {
     if (!isNewAgent || !agentDraft) return;
@@ -381,15 +378,19 @@ export const AgentsPage: React.FC = () => {
     }
 
     setIsCreating(true);
+    const { runtimeActive, draftActive } = captureDraftGuard(agentDraft, () => useAgentsStore.getState().agentDraft);
     try {
       const result = await createAgent(buildConfig(agentName, baselinesRef.current.get(selectionKey)), settingsDirectory);
+      if (!draftActive()) return;
       if (result.ok) {
         setAgentDraft(null);
+        if (useAgentsStore.getState().selectedAgentName === selectedAgentName) setSelectedAgent(agentName);
         toast.success(t('settings.agents.page.toast.created'));
       } else {
         toast.error(t('settings.agents.page.toast.createFailed'));
       }
     } catch (error) {
+      if (!runtimeActive()) return;
       console.error('Error creating agent:', error);
       const message = error instanceof Error && error.message ? error.message : t('settings.agents.page.toast.saveUnexpectedError');
       toast.error(message);
@@ -463,7 +464,7 @@ export const AgentsPage: React.FC = () => {
                     <span>{t('settings.common.scope.global')}</span>
                   </div>
                 </SelectItem>
-                <SelectItem value="project">
+                <SelectItem value="project" disabled={!hasSettingsCheckout(settingsDirectory)}>
                   <div className="flex items-center gap-2">
                     <Icon name="folder" className="h-3.5 w-3.5" />
                     <span>{t('settings.common.scope.project')}</span>
@@ -538,8 +539,14 @@ export const AgentsPage: React.FC = () => {
         >
           <ModelSelector
             disabled={!formReady}
+            directory={settingsDirectory}
             providerId={parseModelIdentifier(model)?.providerId ?? ''}
             modelId={parseModelIdentifier(model)?.modelId ?? ''}
+            variant={variant}
+            onVariantChange={(value) => {
+              setVariant(value ?? '');
+              requestSave();
+            }}
             onChange={(providerId: string, modelId: string) => {
               if (providerId && modelId) {
                 setModel(`${providerId}/${modelId}`);
@@ -549,12 +556,10 @@ export const AgentsPage: React.FC = () => {
               setVariant('');
               requestSave();
             }}
-            className={SETTINGS_CUSTOM_TRIGGER_CLASS}
           />
         </SettingsFieldRow>
 
-        <SettingsFieldRow
-          settingsItem="agents.variant"
+        {showCustomVariant && <SettingsFieldRow
           label={t('settings.agents.page.field.variant')}
           info={(
             <div className="space-y-1">
@@ -563,54 +568,34 @@ export const AgentsPage: React.FC = () => {
             </div>
           )}
         >
-          {shouldUseVariantSelect ? (
-            <Select
-              value={selectedVariantValue}
-              onValueChange={(value) => {
-                setVariant(value === '__default' ? '' : value);
+          <Input
+            value={variant}
+            onChange={(event) => setVariant(event.target.value)}
+            onFocus={() => setEditingCustomVariant(true)}
+            onBlur={() => {
+              setEditingCustomVariant(false);
+              requestSave();
+            }}
+            placeholder={t('settings.agents.page.field.variantPlaceholder')}
+            className="h-8 w-40 rounded-md px-3"
+          />
+          {variant && (
+            <Button
+              size="sm"
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setVariant('');
                 requestSave();
               }}
+              className={SETTINGS_ICON_BUTTON_CLASS}
+              aria-label={t('settings.common.actions.clear')}
+              title={t('settings.common.actions.clear')}
             >
-              <SelectTrigger className={SETTINGS_SELECT_ROW_TRIGGER_CLASS}>
-                <SelectValue placeholder={t('settings.agents.page.field.variantPlaceholder')}>
-                  {(value) => value === '__default' ? t('chat.modelControls.default') : value}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__default">{t('chat.modelControls.default')}</SelectItem>
-                {variantSelectOptions.map((variantOption) => (
-                  <SelectItem key={variantOption} value={variantOption}>{variantOption}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <>
-              <Input
-                value={variant}
-                onChange={(event) => setVariant(event.target.value)}
-                placeholder={t('settings.agents.page.field.variantPlaceholder')}
-                disabled={!model && !variant}
-                className="h-8 w-40 rounded-md px-3"
-              />
-              {variant && (
-                <Button
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setVariant('');
-                    requestSave();
-                  }}
-                  className={SETTINGS_ICON_BUTTON_CLASS}
-                  aria-label={t('settings.common.actions.clear')}
-                  title={t('settings.common.actions.clear')}
-                >
-                  <Icon name="close" className="h-3.5 w-3.5" />
-                </Button>
-              )}
-            </>
+              <Icon name="close" className="h-3.5 w-3.5" />
+            </Button>
           )}
-        </SettingsFieldRow>
+        </SettingsFieldRow>}
 
         <SettingsFieldRow
           settingsItem="agents.temperature"
@@ -625,7 +610,7 @@ export const AgentsPage: React.FC = () => {
           <NumberInput
             value={temperature}
             fallbackValue={0.7}
-            onValueChange={setTemperature}
+            onValueChange={(next) => { setTemperature(next); requestSave(); }}
             onClear={() => {
               setTemperature(undefined);
               requestSave();
@@ -669,7 +654,7 @@ export const AgentsPage: React.FC = () => {
           <NumberInput
             value={topP}
             fallbackValue={0.9}
-            onValueChange={setTopP}
+            onValueChange={(next) => { setTopP(next); requestSave(); }}
             onClear={() => {
               setTopP(undefined);
               requestSave();
@@ -708,7 +693,7 @@ export const AgentsPage: React.FC = () => {
           <NumberInput
             value={steps}
             fallbackValue={20}
-            onValueChange={setSteps}
+            onValueChange={(next) => { setSteps(next); requestSave(); }}
             onClear={() => {
               setSteps(undefined);
               requestSave();

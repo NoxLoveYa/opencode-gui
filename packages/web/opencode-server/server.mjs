@@ -18,7 +18,7 @@ const OPENCODE_ARTIFACT = 'openchamber';
 
 const truthy = (value) => value === '1' || value?.toLowerCase() === 'true';
 
-const databasePath = (data) => {
+export const databasePath = (data = Global.Path.data) => {
   const filename = process.env.OPENCODE_DB ?? 'opencode.db';
   return filename === ':memory:' ? filename : path.resolve(data, filename);
 };
@@ -86,11 +86,6 @@ const serve = Effect.fnUntraced(function* (options) {
     fs: {
       filewatcher: !truthy(process.env.OPENCODE_FILEWATCHER_DISABLE ?? process.env.OPENCODE_DISABLE_FILEWATCHER),
       fff: process.env.OPENCODE_DISABLE_FFF === undefined ? process.platform !== 'win32' : !truthy(process.env.OPENCODE_DISABLE_FFF),
-    },
-    experimental: {
-      push: {
-        relays: process.env.OPENCODE_EXPERIMENTAL_PUSH_RELAYS?.split(','),
-      },
     },
   });
   const url = HttpServer.formatAddress(server.address);

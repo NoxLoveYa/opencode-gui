@@ -57,6 +57,10 @@ const createOpenCode = () => {
     unreported: new Set(),
     reportClock: 1_000_000,
     failPatch: new Set(),
+    // Pending inbox items per session, and shells by id for the shell route: an info, 'gone' (OpenCode no longer
+    // knows it) or null (the route fails).
+    inbox: {},
+    shells: {},
   };
   const withReport = (id, stored) => {
     const namespace = stored.metadata?.openchamber;
@@ -74,6 +78,14 @@ const createOpenCode = () => {
       return state.jobs === null ? json({ error: 'down' }, 503) : json({ data: state.jobs });
     }
     if (pathname === '/api/session/active') return json({ data: state.active });
+    const inbox = pathname.match(/^\/api\/session\/([^/]+)\/inbox$/);
+    if (inbox) return json({ data: state.inbox[decodeURIComponent(inbox[1])] ?? [] });
+    const shell = pathname.match(/^\/api\/shell\/([^/]+)$/);
+    if (shell) {
+      const info = state.shells[decodeURIComponent(shell[1])];
+      if (info === 'gone') return json({ _tag: 'ShellNotFoundError', message: 'Shell command not found' }, 404);
+      return info ? json({ location: { directory: '/repo' }, data: info }) : json({ error: 'down' }, 503);
+    }
     const synthetic = pathname.match(/^\/api\/session\/([^/]+)\/synthetic$/);
     if (synthetic && init.method === 'POST') {
       const status = state.syntheticStatus.shift();
@@ -342,6 +354,23 @@ describe('dispatch results runtime', () => {
     expect(openCode.state.synthetic).toHaveLength(1);
   });
 
+  it('frees the slot of a followed session as soon as it is archived, without waiting for another turn', async () => {
+    const { runtime, openCode, dataDir, emit } = await createRuntime();
+    openCode.state.sessions.ses_child.metadata = { openchamber: { kind: 'operator-child', parentID: 'ses_parent' } };
+    openCode.state.records.ses_child.push(user(11), assistant('First answer', 12), idle('succeeded', 13));
+    await runtime.register({ parentSessionId: 'ses_parent', sessionId: 'ses_child', dispatchedAt: 10, afterIdleId: null });
+    await vi.waitFor(() => expect(openCode.state.synthetic).toHaveLength(1));
+    await settle();
+    expect(runtime.pending()).toHaveLength(1);
+
+    openCode.state.sessions.ses_child.time = { archived: 500 };
+    emit({ type: 'session.archived', properties: { sessionID: 'ses_child' } });
+    await vi.waitFor(() => expect(runtime.pending()).toEqual([]));
+    await runtime.flush();
+    expect(JSON.parse(await fs.readFile(path.join(dataDir, 'dispatch-results.json'), 'utf8')).entries).toEqual([]);
+    expect(openCode.state.synthetic).toHaveLength(1);
+  });
+
   it('sends both answers when two turns of a followed session end before it is read', async () => {
     const { runtime, openCode } = await createRuntime();
     openCode.state.sessions.ses_child.metadata = { openchamber: { kind: 'operator-child', parentID: 'ses_parent' } };
@@ -363,13 +392,87 @@ describe('dispatch results runtime', () => {
     expect(openCode.state.synthetic[0].text).toContain('Recovered');
   });
 
-  it('at the limit refuses a new one-answer entry instead of dropping a session that reports back', async () => {
+  const answeredFollowers = (count, parentSessionId = 'ses_lead') => Array.from({ length: count }, (_, index) => ({
+    id: `dispatch-${index}`, parentSessionId, sessionId: `ses_worker${index}`, dispatchedAt: 100 + index, afterIdleId: `msg_i${String(index).padStart(3, '0')}`, follow: true,
+  }));
+  const storedIds = async (dataDir) => JSON.parse(await fs.readFile(path.join(dataDir, 'dispatch-results.json'), 'utf8')).entries.map((entry) => entry.id);
+
+  it('at the limit the oldest session that answered and is idle gives its place, and the new answer arrives', async () => {
     const dataDir = await makeDataDir();
-    const followers = Array.from({ length: 200 }, (_, index) => ({ id: `dispatch-${index}`, parentSessionId: 'ses_parent', sessionId: `ses_worker${index}`, dispatchedAt: index, afterIdleId: null, follow: true }));
+    const followers = answeredFollowers(200);
+    followers[1].awaitingTurn = true;
     await fs.writeFile(path.join(dataDir, 'dispatch-results.json'), JSON.stringify({ version: 1, entries: followers }));
-    const { runtime } = await createRuntime({ dataDir });
+    const { runtime, openCode, emit } = await createRuntime({ dataDir });
+    openCode.state.active = { ses_worker0: { type: 'busy' } };
+    openCode.state.sessions.ses_child.metadata = { openchamber: { kind: 'operator-child', parentID: 'ses_parent' } };
+    openCode.state.records.ses_child.push(idle('succeeded', 5), user(11));
+
+    const registered = await runtime.register({ parentSessionId: 'ses_parent', sessionId: 'ses_child', dispatchedAt: 700, afterIdleId: 'msg_i5' });
+
+    const kept = await storedIds(dataDir);
+    expect(kept).toHaveLength(200);
+    expect(kept).toEqual(expect.arrayContaining(['dispatch-0', 'dispatch-1', 'dispatch-3']));
+    expect(kept).not.toContain('dispatch-2');
+    expect(runtime.pending().map((entry) => entry.sessionId)).not.toContain('ses_worker2');
+
+    openCode.state.records.ses_child.push(assistant('Child answer', 12), idle('succeeded', 13));
+    emit({ type: 'session.status', properties: { sessionID: 'ses_child', status: { type: 'idle' } } });
+    await vi.waitFor(() => expect(openCode.state.synthetic).toEqual([expect.objectContaining({ sessionID: 'ses_parent', text: expect.stringContaining('Child answer') })]));
+    // Once its answer went out, the new session could give its place in turn; a new prompt to it takes that back.
+    const childEntry = () => runtime.pending().find((entry) => entry.sessionId === 'ses_child');
+    await vi.waitFor(() => expect(childEntry()).toMatchObject({ follow: true, afterIdleId: 'msg_i13' }));
+    expect(childEntry().awaitingTurn).toBeUndefined();
+    expect(await runtime.register({ parentSessionId: 'ses_parent', sessionId: 'ses_child', dispatchedAt: 800, afterIdleId: 'msg_i13' })).toEqual(registered);
+    expect(childEntry().awaitingTurn).toBe(true);
+    const stored = JSON.parse(await fs.readFile(path.join(dataDir, 'dispatch-results.json'), 'utf8')).entries;
+    expect(stored.find((entry) => entry.id === registered.id).awaitingTurn).toBe(true);
+  });
+
+  it('at the limit frees the session idle longest, skipping one this server is about to check and one another server changed', async () => {
+    const dataDir = await makeDataDir();
+    const followers = answeredFollowers(200);
+    followers[2].afterIdleId = 'msg_i999';
+    await fs.writeFile(path.join(dataDir, 'dispatch-results.json'), JSON.stringify({ version: 1, entries: followers }));
+    const { runtime, emit } = await createRuntime({ dataDir, quietMs: 60_000 });
+    await runtime.load();
+    emit({ type: 'session.status', properties: { sessionID: 'ses_worker0', status: { type: 'idle' } } });
+    const changedElsewhere = followers.map((entry) => (entry.id === 'dispatch-1' ? { ...entry, afterIdleId: 'msg_i001b' } : entry));
+    await fs.writeFile(path.join(dataDir, 'dispatch-results.json'), JSON.stringify({ version: 1, entries: changedElsewhere }));
+
+    await runtime.register({ parentSessionId: 'ses_parent', sessionId: 'ses_child', dispatchedAt: 700 });
+
+    const kept = await storedIds(dataDir);
+    expect(kept).toEqual(expect.arrayContaining(['dispatch-0', 'dispatch-1', 'dispatch-2']));
+    expect(kept).not.toContain('dispatch-3');
+  });
+
+  it('at the limit refuses the new entry while every session there still works or owes an answer', async () => {
+    const dataDir = await makeDataDir();
+    const followers = answeredFollowers(199, 'ses_parent').map((entry, index) => (index % 2 === 0 ? { ...entry, awaitingTurn: true } : entry));
+    const waiting = { id: 'dispatch-waiting', parentSessionId: 'ses_parent', sessionId: 'ses_child', dispatchedAt: 10, afterIdleId: 'msg_i5' };
+    await fs.writeFile(path.join(dataDir, 'dispatch-results.json'), JSON.stringify({ version: 1, entries: [waiting, ...followers] }));
+    const { runtime, openCode, emit } = await createRuntime({ dataDir });
+    openCode.state.active = Object.fromEntries(followers.filter((entry) => !entry.awaitingTurn).map((entry) => [entry.sessionId, { type: 'busy' }]));
+    openCode.state.records.ses_child.push(idle('succeeded', 5), user(11));
+
+    await expect(runtime.register({ parentSessionId: 'ses_other', sessionId: 'ses_new', dispatchedAt: 500 })).rejects.toThrow('too many');
+    expect(await storedIds(dataDir)).toHaveLength(200);
+
+    openCode.state.records.ses_child.push(assistant('Child answer', 12), idle('succeeded', 13));
+    emit({ type: 'session.status', properties: { sessionID: 'ses_child', status: { type: 'idle' } } });
+    await vi.waitFor(() => expect(openCode.state.synthetic).toEqual([expect.objectContaining({ sessionID: 'ses_parent', text: expect.stringContaining('Child answer') })]));
+  });
+
+  it('at the limit refuses the new entry when it cannot read what runs', async () => {
+    const dataDir = await makeDataDir();
+    await fs.writeFile(path.join(dataDir, 'dispatch-results.json'), JSON.stringify({ version: 1, entries: answeredFollowers(200) }));
+    const openCode = createOpenCode();
+    const serve = openCode.fetchImpl.getMockImplementation();
+    openCode.fetchImpl.mockImplementation((url, init) => (new URL(url).pathname === '/api/session/active' ? json({ error: 'down' }, 503) : serve(url, init)));
+    const { runtime } = await createRuntime({ dataDir, openCode });
+
     await expect(runtime.register({ parentSessionId: 'ses_parent', sessionId: 'ses_child', dispatchedAt: 500 })).rejects.toThrow('too many');
-    expect(runtime.pending()).toHaveLength(200);
+    expect(await storedIds(dataDir)).toHaveLength(200);
   });
 
   it('keeps following after settling an entry stored before targets existed', async () => {
@@ -503,7 +606,7 @@ describe('dispatch results runtime', () => {
   });
 
   describe('a child whose own background work still runs', () => {
-    const job = { kind: 'shell', sessionID: 'ses_child', status: 'running', command: 'bun run verify', time: { started: 1 } };
+    const job = { id: 'sh_verify', kind: 'shell', sessionID: 'ses_child', status: 'running', command: 'bun run verify', time: { started: 1 } };
     const start = async (overrides = {}) => {
       let clock = 1_000;
       const openCode = createOpenCode();
@@ -547,7 +650,7 @@ describe('dispatch results runtime', () => {
     });
 
     it('delivers at once when the child, its subagent or its workflow waits on an answer', async () => {
-      const subagent = { ...job, kind: 'subagent', childSessionID: 'ses_sub' };
+      const subagent = { ...job, id: 'job_sub', kind: 'subagent', childSessionID: 'ses_sub' };
       for (const [jobs, state] of [[[job], { asking: 'ses_child' }], [[subagent], { asking: 'ses_sub' }], [[job], { runs: [{ name: 'audit', state: 'awaiting-approval' }] }]]) {
         const { openCode, sent } = await start({ ownWorkSources: sourcesOf(state) });
         openCode.state.jobs = jobs;
@@ -818,7 +921,7 @@ describe('dispatch results runtime', () => {
   });
 
   describe('a child that states its status', () => {
-    const job = { kind: 'shell', sessionID: 'ses_child', status: 'running', command: 'bun run dev', time: { started: 1 } };
+    const job = { id: 'sh_dev', kind: 'shell', sessionID: 'ses_child', status: 'running', command: 'bun run dev', time: { started: 1 } };
     const waitingOnVerify = { state: 'waiting', summary: 'Verify is running', waitingFor: 'bun run verify', minutes: 20 };
     const start = async ({ jobs = [job], ...overrides } = {}) => {
       let clock = 1_000;
@@ -909,6 +1012,84 @@ describe('dispatch results runtime', () => {
       await reaches('ses_child', 1);
       expect(sentTo('ses_child')[0]).toMatchObject({ resume: true, metadata: { reason: 'nothing-runs' } });
       expect(sentTo('ses_child')[0].text).toContain('You reported waiting for: bun run verify, but nothing you started is running now');
+    });
+
+    describe('a wait bound to what it waits on', () => {
+      const build = { kind: 'shell', id: 'sh_build', label: 'bun run build', file: '/data/shell/sh_build.out', directory: '/repo' };
+      const buildJob = { id: 'sh_build', kind: 'shell', sessionID: 'ses_child', status: 'running', command: 'bun run build', time: { started: 1 } };
+      const bound = (...waitingOn) => ({ state: 'waiting', summary: 'Build running', waitingFor: 'the build', minutes: 20, waitingOn });
+      const startBound = async (report, overrides = {}) => {
+        const run = await start({ jobs: [buildJob], waitGraceMs: 30, ...overrides });
+        run.runtime.start();
+        run.openCode.state.shells.sh_build = { id: 'sh_build', status: 'running', file: build.file };
+        run.end(report, 'Started the build');
+        await run.reaches('ses_parent', 1);
+        await settle();
+        return run;
+      };
+
+      it('wakes the child once when its work ended without waking it, with the notice OpenCode left in its inbox', async () => {
+        const { openCode, sentTo, reaches, pass } = await startBound(bound(build));
+        openCode.state.jobs = [];
+        openCode.state.inbox.ses_child = [{ id: 'msg_notice', type: 'synthetic', payload: { text: 'BUILD-OK', metadata: { source: 'shell', jobID: 'sh_build', state: 'completed' } } }];
+        await settle();
+        expect(sentTo('ses_child')).toEqual([]);
+        pass(30);
+        await reaches('ses_child', 1);
+        expect(sentTo('ses_child')[0]).toMatchObject({ resume: true, metadata: { source: 'openchamber-check-in', reason: 'ended' } });
+        expect(sentTo('ses_child')[0].text).toBe([
+          'You reported waiting for: the build. Since then:',
+          "- shell sh_build (bun run build) ended (completed); OpenCode's notice with its result arrives with this message.",
+          'Take what you need from it and report where things stand.',
+        ].join('\n'));
+        pass(60_000);
+        await settle();
+        expect(sentTo('ses_child')).toHaveLength(1);
+        expect(sentTo('ses_parent')).toHaveLength(1);
+      });
+
+      it('tells the child a shell is gone when OpenCode still lists it running but no longer knows it, as after a restart', async () => {
+        const { openCode, sentTo, reaches, pass, listeners } = await startBound(bound(build));
+        openCode.state.shells.sh_build = 'gone';
+        for (const listener of listeners.status) listener({ type: 'connect' });
+        await settle();
+        pass(30);
+        await reaches('ses_child', 1);
+        expect(sentTo('ses_child')[0].text).toContain('- shell sh_build (bun run build) is gone: OpenCode no longer knows it and recorded no result. Its output file, if it survived: /data/shell/sh_build.out');
+      });
+
+      it('keeps waiting, and tells the child nothing, while what the wait is bound to cannot be read', async () => {
+        const { openCode, sentTo, pass, listeners } = await startBound(bound(build));
+        openCode.state.jobs = null;
+        openCode.state.shells.sh_build = null;
+        for (const listener of listeners.status) listener({ type: 'connect' });
+        for (let step = 0; step < 5; step += 1) {
+          pass(60_000);
+          await settle();
+        }
+        expect(sentTo('ses_child')).toEqual([]);
+        openCode.state.jobs = [buildJob];
+        openCode.state.shells.sh_build = { id: 'sh_build', status: 'running', file: build.file };
+        pass(60_000);
+        await settle();
+        expect(sentTo('ses_child')).toEqual([]);
+      });
+
+      it('wakes the child when a subagent it waits on stopped without reporting, and not while the subagent works', async () => {
+        const subagent = { kind: 'subagent', id: 'ses_sub', label: 'review' };
+        const subagentJob = { id: 'job_sub', kind: 'subagent', sessionID: 'ses_child', status: 'running', childSessionID: 'ses_sub', title: 'review', time: { started: 1 } };
+        const { openCode, sentTo, reaches, pass } = await startBound(bound(subagent), { jobs: [subagentJob] });
+        openCode.state.active = { ses_sub: { type: 'busy' } };
+        pass(60_000);
+        await settle();
+        expect(sentTo('ses_child')).toEqual([]);
+        // Stopped mid-task: OpenCode still lists its job as running, but the subagent is idle and nothing of it runs.
+        openCode.state.active = {};
+        await settle();
+        pass(30);
+        await reaches('ses_child', 1);
+        expect(sentTo('ses_child')[0].text).toContain('- subagent ses_sub (review) stopped without reporting: it is idle and nothing of it runs. Read its last reply with session.messages for ses_sub');
+      });
     });
 
     it('wakes the parent instead of a third check-in on one wait, then goes on following', async () => {

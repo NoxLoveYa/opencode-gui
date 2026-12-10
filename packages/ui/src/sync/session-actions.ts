@@ -1,14 +1,15 @@
 
 import { compact, partIds, type FilePart, type FormRequest, type Message, type Metadata, type ModelSelection, type Part, type PermissionRequest, type Session, type SyntheticMessage, type TextPart, type UserMessage } from "@/lib/opencode/model"
 import { compactHistoryFile, historyFilesForDraft } from "@/lib/opencode/history-image"
-import { readSubagentRun } from "@/lib/opencode/subagent-run"
+import { descendantRevertCutoff, revertTurns, stageRevertRemovingFolders, type RevertTurn } from "./revert-stage"
 import { attachmentBasename, withMissingCitations } from "@/lib/attachmentIdentity"
 import { isAutoModel } from "@/lib/routing/autoModel"
 import { Binary } from "./binary"
 import { dropSessionCaches } from "./session-cache"
-import { buildMetadataMergePatch, readForkMessages } from "./session-metadata-helpers"
+import { readForkMessages, updateSessionMetadataFromCurrent } from "./session-metadata-helpers"
 import { findLastCompletedTurnMessageId, forkAtTranscriptCut, readLastCompletedTurnCut, transcriptCutAfterMessage, transcriptCutForMessage } from "./transcript-cut"
 import { useSessionUIStore, type SentMessage } from "./session-ui-store"
+import { sessionReadDirectory } from "./session-read-directory"
 import { useSelectionStore } from "./selection-store"
 import {
   DEFERRED_ANSWER_LEAD_IN,
@@ -31,7 +32,6 @@ import type { ChildStoreManager } from "./child-store"
 import { computeSubtreeIds } from "./scoped-blocking-requests"
 import { withUserWorkTitle } from "@/lib/sessionWorkTitle"
 import { opencodeClient, type SyntheticContextInput } from "@/lib/opencode/client"
-import { withSessionMetadata } from "@/lib/opencode/projection"
 import { findMessagePageItem } from "@/lib/opencode/messagePaging"
 import { toJsonRecord } from "@/lib/opencode/json"
 import { ascendingId } from "@/lib/opencode/ids"
@@ -56,7 +56,6 @@ import { sessionEvents } from "@/lib/sessionEvents"
 import { fileTreeChanges } from "@/lib/fileTreeChanges"
 import {
   getOriginalSessionID,
-  getSessionMetadata,
   isReviewSession,
   withoutReviewSessionLink,
   type SessionMetadataRecord,
@@ -192,11 +191,8 @@ function dirStoreForDirectory(directory: string) {
 }
 
 export function dirStoreForSession(sessionId: string): { store: DirectoryStoreApi; directory?: string } {
-  const directory = getSessionDirectory(sessionId)
-  if (directory) {
-    return { store: dirStoreForDirectory(directory), directory }
-  }
-  return { store: dirStore(), directory: dir() }
+  const directory = sessionReadDirectory(sessionId, getSessionDirectory(sessionId) ?? null)
+  return directory ? { store: dirStoreForDirectory(directory), directory } : { store: dirStore(), directory: dir() }
 }
 
 export function getSessionLastAssistantModel(sessionId: string): { providerID: string; modelID: string } | null {
@@ -343,7 +339,7 @@ export async function moveSessionToDirectory(
   destinationDirectory: string,
   isCurrent?: () => boolean,
 ): Promise<string> {
-  const confirmed = await requestSessionMove(session.id, () => opencodeClient.moveSession(session.id, destinationDirectory))
+  const confirmed = await requestSessionMove(session.id, () => opencodeClient.moveSession(session.id, destinationDirectory, { fromDirectory: sourceDirectory }))
 
   if ((isCurrent && !isCurrent()) || confirmed) return confirmed ?? destinationDirectory
 
@@ -560,16 +556,10 @@ async function findSessionMessageById(sessionId: string, messageId: string, dire
   return found?.info ?? null
 }
 
-function descendantRevertCutoff(state: { session: readonly Session[] }, target: Message): number {
-  const run = readSubagentRun(target)
-  const child = run ? state.session.find((session) => session.id === run.childSessionID) : undefined
-  return child ? Math.min(child.time.created, target.time.created) : target.time.created
-}
-
-async function stageAndReadRevert(sessionId: string, messageId: string, directory: string | null | undefined, assertRuntime: () => void): Promise<{ session: Session; staged: NonNullable<Session["revert"]> }> {
+async function stageAndReadRevert(sessionId: string, messageId: string, turns: RevertTurn[], directory: string | null | undefined, assertRuntime: () => void): Promise<{ session: Session; staged: NonNullable<Session["revert"]> }> {
   const key = revertKey(sessionId)
   unreconciledReverts.add(key)
-  const staged = await opencodeClient.stageRevert(sessionId, messageId, { directory })
+  const staged = await stageRevertRemovingFolders(sessionId, messageId, turns, directory, assertRuntime)
   assertRuntime()
   const session = await opencodeClient.getSession(sessionId, directory)
   assertRuntime()
@@ -587,7 +577,7 @@ async function cascadeRevertToDescendants(descendants: DescendantSession[], cuto
       assertRuntime()
       const target = firstUserMessageAtOrAfter(messages, cutoff)
       if (!target) continue
-      const { session: reverted } = await stageAndReadRevert(session.id, target.id, directory, assertRuntime)
+      const { session: reverted } = await stageAndReadRevert(session.id, target.id, revertTurns(messages, target.time.created), directory, assertRuntime)
       mirrorSessionIntoLiveStores(reverted, directory)
     } catch (error) {
       assertRuntime()
@@ -1093,22 +1083,7 @@ export async function patchSessionMetadata(
   if (isStaleRuntime(expectedRuntimeKey)) throw new Error("runtime changed")
   const targetDirectory = directory ?? getSessionDirectory(sessionId)
   const current = await opencodeClient.getSession(sessionId, targetDirectory)
-  if (isStaleRuntime(expectedRuntimeKey)) throw new Error("runtime changed")
-  let currentMetadata = getSessionMetadata(current)
-  let result: Awaited<ReturnType<typeof requestSessionMetadataUpdate>>
-  for (let attempt = 1; ; attempt += 1) {
-    const patch = buildMetadataMergePatch(currentMetadata, updater(currentMetadata))
-    result = await requestSessionMetadataUpdate(sessionId, patch, targetDirectory, condition ? currentMetadata : undefined)
-    if (isStaleRuntime(expectedRuntimeKey)) throw new Error("runtime changed")
-    if (result.outcome === "unavailable" && result.status === 404 && condition === "preferred") {
-      result = await requestSessionMetadataUpdate(sessionId, patch, targetDirectory)
-    }
-    if (result.outcome !== "conflict") break
-    if (attempt >= 5) throw new Error("session metadata changed repeatedly")
-    currentMetadata = result.metadata
-  }
-  if (result.outcome !== "updated") throw new Error(`session metadata update failed: ${result.reason}`)
-  const updated = withSessionMetadata(current, result.metadata)
+  const updated = await updateSessionMetadataFromCurrent(current, targetDirectory, updater, () => isStaleRuntime(expectedRuntimeKey), condition)
   if (isStaleRuntime(expectedRuntimeKey)) throw new Error("runtime changed")
   useGlobalSessionsStore.getState().upsertSession(updated)
   const sessionDirectory = updated.directory || targetDirectory
@@ -2023,10 +1998,10 @@ function materializeConfirmedSendRecords(
 }
 
 
-export async function abortCurrentOperation(sessionId: string): Promise<void> {
+export async function abortCurrentOperation(sessionId: string, options?: { resume?: boolean }): Promise<void> {
   const { directory } = dirStoreForSession(sessionId)
   try {
-    await opencodeClient.abortSession(sessionId, directory)
+    await opencodeClient.abortSession(sessionId, directory, options)
   } catch (error) {
     console.error("[session-actions] abort failed", error)
   }
@@ -2566,7 +2541,7 @@ async function stageRevertToMessage(sessionId: string, messageId: string): Promi
 
   try {
     await cascadeRevertToDescendants(getDescendantSessions(sessionId), descendantRevertCutoff(latestState, targetMessage), assertRuntime)
-    const { session: revertedSession, staged } = await stageAndReadRevert(sessionId, revertMessageID, directory, assertRuntime)
+    const { session: revertedSession, staged } = await stageAndReadRevert(sessionId, revertMessageID, revertTurns(messages, targetMessage.time.created), directory, assertRuntime)
     const updated = [...store.getState().session]
     const idx = updated.findIndex((s) => s.id === sessionId)
     if (idx >= 0) {

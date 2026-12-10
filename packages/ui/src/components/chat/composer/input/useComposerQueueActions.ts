@@ -1,4 +1,5 @@
 import type { useI18n } from '@/lib/i18n';
+import { isChatActionUnavailable } from '@/components/connection/connectionRecovery';
 import type { useComposerSessionScope } from './useComposerSessionScope';
 import type { useComposerSendAvailability } from './useComposerSendAvailability';
 import type { useComposerSelection } from './useComposerSelection';
@@ -23,7 +24,7 @@ import { isSessionModelChosen } from '@/sync/session-selection';
 import { prepareUserMessageResume } from '@/sync/user-message-resume';
 import { attachedFilesForModel, AttachmentPathSaveError } from '@/sync/model-attachment-paths';
 import { useInputStore, type SyntheticContextPart } from '@/sync/input-store';
-import { useInlineCommentDraftStore } from '@/stores/useInlineCommentDraftStore';
+import { useInlineCommentDraftStore, type InlineCommentDraftTarget } from '@/stores/useInlineCommentDraftStore';
 import { useSnippetsStore } from '@/stores/useSnippetsStore';
 import { captureRuntimeInstance, getRuntimeKey } from '@/lib/runtime-switch';
 import { soundSignals } from '@/lib/sounds/signals';
@@ -47,6 +48,12 @@ import type { ChatInputProps } from './chatInputProps';
 import { collectInlineSkillMentions } from './composerMentionTokens';
 import { recordLinkedReferences } from './recordLinkedReferences';
 import { saveAttachmentsHeldForSend } from './saveAttachmentsHeldForSend';
+
+type QueuedContextOwner = {
+    runtimeKey: string;
+    inlineDraftTarget: InlineCommentDraftTarget | null;
+    updateReferences: (update: (current: ComposerReference[]) => ComposerReference[]) => void;
+};
 
 type Dependencies = {
     inlineContext: Pick<ReturnType<typeof useComposerInlineContext>, 'isMobileCommentOpen' | 'hasDrafts' | 'attachmentsToSend' | 'inlineDraftTarget' | 'consumeDrafts'>;
@@ -99,7 +106,7 @@ export function useComposerQueueActions({
     const { isMobile } = preferences;
 
     const handleQueueMessage = React.useCallback(async (startedInDraft?: string | null) => {
-        if (isMobileCommentOpen()) return;
+        if (isChatActionUnavailable() || isMobileCommentOpen()) return;
         const draftKey = chatDraftIdentity ? getChatDraftIdentityKey(chatDraftIdentity) : null;
         if (startedInDraft !== undefined && startedInDraft !== draftKey) return;
         if (largeTextPasteOffer) return;
@@ -107,6 +114,7 @@ export function useComposerQueueActions({
             void handleQueueMessageRef.current(draftKey);
             return;
         }
+        if (isChatActionUnavailable()) return;
         const sent = attachmentsToSend(getCurrentInputSnapshot().message);
         const held = await saveAttachmentsHeldForSend(chatDraftIdentity, messageQueueTarget?.directory ?? undefined, sent, t);
         if (held === 'stopped') return;
@@ -143,7 +151,7 @@ export function useComposerQueueActions({
             queueRuntimeKey,
             composerAttachments,
         );
-        if (readOnSendMentions.status === 'runtime-changed') return;
+        if (isChatActionUnavailable() || readOnSendMentions.status === 'runtime-changed') return;
         if (readOnSendMentions.status === 'failed') {
             toast.error(t('chat.chatInput.toast.attachNamedFailed', { name: readOnSendMentions.filename }));
             return;
@@ -155,7 +163,7 @@ export function useComposerQueueActions({
             extractedMentionAttachments,
             opencodeClient,
         );
-        if (!isQueueRuntime()) return;
+        if (!isQueueRuntime() || isChatActionUnavailable()) return;
         let attachmentsToQueue = [...composerAttachments, ...mentionAttachments];
         try {
             if (currentProviderId && currentModelId) {
@@ -269,7 +277,19 @@ export function useComposerQueueActions({
         if (currentSessionId) actionsNote?.commit(currentSessionId);
     }, [getCurrentInputSnapshot, currentSessionId, messageQueueTarget, inputMode, hasDrafts, guestCommands, attachmentsToSend, sanitizeAttachmentsForSend, prepareReadOnSendMentions, extractInlineFileMentions, mentionableAgents, availableSkills, consumePendingSyntheticParts, mailboxTarget, inlineDraftTarget, consumeDrafts, linkedReferences, scrollToLatest, clearAttachedFiles, chatDraftIdentity, setLinkedReferencesFor, updateLinkedReferencesFor, isMobile, isMobileCommentOpen, addToQueue, currentProviderId, currentModelId, currentAgentName, currentVariant, t, readSessionMentionsBeforeSend, sessionMentionsIn, referenceLinksIn, composerText, setMessage, waitForPendingAttachments, largeTextPasteOffer, projectActionsRef, handleSubmitRef, handleQueueMessageRef, confirmedMentionsRef, sendHeldByMissingFolderRef, composerRef]);
 
-    const restoreQueuedContext = React.useCallback((context: readonly QueuedContextPart[]) => {
+    const restoreQueuedContext = React.useCallback((
+        context: readonly QueuedContextPart[],
+        owner?: QueuedContextOwner,
+    ) => {
+        const updateReferences = owner?.updateReferences ?? updateLinkedReferences;
+        const restoreComment = (draft: NonNullable<ReturnType<typeof draftFromContextPayload>>) => {
+            const drafts = useInlineCommentDraftStore.getState();
+            if (!owner) {
+                if (inlineDraftTarget) drafts.addDraft(inlineDraftTarget, draft, { written: true });
+                return;
+            }
+            if (owner.inlineDraftTarget) drafts.restoreWrittenDraft({ ...owner.inlineDraftTarget, runtimeKey: owner.runtimeKey }, draft);
+        };
         const synthetic: SyntheticContextPart[] = [];
         const restored: Exclude<ComposerReference, { kind: 'shared-page' }>[] = [];
         const sharedPages: ComposerReference[] = [];
@@ -324,7 +344,16 @@ export function useComposerQueueActions({
                 if (payload.sourceLinks) reference.sourceLinks = payload.sourceLinks;
                 restored.push(reference);
             } else if (payload.kind === 'tracker-item') {
-                restored.push({ kind: 'tracker-item', provider: payload.provider, identifier: payload.identifier, title: payload.title, url: payload.url, contextText: part.text });
+                const reference: Extract<ComposerReference, { kind: 'tracker-item' }> = {
+                    kind: 'tracker-item',
+                    provider: payload.provider,
+                    identifier: payload.identifier,
+                    title: payload.title,
+                    url: payload.url,
+                    contextText: part.text,
+                };
+                if (payload.instance) reference.instance = payload.instance;
+                restored.push(reference);
             } else if (payload.kind === 'session') {
                 mentions.push({ kind: 'session', sessionId: payload.sessionId, title: payload.title, contextText: part.text });
             } else if (payload.kind === 'session-message') {
@@ -349,14 +378,12 @@ export function useComposerQueueActions({
                 });
             } else {
                 const draft = draftFromContextPayload(payload);
-                if (draft && inlineDraftTarget) {
-                    useInlineCommentDraftStore.getState().addDraft(inlineDraftTarget, draft, { written: true });
-                }
+                if (draft) restoreComment(draft);
             }
         }
         const chips: ComposerReference[] = [...restored, ...sharedPages];
         if (chips.length > 0) {
-            updateLinkedReferences((current) => withComposerReferences(current, chips));
+            updateReferences((current) => withComposerReferences(current, chips));
         }
         rememberSessionMentions(mentions);
         if (synthetic.length > 0) {
@@ -373,7 +400,9 @@ export function useComposerQueueActions({
                 const currentAttachments = useInputStore.getState().attachedFiles;
                 useInputStore.getState().setAttachedFiles([...currentAttachments, ...queued.attachments.map(withOriginalAttachment)]);
             }
-            setMessage(withMissingCitations(queued.content, queued.attachments ?? []));
+            const queuedText = withMissingCitations(queued.content, queued.attachments ?? []);
+            const draft = getCurrentInputSnapshot().message.replace(/\s+$/, '');
+            setMessage(draft.trim() ? `${draft}\n\n${queuedText}` : queuedText);
             if (queued.goal) useSessionGoalArmStore.getState().setArmed(true, queued.goal.objective ?? null);
             restoreQueuedContext(queued.context ?? []);
             setTimeout(() => {
@@ -383,10 +412,10 @@ export function useComposerQueueActions({
             console.warn('[queue] failed to take queued message for editing:', error);
             toast.error(t('chat.queuedMessage.toast.takeFailed'));
         });
-    }, [messageQueueTarget, queueActionScope, popQueuedToInput, restoreQueuedContext, t, setMessage, composerRef]);
+    }, [messageQueueTarget, queueActionScope, popQueuedToInput, restoreQueuedContext, t, getCurrentInputSnapshot, setMessage, composerRef]);
 
     const handleQueuedMessageSend = React.useCallback((messageId: string) => {
-        if (!messageQueueTarget) return;
+        if (!messageQueueTarget || isChatActionUnavailable()) return;
         const queue = useMessageQueueStore.getState();
         const pending = queue.capturePendingQueueItem(messageQueueTarget, messageId, queueActionScope.current ?? undefined);
         void handleSubmitRef.current({
@@ -396,6 +425,6 @@ export function useComposerQueueActions({
     }, [handleSubmitRef, messageQueueTarget, queueActionScope]);
 
     return {
-        handleQueueMessage, handleQueuedMessageEdit, handleQueuedMessageSend,
+        handleQueueMessage, handleQueuedMessageEdit, handleQueuedMessageSend, restoreQueuedContext,
     };
 }

@@ -7,11 +7,13 @@ import AssistantTextPart from '../parts/AssistantTextPart';
 import ReasoningPart from '../parts/ReasoningPart';
 import { isInvisibleText } from '@/lib/invisibleText';
 import { FadeInOnReveal } from '../FadeInOnReveal';
-import { SessionNoticeBlock } from '../SessionNoticeBlock';
-import { readSessionNoticePart } from '@/lib/opencode/session-notices';
+import { SessionNoticeBlock, SessionReportBlock } from '../SessionNoticeBlock';
+import { readSessionNoticePart, readSessionReportPart } from '@/lib/opencode/session-notices';
 import { StaticToolRow } from '../parts/ProgressiveGroup';
 import { isExpandableTool } from '../parts/toolRenderUtils';
 import { ShownToolCard } from '../parts/ShownToolCard';
+import { McpAppViews } from '../parts/McpAppViews';
+import { hasMcpAppViews } from '@/lib/opencode/mcp-apps';
 import { isShownInPlace } from '@/lib/opencode/tools';
 import { isToolRowShown } from '../../lib/turns/activityRows';
 import { MessageSliceContext } from '../messageSliceContext';
@@ -157,6 +159,17 @@ export const useAssistantRenderedParts = ({
                     continue;
                 }
 
+                const report = readSessionReportPart(toolPart);
+                if (report) {
+                    rendered.push(
+                        <FadeInOnReveal key={`report-${toolPart.id}`}>
+                            <SessionReportBlock report={report} blockId={toolPart.id} />
+                        </FadeInOnReveal>
+                    );
+                    i++;
+                    continue;
+                }
+
                 if (!isToolRowShown(toolPart)) {
                     i++;
                     continue;
@@ -182,6 +195,7 @@ export const useAssistantRenderedParts = ({
                             />
                         </FadeInOnReveal>
                     );
+                    if (hasMcpAppViews(toolPart)) rendered.push(<McpAppViews key={`mcp-app-${toolPart.id}`} part={toolPart} />);
                     i++;
                     continue;
                 }
@@ -204,6 +218,7 @@ export const useAssistantRenderedParts = ({
                         />
                     </FadeInOnReveal>
                 );
+                if (hasMcpAppViews(toolPart)) rendered.push(<McpAppViews key={`mcp-app-${toolPart.id}`} part={toolPart} />);
                 i++;
                 continue;
             }

@@ -3,7 +3,7 @@ import { attachmentHint, createRoutingRuntime, readOpenCodeKeys, requestTextOf, 
 import { resolveEffectiveConfig } from './store.js';
 import { excerptHead, excerptHeadTail, turnsToHistory } from './history.js';
 import { createJevClient, decidePermission, decideRouting } from './jev.js';
-import { classifierEndpoint, parseCustomEndpointUrl, resolveClassifier } from './classifier.js';
+import { classifierEndpoint, parseCustomEndpointUrl, readPinnedCustomEndpoint, resolveClassifier } from './classifier.js';
 
 const AUTO = { providerID: 'openchamber', id: 'auto' };
 const FALLBACK = { model: { providerID: 'anthropic', modelID: 'claude-sonnet-5' }, variant: 'medium' };
@@ -27,6 +27,7 @@ const makeRuntime = ({
   sessionAgents = {},
   // Tool calls by id, as the message the hook event names holds them; an Error makes the read fail.
   toolCalls = {},
+  afterAgentSwitch = null,
 } = {}) => {
   const events = [];
   const clock = { now: nowMs };
@@ -72,6 +73,7 @@ const makeRuntime = ({
       return sessionAgents[sessionId] ?? null;
     },
     isSessionWarm: (sessionId) => warmSessions.includes(sessionId),
+    afterAgentSwitch,
     readToolCall: async ({ id }) => {
       if (toolCalls instanceof Error) throw toolCalls;
       return toolCalls[id] ?? null;
@@ -491,6 +493,22 @@ describe('jev endpoint', () => {
 
     const keyless = await capture('custom', { customEndpoint: { url, model: 'jev-latest' } });
     expect(keyless.headers.authorization).toBeUndefined();
+
+    const decisionsUrl = 'https://gateway.example.com/v1/decisions';
+    let decisionsCall = null;
+    const decisionsFetch = async (callUrl, init) => {
+      decisionsCall = { url: callUrl, headers: init.headers, body: JSON.parse(init.body) };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ model: 'openai/gpt-5-mini', answers: [] }) };
+    };
+    await createJevClient({ fetchImpl: decisionsFetch }).ask(
+      { state: 'x', questions: {} },
+      classifierEndpoint('custom', { customEndpoint: { url: decisionsUrl, model: 'openai/gpt-5-mini', key: 'gw-key', format: 'decisions' } }),
+    );
+    expect(decisionsCall).toEqual({
+      url: decisionsUrl,
+      headers: { authorization: 'Bearer gw-key', 'content-type': 'application/json' },
+      body: { model: 'openai/gpt-5-mini', input: [{ role: 'user', content: [{ type: 'input_text', text: JSON.stringify('x') }] }], questions: [] },
+    });
   });
 });
 
@@ -598,7 +616,8 @@ describe('routeSend', () => {
       calls.push({ path: url.pathname, body: JSON.parse(body) });
       return new Response(null, { status: 204 });
     }));
-    const { runtime, jev } = makeRuntime({ answers: { category: { choice: 'hard', confidence: 0.97 } } });
+    const afterAgentSwitch = vi.fn(async () => { calls.push({ path: 'after the agent switch' }); });
+    const { runtime, jev } = makeRuntime({ answers: { category: { choice: 'hard', confidence: 0.97 } }, afterAgentSwitch });
 
     await runtime.routeSend({ sessionId: 's1', directory: '/repo', body: { answer: { plan: 'rewrite the scheduler' } } });
 
@@ -606,7 +625,9 @@ describe('routeSend', () => {
     expect(calls).toEqual([
       { path: '/api/session/s1/model', body: { model: { providerID: 'openai', id: 'gpt-6-astra', variant: 'high' } } },
       { path: '/api/session/s1/agent', body: { agent: 'plan' } },
+      { path: 'after the agent switch' },
     ]);
+    expect(afterAgentSwitch).toHaveBeenCalledWith('s1', '/repo');
   });
 });
 
@@ -788,6 +809,39 @@ describe('classifier pick', () => {
       const off = makeRuntime({ enterprise: true, pinned, classifierSource: 'off', answers: {} });
       expect(await off.runtime.describe()).toMatchObject({ jevAvailable: false, classification: { selected: 'off' } });
     });
+
+    it('reads pinned format from policy or env and treats an invalid format as System One', () => {
+      const fromFile = readPinnedCustomEndpoint({
+        platform: 'linux',
+        env: {},
+        readFile: () => JSON.stringify({
+          enterpriseMode: true,
+          jev: { url: 'https://gateway.company.test/v1/decisions', model: 'openai/gpt-5-mini', format: 'decisions' },
+        }),
+      });
+      expect(fromFile).toEqual({ url: 'https://gateway.company.test/v1/decisions', model: 'openai/gpt-5-mini', format: 'decisions' });
+
+      const fromEnv = readPinnedCustomEndpoint({
+        platform: 'linux',
+        env: {
+          OPENCHAMBER_JEV_URL: 'https://gateway.company.test/v1/decisions',
+          OPENCHAMBER_JEV_MODEL: 'openai/gpt-5-mini',
+          OPENCHAMBER_JEV_FORMAT: 'decisions',
+        },
+        readFile: () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); },
+      });
+      expect(fromEnv).toEqual({ url: 'https://gateway.company.test/v1/decisions', model: 'openai/gpt-5-mini', format: 'decisions' });
+
+      const invalidFormat = readPinnedCustomEndpoint({
+        platform: 'linux',
+        env: {
+          OPENCHAMBER_JEV_URL: 'https://gateway.company.test/v1/systemone',
+          OPENCHAMBER_JEV_FORMAT: 'bogus',
+        },
+        readFile: () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); },
+      });
+      expect(invalidFormat).toEqual({ url: 'https://gateway.company.test/v1/systemone', model: 'jev-latest' });
+    });
   });
 
   it('uses a Gemini key saved in OpenChamber before the Google key from OpenCode, and never shows it', async () => {
@@ -872,6 +926,28 @@ describe('classifier pick', () => {
     expect(store.writeClassifierSource).toHaveBeenCalledTimes(picksBefore);
   });
 
+  it('saves a custom endpoint with format decisions, omits absent format, and rejects unknown formats', async () => {
+    const { runtime, store } = makeRuntime({ answers: {} });
+    await runtime.setCustomEndpoint({ url: 'https://gateway.example.com/v1/decisions', model: 'openai/gpt-5-mini', format: 'decisions' });
+    expect(store.writeCustomEndpoint).toHaveBeenLastCalledWith({
+      url: 'https://gateway.example.com/v1/decisions',
+      model: 'openai/gpt-5-mini',
+      format: 'decisions',
+    });
+
+    await runtime.setCustomEndpoint({ url: 'https://jev.example.com/v1/systemone', model: 'jev-latest', format: null });
+    expect(store.writeCustomEndpoint).toHaveBeenLastCalledWith({
+      url: 'https://jev.example.com/v1/systemone',
+      model: 'jev-latest',
+    });
+
+    await expect(runtime.setCustomEndpoint({
+      url: 'https://jev.example.com/v1/systemone',
+      model: 'jev-latest',
+      format: 'xml',
+    })).rejects.toMatchObject({ status: 400 });
+  });
+
   it('refuses a custom endpoint without a URL or model, or with an unsafe URL, and saves nothing', async () => {
     const { runtime, store } = makeRuntime({ answers: {} });
     await expect(runtime.setCustomEndpoint({ url: 'https://jev.example.com', model: '' })).rejects.toMatchObject({ status: 400 });
@@ -951,6 +1027,10 @@ describe('describe', () => {
     const none = await makeRuntime({ token: null, answers: {} }).runtime.describe();
     expect(none.customEndpoint).toBeNull();
     expect(none.classification.sources.find((s) => s.id === 'custom')).toEqual({ id: 'custom', usable: false });
+
+    const decisionsEndpoint = { url: 'https://gateway.example.com/v1/decisions', model: 'openai/gpt-5-mini', format: 'decisions' };
+    const decisionsState = await makeRuntime({ token: null, classifierSource: 'custom', customEndpoint: decisionsEndpoint, answers: {} }).runtime.describe();
+    expect(decisionsState.customEndpoint).toEqual({ url: decisionsEndpoint.url, model: 'openai/gpt-5-mini', keyPresent: false, pinned: false, format: 'decisions' });
   });
 });
 
@@ -975,15 +1055,20 @@ describe('testClassifier', () => {
     expect(await off.runtime.testClassifier()).toEqual({ ok: false, reason: 'unavailable' });
   });
 
-  it('tests typed custom endpoint fields without saving them, reusing the saved key when the field is empty', async () => {
+  it('reuses the saved key only for the same classifier URL, for both previews and saves', async () => {
     const { runtime, jev, store } = makeRuntime({
       customEndpoint: { url: 'https://old.example/v1/decision', model: 'm', key: 'saved' },
       answers: { probe },
     });
-    const result = await runtime.testClassifier({ url: 'https://new.example/v1/decision', model: 'jev-x', key: '' });
+    const result = await runtime.testClassifier({ url: 'https://new.example/v1/decision', model: 'jev-x', key: '', format: 'decisions' });
     expect(result).toMatchObject({ ok: true, source: 'custom', model: 'jev-x' });
-    expect(jev.ask.mock.calls[0][1]).toMatchObject({ url: 'https://new.example/v1/decision', headers: { authorization: 'Bearer saved' } });
+    expect(jev.ask.mock.calls[0][1]).toMatchObject({ url: 'https://new.example/v1/decision', format: 'decisions' });
+    expect(jev.ask.mock.calls[0][1].headers).not.toHaveProperty('authorization');
+    await runtime.testClassifier({ url: 'https://old.example/v1/decision', model: 'jev-x' });
+    expect(jev.ask.mock.calls[1][1].headers.authorization).toBe('Bearer saved');
     expect(store.writeCustomEndpoint).not.toHaveBeenCalled();
+    await runtime.setCustomEndpoint({ url: 'https://new.example/v1/decision', model: 'jev-x' });
+    expect(store.writeCustomEndpoint).toHaveBeenCalledWith({ url: 'https://new.example/v1/decision', model: 'jev-x' });
   });
 
   it('refuses typed endpoints in enterprise mode', async () => {

@@ -21,6 +21,7 @@ const macosMajorRaw = readArgValue('--openchamber-macos-major');
 const macosMajor = Number.parseInt(macosMajorRaw, 10);
 const trayEnabled = process.platform !== 'darwin' || readArgValue('--openchamber-tray-enabled') !== '0';
 const nativeFrame = readArgValue('--openchamber-native-frame') === '1';
+const transparentWindow = readArgValue('--openchamber-transparent-window') === '1';
 
 const currentOrigin = (() => {
   try {
@@ -86,6 +87,7 @@ contextBridge.exposeInMainWorld('__OPENCHAMBER_ELECTRON__', {
   arch: process.arch,
   trayEnabled,
   nativeFrame,
+  transparentWindow,
 });
 
 contextBridge.exposeInMainWorld('__OPENCHAMBER_PLATFORM__', process.platform);
@@ -160,15 +162,15 @@ ipcRenderer.on('openchamber:relay-dev-tunnel-connect', (event, payload) => {
   if (!isLocalPage || !payload || typeof payload.connectionId !== 'string' || !event.ports?.[0]) return;
   const port = event.ports[0];
   relayDevTunnelPorts.set(payload.connectionId, port);
-  const spaceId = payload.spaceId ?? null;
+  const upstream = typeof payload.upstream === 'string' ? payload.upstream : 'host';
   port.onmessage = (messageEvent) => relayDevTunnelHandler?.({
     connectionId: payload.connectionId,
     remotePort: payload.remotePort,
-    spaceId,
+    upstream,
     message: messageEvent.data,
   });
   port.start();
-  relayDevTunnelHandler?.({ connectionId: payload.connectionId, remotePort: payload.remotePort, spaceId, message: { type: 'connect' } });
+  relayDevTunnelHandler?.({ connectionId: payload.connectionId, remotePort: payload.remotePort, upstream, message: { type: 'connect' } });
 });
 
 const desktopBridge = {

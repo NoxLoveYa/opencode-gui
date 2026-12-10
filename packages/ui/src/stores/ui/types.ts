@@ -9,13 +9,15 @@ import type { TerminalShell } from '@/lib/api/types';
 import type { PermissionMode } from '../utils/permissionAutoAccept';
 import type { ContextPanelMode, PluginContextPanelMode } from '@/lib/surfaces/modes';
 import type { MobileWorkspaceTab } from '@/lib/mobileWorkspaceTabs';
-import type { ContextZone, ContextZonePlacement, MovedZoneViews } from '@/lib/workspace/zones';
+import type { ContextZone, ContextZonePlacement, MovedZoneViews, RailDock } from '@/lib/workspace/zones';
 import type { WorkStatusPanelSectionId } from '@/components/chat/work-status/sections';
 import type { CommentLocationRequest } from '@/lib/commentLocation';
 import type { DesktopWindowMaterial } from '@/lib/desktop';
 import type { StateCreator } from 'zustand';
 
 export type PendingDiffScope = 'working' | 'staged' | 'turn' | 'branch' | 'commit' | 'pr';
+
+export type ParallelRunPlan = { projectRef: { id: string; path: string }; planId: string };
 
 type MermaidRenderingMode = 'svg' | 'ascii';
 
@@ -114,7 +116,7 @@ export interface UIStore {
 
   theme: 'light' | 'dark' | 'system';
   runOverviewKey: string | null;
-  parallelComposerRequest: { id: number; prompt: string } | null;
+  parallelComposerRequest: { id: number; prompt: string; isolate: boolean; plan: ParallelRunPlan | null } | null;
   isSidebarOpen: boolean;
   sidebarFoldedForExpandedZone: boolean;
   sidebarWidth: number;
@@ -156,6 +158,7 @@ export interface UIStore {
   pendingFileFocusPath: string | null;
   isMobile: boolean;
   isCommandPaletteOpen: boolean;
+  isFileContentSearchOpen: boolean;
   isHelpDialogOpen: boolean;
   isProjectActionsDialogOpen: boolean;
   isAboutDialogOpen: boolean;
@@ -192,6 +195,7 @@ export interface UIStore {
   sessionRecapEnabled: boolean;
   sessionSuggestionEnabled: boolean;
   sessionWorkEnabled: boolean;
+  sessionDoneHintEnabled: boolean;
   sessionWorkAutoDoneDays: number;
   sessionReviewOfferEnabled: boolean;
   sessionGoalEnabled: boolean;
@@ -207,6 +211,7 @@ export interface UIStore {
   fileEditorWrapLines: boolean;
   confirmFileTreeMove: boolean;
   layoutAnimations: boolean;
+  sidebarEdgePeekEnabled: boolean;
   openLinksInBrowserPanel: boolean;
   liveBrowserTabLimit: number;
   agentBrowserSharesLogins: boolean;
@@ -261,6 +266,7 @@ export interface UIStore {
   diffFileTreeWidth: number;
   walkthroughTocWidth: number;
   gitChangesViewMode: 'flat' | 'tree';
+  gitShowAllRepositories: boolean;
   lastGitPanelScope: Exclude<PendingDiffScope, 'staged'>;
   toolJsonViewMode: 'summary' | 'formatted' | 'raw';
   isTimelineDialogOpen: boolean;
@@ -275,6 +281,8 @@ export interface UIStore {
   questionsInChat: boolean;
 
   notifyOnCompletion: boolean;
+  notifyOnWorkDone: boolean;
+  notifyOnWaitingOnYou: boolean;
   notifyOnPullRequests: boolean;
   notifyOnError: boolean;
   notifyOnQuestion: boolean;
@@ -284,6 +292,8 @@ export interface UIStore {
     error: { title: string; message: string };
     question: { title: string; message: string };
     subtask: { title: string; message: string };
+    workDone: { title: string; message: string };
+    waitingOnYou: { title: string; message: string };
   };
 
   summarizeLastMessage: boolean;
@@ -316,6 +326,7 @@ export interface UIStore {
   agentWorkflowToolEnabled: boolean;
   agentWorkflowAutoApprove: boolean;
   agentWorkflowAutoApproveLeads: boolean;
+  leadsAutoCompact: boolean;
   isolatedSpacesEnabled: boolean;
   permissionDefaultMode: PermissionMode;
   agentMemoryFeatureAvailable: boolean;
@@ -339,6 +350,8 @@ export interface UIStore {
   showToolFileIcons: boolean;
   showTurnChangedFiles: boolean;
   keepEarlierReplies: boolean;
+  keepStepNotes: boolean;
+  expandAllSteps: boolean;
   timeFormatPreference: TimeFormatPreference;
   weekStartPreference: WeekStartPreference;
   desktopWindowControlsPosition: DesktopWindowControlsPosition;
@@ -402,6 +415,7 @@ export interface UIStore {
   setContextZoneSize: (zone: ContextZone, size: number) => void;
   setContextZoneExpandedChatSize: (zone: ContextZone, size: number) => void;
   moveContextSurfaceToZone: (mode: ContextPanelMode, zone: ContextZone) => void;
+  setContextRailDock: (dock: RailDock) => void;
   setWorkStatusSectionExpanded: (sectionId: string, expanded: boolean) => void;
   setMessageQueueExpanded: (expanded: boolean) => void;
   setWorkStatusScrollTop: (scrollTop: number) => void;
@@ -430,6 +444,7 @@ export interface UIStore {
   setIsMobile: (isMobile: boolean) => void;
   toggleCommandPalette: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
+  setFileContentSearchOpen: (open: boolean) => void;
   toggleHelpDialog: () => void;
   setHelpDialogOpen: (open: boolean) => void;
   setProjectActionsDialogOpen: (open: boolean) => void;
@@ -467,6 +482,7 @@ export interface UIStore {
   setSessionRecapEnabled: (value: boolean) => void;
   setSessionSuggestionEnabled: (value: boolean) => void;
   setSessionWorkEnabled: (value: boolean) => void;
+  setSessionDoneHintEnabled: (value: boolean) => void;
   setSessionWorkAutoDoneDays: (days: number) => void;
   setSessionReviewOfferEnabled: (value: boolean) => void;
   setSessionGoalEnabled: (value: boolean) => void;
@@ -484,6 +500,7 @@ export interface UIStore {
   setFileEditorWrapLines: (value: boolean) => void;
   setConfirmFileTreeMove: (value: boolean) => void;
   setLayoutAnimations: (value: boolean) => void;
+  setSidebarEdgePeekEnabled: (value: boolean) => void;
   setOpenLinksInBrowserPanel: (value: boolean) => void;
   setLiveBrowserTabLimit: (value: number) => void;
   setAgentBrowserSharesLogins: (value: boolean) => void;
@@ -550,6 +567,7 @@ export interface UIStore {
   setDiffFileTreeWidth: (width: number) => void;
   setWalkthroughTocWidth: (width: number) => void;
   setGitChangesViewMode: (mode: 'flat' | 'tree') => void;
+  setGitShowAllRepositories: (show: boolean) => void;
   setLastGitPanelScope: (scope: Exclude<PendingDiffScope, 'staged'>) => void;
   setToolJsonViewMode: (mode: 'summary' | 'formatted' | 'raw') => void;
   setRunOverviewKey: (runKey: string | null) => void;
@@ -568,6 +586,8 @@ export interface UIStore {
   setMobileKeepScreenAwake: (value: MobileKeepScreenAwake) => void;
   setQuestionsInChat: (value: boolean) => void;
   setNotifyOnCompletion: (value: boolean) => void;
+  setNotifyOnWorkDone: (value: boolean) => void;
+  setNotifyOnWaitingOnYou: (value: boolean) => void;
   setNotifyOnPullRequests: (value: boolean) => void;
   setNotifyOnError: (value: boolean) => void;
   setNotifyOnQuestion: (value: boolean) => void;
@@ -606,7 +626,7 @@ export interface UIStore {
   setOverviewFeatureAvailable: (value: boolean) => void;
   markAgentMemoryViewed: (key: string, viewedAt: number) => void;
   setProjectContextTab: (value: string) => void;
-  openProjectKnowledgePlan: (directory: string, projectContextId: string, planId: string) => void;
+  openProjectKnowledgePlan: (directory: string, projectContextId: string, planId: string) => void | 'forwarded';
   clearProjectKnowledgePlanRequest: () => void;
   setInputSpellcheckEnabled: (value: boolean) => void;
   setLargeTextPasteBehavior: (value: LargeTextPasteBehavior) => void;
@@ -622,6 +642,8 @@ export interface UIStore {
   setShowToolFileIcons: (value: boolean) => void;
   setShowTurnChangedFiles: (value: boolean) => void;
   setKeepEarlierReplies: (value: boolean) => void;
+  setKeepStepNotes: (value: boolean) => void;
+  setExpandAllSteps: (value: boolean) => void;
   setTimeFormatPreference: (value: TimeFormatPreference) => void;
   setWeekStartPreference: (value: WeekStartPreference) => void;
   setDesktopWindowControlsPosition: (value: DesktopWindowControlsPosition) => void;
@@ -641,7 +663,7 @@ export interface UIStore {
   setViewPagerPage: (page: 'left' | 'center' | 'right') => void;
   toggleExpandedInput: () => void;
   setExpandedInput: (value: boolean) => void;
-  requestParallelComposer: (prompt?: string) => void;
+  requestParallelComposer: (prompt?: string, options?: { isolate?: boolean; plan?: ParallelRunPlan }) => void;
   consumeParallelComposerRequest: (id: number) => void;
   setReportUsage: (value: boolean) => void;
   setShortcutOverride: (actionId: string, combo: ShortcutCombo) => void;

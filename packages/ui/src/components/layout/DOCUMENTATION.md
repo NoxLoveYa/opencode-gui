@@ -7,6 +7,10 @@ frames, file tree, project-action controls and extension hosts. The tab store,
 its scopes and seeding belong to `stores/DOCUMENTATION.md`
 (`useSessionTabsStore`); surface implementations own their content and editors.
 
+## Project knowledge on a machine
+
+Project knowledge in a machine session uses the same Git identity match as the session's project icon. The hub reads and writes the matched project's notes, todos and plans in its existing store. The machine keeps its own knowledge; opening its session in the hub does not copy or overwrite either store.
+
 ## Context panel file tab menu
 
 The menu of a file tab in `ContextPanel.tsx` acts on the right-clicked tab,
@@ -18,6 +22,10 @@ client). VS Code does not mount `ContextPanel`, so it has no such menu.
 ## Context panel file tabs
 
 `ContextPanel` owns the open-file strip in each workspace zone. Its editor mounts `FilesView`, which has no tab row of its own. The file strip enables `SortableTabsStrip`'s `scrollWithWheel` option, so a regular vertical mouse wheel reaches tabs past either edge without changing the open file or showing a scrollbar. Other context panel tab modes keep their existing wheel behavior.
+
+## Context panel shared pages header
+
+The `pages` surface keeps its tab strip while the header has at least 24rem for it. Narrower, as on a phone, `ContextPagesHeader` shows one title in its place: the surface's name on the list, or a back arrow to the list and the open page's title. The switch is a container query on the header, so a narrow desktop panel gets the same and nothing re-renders on resize. Open pages stay tabs underneath and reachable from the list, which shows every received page.
 
 ## Context panel window
 
@@ -78,6 +86,9 @@ new-session draft decline it.
   rather than ending in an ellipsis, which read as clutter next to the state
   mark. Only the wrapper clips the title. Its mask has vertical room for the
   letter tails, offset by a negative margin so the title stays centered.
+- The tabs sit in one content element inside the scroller that clips to their
+  width. A dragged tab's translate would otherwise widen the scroll range, and
+  the strip's edge auto-scroll would keep moving the bar into empty space.
 - The running or unread mark sits at the tab's end and takes room only while
   shown. The project icon sits at the start; on hover or keyboard focus the
   close button takes its slot, so the tab reserves no room for a control.
@@ -146,7 +157,10 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
   current owner releases it. Bookkeeping updates precede reentrant store writes.
 - Cross-window synchronization adopts placement without changing what each
   window has open. A save lacking placement carries no placement update, so
-  older clients cannot reset another window's moves.
+  older clients cannot reset another window's moves. A window follows the
+  newest stored save, not the event's copy, and adopts it without saving it
+  back, so two windows that saved conflicting moves settle on the later one
+  instead of trading them forever.
 - The right slot interpolates one width for the context panel and work-status
   card. Card eligibility is calculated while the panel is closed too, so opening
   has its final destination immediately. Gutters belong to card margins and
@@ -332,6 +346,9 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
   bootstrap catches up with connection state posted before listener registration
   and completes only after live provider and agent loads; persisted catalogs
   cannot mark a cold start complete.
+- With VS Code session tabs enabled, the sidebar uses the compact session list
+  at every width and mounts no chat. The editor chat waits for its own session
+  directory before selecting the restored session or a notification's reply.
 
 ## Decisions
 
@@ -447,6 +464,15 @@ drag through the header. Tab controls keep their no-drag class for the header's
 gesture handler; open dialogs and menus turn the gap regions off like the
 header's.
 
+### Why the tab strip clips its content and not only its viewport
+
+A dragged tab is translated inside the scroller, and that translate counts
+toward the scroller's scrollable overflow. Edge auto-scroll then chased it:
+scrolling moved the tab further under the pointer, the tab's larger translate
+extended the range again, and the bar slid away indefinitely before snapping
+back on release. The tabs sit in one content element that clips to their own
+width, so the scroll range stays at the last tab and auto-scroll stops there.
+
 ### Why the lead mark sits before the title and not at the tab's end
 
 The one-line sidebar row puts the flag before the title, and the tab is a
@@ -491,7 +517,9 @@ Widths remain keyed by path while rows leave view so horizontal scroll cannot
 snap back. Width writes wait a frame outside ResizeObserver; row changes prune
 old paths and remeasure from the pane width, restoring clamped scroll before
 paint. Virtualization waits for its scroller, new rows use measured heights,
-and selected files reveal once after ancestors load and the tree is visible.
+and selected files reveal once after ancestors load and the tree is visible: a
+row already on screen keeps its position (a partly clipped one is nudged into
+view), while a row off screen lands centred.
 
 ### Why independent cached listings and not resetting the tree
 
