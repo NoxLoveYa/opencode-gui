@@ -23,7 +23,8 @@ export function reportHostViewerState(next: HostViewerState): void {
 
 export function isSurfaceAttended(): boolean {
   if (hostViewerState) return hostViewerState.windowFocused && hostViewerState.surfaceVisible
-  return document.hasFocus()
+  // No document, no one looking: a runtime without a page (a test, a worker) attends nothing.
+  return typeof document !== 'undefined' && document.hasFocus()
 }
 
 export function onHostSurfaceSeen(markSeen: () => void): () => void {

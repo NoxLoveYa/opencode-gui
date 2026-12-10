@@ -281,7 +281,7 @@ test('a one-line row in a zone of a session on another machine carries the machi
   const mark = host.querySelector('[aria-label="Machine: island-sideboard"]');
   expect(mark).not.toBeNull();
   expect(host.textContent?.indexOf('Add the login form')).toBeGreaterThan(-1);
-  expect(mark?.compareDocumentPosition(host.querySelector('.oc-title-rest') ?? host) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(mark?.compareDocumentPosition(host.querySelector('.typography-ui-label') ?? host) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 test('a detailed row of a session on another machine reads like the local row: machine mark, project, then the branch the machine reports', async () => {
@@ -308,6 +308,6 @@ test('a parent row of a session on another machine keeps its chevron and carries
   const mark = host.querySelector('[aria-label="Machine: island-sideboard"]');
   expect(mark).not.toBeNull();
   expect(host.textContent).not.toContain('island-sideboard');
-  expect(mark?.compareDocumentPosition(host.querySelector('.oc-title-rest') ?? host) ?? 0).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  expect(mark?.compareDocumentPosition(host.querySelector('.typography-ui-label') ?? host) ?? 0).toBe(Node.DOCUMENT_POSITION_PRECEDING);
 });
 
