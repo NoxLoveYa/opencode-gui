@@ -576,11 +576,12 @@ describe('tracker accounts', () => {
     await accounts.setHealth('ext-yt', key('u-1'), { state: 'needs-attention', reason: 'first' });
 
     const credentialPath = trackerAccountsPersistPath(dir);
-    const originalWrite = fs.writeFile.bind(fs);
-    const writeFile = vi.spyOn(fs, 'writeFile').mockImplementation((file, ...rest) => (
+    // The durable write creates its temp file through `open`, so that is where the disk fills.
+    const originalOpen = fs.open.bind(fs);
+    const writeFile = vi.spyOn(fs, 'open').mockImplementation((file, ...rest) => (
       String(file).startsWith(`${credentialPath}.tmp-`)
         ? Promise.reject(Object.assign(new Error('no space left'), { code: 'ENOSPC' }))
-        : originalWrite(file, ...rest)
+        : originalOpen(file, ...rest)
     ));
     await expect(accounts.connect('ext-yt', { instance: 'https://yt.example.com', account: mona, credential: token('fresh') })).rejects.toMatchObject({ code: 'ENOSPC' });
     await expect(accounts.activate('ext-yt', key('u-1'))).rejects.toMatchObject({ code: 'ENOSPC' });

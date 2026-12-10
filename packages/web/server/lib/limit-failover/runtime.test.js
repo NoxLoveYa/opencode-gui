@@ -434,7 +434,7 @@ describe('limit failover for Claude Agent', () => {
       registry.markExhausted(WORK.id, NOW + 3_600_000);
       registry.markExhausted(SPARE.id, NOW + 3_600_000);
 
-      await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'none' });
+      await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'none', exhausted: true });
     });
 
     it('shares nothing for other providers: an account of the same id elsewhere is not skipped', async () => {
@@ -535,7 +535,7 @@ describe('limit failover for Claude Agent', () => {
     const { claudeAccounts } = createClaude({ saved: [PERSO.id] });
     const { runtime } = createRuntime({ settings, claudeAccounts });
 
-    await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'none' });
+    await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'none', exhausted: true });
     expect(claudeAccounts.switchTo).not.toHaveBeenCalled();
   });
 

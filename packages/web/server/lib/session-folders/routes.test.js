@@ -82,10 +82,10 @@ describe('session folders routes', () => {
     let text;
     const store = createSessionFoldersStore({
       path, openchamberDataDir: '/data', now: () => 10,
-      fsPromises: {
+      fsPromises: handleFs({
         mkdir: async () => {}, unlink: async () => {}, rename: async () => {},
         readFile: async () => text ?? missingFile(), writeFile: async (_file, next) => { text = next; },
-      },
+      }),
     });
     const onChanged = vi.fn();
     const stop = store.subscribe(onChanged);
