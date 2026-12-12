@@ -2,7 +2,7 @@
   "name": "openchamber",
   "displayName": "OpenChamber",
   "description": "%extension.description%",
-  "version": "2.9.1",
+  "version": "2.10.0",
   "publisher": "fedaykindev",
   "private": true,
   "repository": {
@@ -316,6 +316,12 @@
           "default": "",
           "scope": "machine-overridable",
           "description": "%configuration.opencodeBinary.description%"
+        },
+        "openchamber.useSharedOpenCodeService": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "%configuration.useSharedOpenCodeService.description%"
         },
         "openchamber.openSessionsInEditorTabs": {
           "type": "boolean",

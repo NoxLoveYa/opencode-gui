@@ -96,6 +96,7 @@ export const createPreferenceActions: UIStoreSlice<
   | 'setShowSplitAssistantMessageActions'
   | 'setAllowPromptingSubagentSessions'
   | 'setSavePastedImagesAsFiles'
+  | 'setSnippetPickerEnabled'
   | 'setKeepModelOnAgentSwitch'
   | 'setReportUsage'
   | 'setShortcutOverride'
@@ -477,6 +478,10 @@ export const createPreferenceActions: UIStoreSlice<
 
   setSavePastedImagesAsFiles: (value) => {
     set({ savePastedImagesAsFiles: value });
+  },
+
+  setSnippetPickerEnabled: (value) => {
+    set({ snippetPickerEnabled: value });
   },
 
   setKeepModelOnAgentSwitch: (value) => {

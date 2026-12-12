@@ -61,6 +61,7 @@ export interface RemoteClient {
   proofDeviceId: string | null;
   issuedBy?: string | null;
   usable?: boolean;
+  agentsOff?: boolean;
 }
 
 export interface StoredClient extends Omit<RemoteClient, 'lastTransport'> {
@@ -151,6 +152,7 @@ export interface StoredInput extends ClientInput, PairingInput {
   denyAccountAccess?: unknown;
   denyAccountAccessScope?: unknown;
   denyHubAccess?: unknown;
+  agentsOff?: unknown;
   id?: unknown;
   tokenHash?: unknown;
   secretHash?: unknown;

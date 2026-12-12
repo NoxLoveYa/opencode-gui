@@ -19,6 +19,7 @@ import { FormDock } from '../FormDock';
 import { MessageSelectionBar } from '../messageSelection/MessageSelectionBar';
 import { useChatColumnActions } from '../chatColumnSession';
 import { ReadOnlyPromptBanner } from './ReadOnlyPromptBanner';
+import { ReadOnlySessionRows } from './ReadOnlySessionRows';
 import { FolderGoneMoveButton } from '../SessionFolderMissingRow';
 import { useFolderGone } from '@/lib/locations/folderPresence';
 import { nodeIdOfLocation } from '@/lib/locations/location';
@@ -113,6 +114,7 @@ const ReadOnlyComposer: React.FC<{
                 action={spaceArchiveName === null && outsideFolder && folderMissing
                     ? <FolderGoneMoveButton sessionId={sessionId} directory={outsideFolder} busy={sessionStatusType !== 'idle'} />
                     : null}
+                topRows={<ReadOnlySessionRows sessionId={sessionId} directory={directory} folderInBanner={outsideFolder !== null} />}
                 leading={recording ? (
                     <DictationStatusControls
                         view={recording.view}
@@ -148,7 +150,6 @@ export const ComposerSlot: React.FC<{
     sessionStatusType: string;
     active: boolean;
     scrollToBottomOnSend: () => void;
-    resumeToLatestInstant: () => void;
 }> = ({
     attachComposerSlot,
     floatingComposer,
@@ -172,7 +173,6 @@ export const ComposerSlot: React.FC<{
     sessionStatusType,
     active,
     scrollToBottomOnSend,
-    resumeToLatestInstant,
 }) => {
     const recordingSlot = React.useId();
     const { pinned } = useChatColumnActions();
@@ -233,7 +233,6 @@ export const ComposerSlot: React.FC<{
                             <ChatInput
                                 active={active}
                                 scrollToBottom={scrollToBottomOnSend}
-                                scrollToLatest={resumeToLatestInstant}
                                 draftPresentationExiting={draftPresentationExiting}
                             />
                         </div>

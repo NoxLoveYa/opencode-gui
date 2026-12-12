@@ -68,7 +68,7 @@ const uiStorePersistOptions = {
     if (version < 33) state.keepEarlierReplies = true;
 
     if (version < 30) {
-      state.chatWidth = state.wideChatLayoutEnabled === true ? 'wider' : 'default';
+      state.chatWidth = state.wideChatLayoutEnabled === true ? 'full' : 'default';
       delete state.wideChatLayoutEnabled;
     }
 
@@ -79,10 +79,6 @@ const uiStorePersistOptions = {
     if (version < 33) {
       state.desktopWindowMaterial = desktopWindowMaterialSchema.parse(state.desktopWindowMaterial);
       state.desktopWindowMaterialOpacity = desktopWindowMaterialOpacitySchema.parse(state.desktopWindowMaterialOpacity);
-    }
-
-    if (version < 32 && state.chatWidth === 'full') {
-      state.chatWidth = 'wider';
     }
 
     if (version < 21 && state.workStatusHiddenSectionsExplicit !== true) {
@@ -495,6 +491,7 @@ const uiStorePersistOptions = {
     showSplitAssistantMessageActions: state.showSplitAssistantMessageActions,
     allowPromptingSubagentSessions: state.allowPromptingSubagentSessions,
     savePastedImagesAsFiles: state.savePastedImagesAsFiles,
+    snippetPickerEnabled: state.snippetPickerEnabled,
     keepModelOnAgentSwitch: state.keepModelOnAgentSwitch,
     draftStartersVisible: state.draftStartersVisible,
     shortcutOverrides: state.shortcutOverrides,

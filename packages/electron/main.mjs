@@ -132,6 +132,8 @@ import { menuAccelerator, normalizeMenuShortcuts } from './menu-shortcuts.mjs';
 import { contextMenuItems, createCopyLinkMenuHook } from './context-menu-clipboard.mjs';
 import { cancelInterruptedDownloads } from './download-interrupt.mjs';
 import { createCopyMenuAction } from './menu-copy-action.mjs';
+import { createFileDownloadSink } from './file-download-sink.mjs';
+import { replaceFileWithRetry } from './windows-file-replace.mjs';
 import {
   CANARY_MIRROR_UPDATER_FEED,
   CANARY_UPDATER_FEED,
@@ -491,7 +493,7 @@ const prepareForQuit = () => {
 
   setDesktopKeepAwakeActive(false);
 
-  return Promise.all([flushRendererStorage(), shutdownBackgroundServices(), windowGeometryState.settled()]);
+  return Promise.all([flushRendererStorage(), fileDownloadSink.abortAll(), shutdownBackgroundServices(), windowGeometryState.settled()]);
 };
 
 const isLinuxPackageInstall = () => process.platform === 'linux'
@@ -2239,6 +2241,7 @@ const createAllowedBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig
     }),
   }));
   browserWindow.__ocLabel = label || nextWindowLabel();
+  fileDownloadSink.watchWindow(browserWindow.webContents);
   browserWindow.__ocRuntimeConfig = { ...runtimeConfig, apiBaseUrl: desktopApiBaseUrl, clientToken: desktopClientToken, requestHeaders: desktopRequestHeaders, runtimeKey: runtimeConfig.runtimeKey || (label === 'main' && !isLocalRuntimeUrl(desktopApiBaseUrl) && state.bootOutcome?.hostId ? `host:${state.bootOutcome.hostId}` : '') };
   browserWindow.__ocInitScript = buildInitScript(desktopLocalOrigin, state.bootOutcome, desktopApiBaseUrl, desktopClientToken, desktopRequestHeaders);
   browserWindow.__ocTitleBarOverlayEnabled = titleBarOverlayEnabled;
@@ -3452,10 +3455,17 @@ const trayLocaleRouter = createTrayLocaleRouter((locale) => state.trayController
 const clientTokenSharing = createClientTokenSharing({ readLocalServer: () => ({ url: state.localOrigin || state.sidecarUrl || '', clientToken: readDesktopLocalClientToken() }), readHostsConfig: readDesktopHostsConfig, writeHostsConfig: writeDesktopHostsConfig, appWindows: () => BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed() && isLocalSender(window.webContents)), emitToWindow });
 const contextWindows = createContextWindowController({ BrowserWindow, createBrowserWindow, nextWindowLabel, resolveRuntimeConfig: resolveMiniChatRuntimeConfig, mutateSettingsRoot, emitToWindow, isQuitting: () => state.quitRequested, isMainWindow: (browserWindow) => browserWindow === state.mainWindow, isBrowserPanelPopup: (browserWindow) => isBrowserPanelPopup(browserWindow), log });
 
-const handleInvoke = async (browserWindow, command, args = {}) => {
+const fileDownloadSink = createFileDownloadSink({
+  showSaveDialog: (browserWindow, options) => dialog.showSaveDialog(browserWindow || undefined, options),
+  getDefaultDir: () => { try { return app.getPath('downloads'); } catch { return os.homedir(); } },
+  replaceFile: replaceFileWithRetry,
+});
+
+const handleInvoke = async (browserWindow, command, args = {}, senderWebContents = null) => {
   if (command.startsWith('desktop_server_')) return serverServiceCommands(command, args);
   if (contextWindows.handles(command)) return contextWindows.invoke(browserWindow, command, args);
   if (browserPanelChallenges.handles(command)) return browserPanelChallenges.invoke(browserWindow, command, args);
+  if (fileDownloadSink.handles(command)) return fileDownloadSink.invoke(browserWindow, command, args, senderWebContents);
   if (remoteHosts.intercepts(browserWindow, command, args)) return remoteHosts.answer(command, args);
   switch (command) {
     case 'desktop_collect_local_diagnostics':
@@ -3826,25 +3836,6 @@ const handleInvoke = async (browserWindow, command, args = {}) => {
         width: image.getSize().width,
         height: image.getSize().height,
       };
-    }
-
-    case 'desktop_save_markdown_file': {
-      const defaultPath = typeof args.defaultFileName === 'string' ? args.defaultFileName.trim() : '';
-      if (!defaultPath) {
-        throw new Error('Default file name is required');
-      }
-
-      const content = typeof args.content === 'string' ? args.content : '';
-      const result = await dialog.showSaveDialog(browserWindow || undefined, {
-        defaultPath,
-        filters: [{ name: 'Markdown', extensions: ['md'] }],
-      });
-      if (result.canceled || !result.filePath) {
-        return null;
-      }
-
-      await fsp.writeFile(result.filePath, content, 'utf8');
-      return result.filePath;
     }
 
     case 'desktop_read_file': {
@@ -4891,6 +4882,7 @@ cancelInterruptedDownloads(app, session);
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'window') {
     guardAttachedWebviews(contents);
+    fileDownloadSink.watchWindow(contents);
     if (isPanelSession(contents.session)) browserPanelDriver.run(contents, 'emulate', { pageBackground: true }).catch(() => {});
     return;
   }
@@ -4949,7 +4941,7 @@ ipcMain.handle('openchamber:invoke', async (event, command, args) => {
   }
   const local = isLocalSender(event.sender);
   const browserWindow = BrowserWindow.fromWebContents(event.sender);
-  const result = await handleInvoke(browserWindow, command, args);
+  const result = await handleInvoke(browserWindow, command, args, event.sender);
   return !local && command === 'desktop_hosts_get' ? redactHostsConfigForRemote(result) : result;
 });
 
