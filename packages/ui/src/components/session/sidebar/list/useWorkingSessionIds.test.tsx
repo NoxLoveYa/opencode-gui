@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { Session } from '@/lib/opencode/model';
+import { replaceGlobalSessionStatusById } from '@/sync/global-session-status';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
+import type { SessionGroup, SessionNode } from '../types';
+import type { ProjectSection } from '../projects/sessionProjectRender';
+import type { SessionSidebarBlock } from '../sessionSidebarBlocks';
+import { installHookTestDom } from '../test-utils/testDom';
+import { useWorkingSessionIds } from './useWorkingSessionIds';
+
+// SAFETY: the hook only reads session identity.
+const node = (id: string): SessionNode => ({ session: { id } as Session, children: [], worktree: null });
+const section = (projectId: string, ids: string[]): ProjectSection => ({
+  project: { id: projectId, normalizedPath: `/${projectId}` },
+  groups: [{ id: 'main', label: 'main', branch: null, description: null, isMain: true, worktree: null, directory: `/${projectId}`, folderScopeKey: `/${projectId}`, sessions: ids.map(node) } satisfies SessionGroup],
+});
+
+const SECTIONS = [section('a', ['a-busy', 'a-idle']), section('b', ['b-busy'])];
+const BUSY = new Map([
+  ['a-busy', { status: { type: 'busy' as const }, directory: '/a' }],
+  ['b-busy', { status: { type: 'busy' as const }, directory: '/b' }],
+]);
+const PROJECTS_BLOCK: SessionSidebarBlock = { kind: 'projects' };
+const NONE: ReadonlySet<string> = new Set();
+
+type Options = Partial<Parameters<typeof useWorkingSessionIds>[0]>;
+
+const renderWorkingIds = async (options: Options): Promise<{ read: () => ReadonlySet<string> | undefined; unmount: () => Promise<void> }> => {
+  const dom = installHookTestDom();
+  const root = createRoot(dom.container);
+  let captured: ReadonlySet<string> | undefined;
+  const Harness = () => {
+    captured = useWorkingSessionIds({
+      sections: SECTIONS, blocks: [PROJECTS_BLOCK], timelineActive: false, collapsedProjects: new Set(['a']),
+      movedSessionIds: NONE, movedGroupKeys: NONE, dragging: false, singleProjectMode: false, showOnlyMainWorkspace: false,
+      ...options,
+    });
+    return null;
+  };
+  await act(async () => root.render(React.createElement(Harness)));
+  return {
+    read: () => captured,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      dom.restore();
+    },
+  };
+};
+
+const sorted = (ids: ReadonlySet<string> | undefined): string[] | undefined => (ids ? [...ids].sort() : undefined);
+
+describe('useWorkingSessionIds', () => {
+  beforeEach(() => {
+    replaceGlobalSessionStatusById(BUSY);
+    useSessionDisplayStore.setState({ showWorkingInCollapsedProjects: true });
+  });
+  afterEach(() => {
+    replaceGlobalSessionStatusById(new Map());
+    useSessionDisplayStore.setState({ showWorkingInCollapsedProjects: true });
+  });
+
+  test('lists the working sessions of the folded projects only', async () => {
+    const view = await renderWorkingIds({});
+    expect(sorted(view.read())).toEqual(['a-busy']);
+    await view.unmount();
+  });
+
+  test('passes nothing to the row model when the setting is off', async () => {
+    useSessionDisplayStore.setState({ showWorkingInCollapsedProjects: false });
+    const view = await renderWorkingIds({});
+    expect(view.read()).toBeUndefined();
+    await view.unmount();
+  });
+
+  test('passes nothing while a project or section is dragged, and in single-project or main-workspace views', async () => {
+    for (const options of [{ dragging: true }, { singleProjectMode: true }, { showOnlyMainWorkspace: true }]) {
+      const view = await renderWorkingIds(options);
+      expect(view.read()).toBeUndefined();
+      await view.unmount();
+    }
+  });
+
+  test('follows the setting while mounted', async () => {
+    const view = await renderWorkingIds({});
+    expect(sorted(view.read())).toEqual(['a-busy']);
+    await act(async () => useSessionDisplayStore.setState({ showWorkingInCollapsedProjects: false }));
+    expect(view.read()).toBeUndefined();
+    await view.unmount();
+  });
+
+  test('ignores projects whose header the sidebar does not draw', async () => {
+    const timeline = await renderWorkingIds({ timelineActive: true });
+    expect(sorted(timeline.read())).toEqual([]);
+    await timeline.unmount();
+
+    const claimed = await renderWorkingIds({ blocks: [{ kind: 'projects', excludedProjectIds: new Set(['a']) }] });
+    expect(sorted(claimed.read())).toEqual([]);
+    await claimed.unmount();
+  });
+
+  test('lists a project of a project group even in the timeline view', async () => {
+    const blocks: SessionSidebarBlock[] = [PROJECTS_BLOCK, { kind: 'project-group', id: 'g', name: 'G', projectIds: ['a'], hideWhenEmpty: false, preview: false }];
+    const view = await renderWorkingIds({ blocks, timelineActive: true });
+    expect(sorted(view.read())).toEqual(['a-busy']);
+    await view.unmount();
+  });
+});

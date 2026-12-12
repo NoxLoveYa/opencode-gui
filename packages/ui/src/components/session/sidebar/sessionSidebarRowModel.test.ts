@@ -6,6 +6,7 @@ import { getWorkFolderOwnerKey } from './sessions/sessionFolderIdentity';
 import type { SessionSidebarBlock } from './sessionSidebarBlocks';
 import { buildSessionSidebarRowModel, resolveSessionSidebarStickyHeader, runExpansionKey, type SessionSidebarActivityItem, type SessionSidebarGroupStatus, type SessionSidebarRowModelArgs, type SessionSidebarTimelineEntry, type SessionSidebarWorkEntry } from './sessionSidebarRowModel';
 import { deriveSessionRowBulkSelectAll } from './sessions/sessionRowOrder';
+import { selectBlockingBadgeSessions } from './sessions/sessionNodeItemUtils';
 import { buildMultiRunIndex } from '@/lib/multirun/runs';
 import { withMultiRunMembership } from '@/lib/multirun/identity';
 import { getPinnedSessionKey } from '@/lib/sessionPins';
@@ -1685,5 +1686,63 @@ describe('a collapsed project that lists its working sessions', () => {
   test('skips a session that a zone has moved out of the project', () => {
     const model = build(['busy-parent', 'busy-child'], (input) => { input.movedSessionIds = new Set(['busy-parent']); });
     expect(outline(model)).toEqual(['project-header']);
+  });
+
+  test('a working row keeps the children it does not list, so their badges still reach it', () => {
+    const model = build(['busy-parent'], (input) => { input.showSubagentSessions = false; });
+    const parent = model.rows.find((row) => row.kind === 'session');
+    if (parent?.kind !== 'session') throw new Error('no working row');
+    expect(outline(model)).toEqual(['project-header', 'busy-parent@0']);
+    expect(selectBlockingBadgeSessions(parent.node, true, '/repo', false).map((entry) => entry.sessionID).sort())
+      .toEqual(['busy-child', 'busy-parent', 'idle-child']);
+  });
+
+  describe('rows the open project draws the same way', () => {
+    const laneSession = (id: string): Session => ({
+      ...session(id),
+      metadata: withMultiRunMembership({}, {
+        version: 1, sessionID: id, group: { kind: 'id', id: '9f512893-6e63-4e49-a534-5de733ca103e' },
+        groupSlug: 'fix-auth', role: 'run', providerID: 'anthropic', modelID: 'claude', title: 'Fix auth',
+      }),
+    });
+    const lane = (id: string): SessionNode => ({ session: laneSession(id), children: [], worktree: null });
+    const runIndex = buildMultiRunIndex([laneSession('lane-1'), laneSession('lane-2')], () => '/repo');
+
+    test('the working lanes of a run share one run row, pinned open', () => {
+      const input = args([project([group([lane('lane-1'), node('idle-root'), lane('lane-2')])])]);
+      input.collapsedProjects = new Set(['project-a']);
+      input.runIndex = runIndex;
+      input.workingSessionIds = new Set(['lane-1', 'lane-2']);
+      const rows = buildSessionSidebarRowModel(input).rows;
+      expect(rows.map((row) => (row.kind === 'session' ? `${row.node.session.id}@${row.depth}` : row.kind))).toEqual(['project-header', 'run', 'lane-1@1', 'lane-2@1']);
+      expect(rows[1]).toMatchObject({ kind: 'run', expanded: true, childrenPinnedOpen: true, depth: 0 });
+    });
+
+    test('main-group working roots draw two-line when the open project\'s do, and their children do not', () => {
+      const input = args([project([group([node('busy-parent', [node('busy-child')])])])]);
+      input.collapsedProjects = new Set(['project-a']);
+      input.workingSessionIds = new Set(['busy-parent', 'busy-child']);
+      const detailedOf = (detailed: boolean) => {
+        input.detailedZoneRows = detailed;
+        return buildSessionSidebarRowModel(input).rows.flatMap((row) => (row.kind === 'session' ? [[row.node.session.id, row.detailed]] : []));
+      };
+      expect(detailedOf(true)).toEqual([['busy-parent', true], ['busy-child', false]]);
+      expect(detailedOf(false)).toEqual([['busy-parent', false], ['busy-child', false]]);
+    });
+
+    test('a worktree\'s working sessions, listed without its header, carry its branch', () => {
+      const input = args([project([
+        group([node('main-busy')]),
+        group([node('worktree-busy', [node('worktree-child')])], { id: 'feature', label: 'feature', branch: 'feature/x', isMain: false, directory: '/repo-feature', worktree: null }),
+      ])]);
+      input.collapsedProjects = new Set(['project-a']);
+      input.workingSessionIds = new Set(['main-busy', 'worktree-busy', 'worktree-child']);
+      const metaOf = Object.fromEntries(buildSessionSidebarRowModel(input).rows.flatMap((row) => (row.kind === 'session' ? [[row.node.session.id, row.secondaryMeta]] : [])));
+      expect(metaOf).toEqual({
+        'main-busy': null,
+        'worktree-busy': { branchLabel: 'feature/x' },
+        'worktree-child': { branchLabel: 'feature/x' },
+      });
+    });
   });
 });

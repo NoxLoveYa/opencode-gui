@@ -96,7 +96,7 @@ export type SessionSidebarRow =
   | (RowBase & { kind: 'session'; node: SessionNode; blockingBadgeSessionScopes?: readonly BlockingBadgeSessionScope[]; depth: number; ownsWork: boolean; projectId: string | null; ownerProjectId: string | null; groupDirectory: string | null; ownerKey: string | null; selectionScopeKey: string | null; archived: boolean; renderContext: SessionSidebarRenderContext; secondaryMeta: SessionSidebarActivityItem['secondaryMeta']; detailed?: boolean; expanded?: boolean; childrenPinnedOpen?: boolean; repeat?: boolean })
   | (RowBase & { kind: 'draft'; draft: SessionDraft; depth: number; projectId: string | null; mixed: boolean; detailed: boolean })
   | (RowBase & { kind: 'remote-session'; remote: RemoteSessionRef; depth: number; mixed: boolean })
-  | (RowBase & { kind: 'run'; run: MultiRunSummary; depth: number; laneNodes: readonly SessionNode[]; blockingSessionIds: readonly string[]; projectId: string | null; projectLabel: string | null; groupDirectory: string | null; renderContext: SessionSidebarRenderContext; expansionKey: string; expanded: boolean; detailed: boolean })
+  | (RowBase & { kind: 'run'; run: MultiRunSummary; depth: number; laneNodes: readonly SessionNode[]; blockingSessionIds: readonly string[]; projectId: string | null; projectLabel: string | null; groupDirectory: string | null; renderContext: SessionSidebarRenderContext; expansionKey: string; expanded: boolean; childrenPinnedOpen?: boolean; detailed: boolean })
   | (RowBase & { kind: 'empty'; emptyKind: 'sidebar' | 'search' | 'archived' | 'section' | 'section-loading' | 'section-failed'; depth?: number })
   | (RowBase & { kind: 'status'; status: SessionSidebarGroupStatus; group: SessionGroup; groupKey: string; depth?: number; flat?: boolean; detailed?: boolean })
   | (RowBase & { kind: 'show-control'; more: boolean; fewer: boolean; hiddenNodes: SessionNode[]; containerKey: string; currentCount: number; requestedCount: number; increment: number; depth?: number; flat?: boolean; detailed?: boolean })
@@ -395,7 +395,7 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
   };
   const appendRun = (entry: RunEntry, options: AppendOptions): void => {
     const expansionKey = runExpansionKey(options.renderContext, entry.run.key);
-    const expanded = args.expandedParents.has(expansionKey);
+    const expanded = options.pinChildrenOpen === true || args.expandedParents.has(expansionKey);
     const detailed = options.renderContext === 'timeline-mixed' || options.detailedRoots === true;
     const firstLaneId = entry.lanes[0]?.session.id;
     const meta = firstLaneId && options.getSecondaryMeta ? options.getSecondaryMeta(firstLaneId) : options.secondaryMeta;
@@ -417,6 +417,7 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
       renderContext: options.renderContext,
       expansionKey,
       expanded,
+      childrenPinnedOpen: options.pinChildrenOpen,
     });
     if (!expanded) {
       if (options.zoneScopeKey && options.indexedNodes) {
@@ -989,7 +990,10 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
       const nodes = pickWorkingNodes(group.sessions.filter((node) => !isMovedToZone(node.session.id)), working, args.showSubagentSessions ?? true)
         .sort((left, right) => compareNodes(left, right, pinned, args.sessionOrderIndex));
       if (nodes.length === 0) continue;
-      appendTrees(nodes, 0, {
+      const detailedWorks = args.detailedZoneRows === true && group.isMain === true;
+      const branchMeta = group.branch ? { branchLabel: group.branch } : undefined;
+      const secondaryMeta = group.isMain && !detailedWorks ? undefined : branchMeta;
+      appendSessions({
         nodes,
         containerKey: `${groupKey}:working`,
         projectId,
@@ -997,7 +1001,9 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
         selectionScopeKey: getGroupFolderOwnerKey(projectId, group),
         archived: false,
         renderContext: 'project',
-        getSecondaryMeta: secondaryMetaGetterOf(group, undefined),
+        detailedRoots: detailedWorks,
+        secondaryMeta,
+        getSecondaryMeta: secondaryMetaGetterOf(group, secondaryMeta),
         insideWork: isGroupWork(group),
         pinChildrenOpen: true,
       });

@@ -6,9 +6,11 @@ const pickFrom = (
   workingSessionIds: ReadonlySet<string>,
   showSubagentSessions: boolean,
 ): SessionNode[] => nodes.flatMap((node) => {
-  const children = pickFrom(listedChildren(node, showSubagentSessions), workingSessionIds, showSubagentSessions);
-  if (children.length === 0 && !workingSessionIds.has(node.session.id)) return [];
-  return [{ ...node, children }];
+  const listed = listedChildren(node, showSubagentSessions);
+  const picked = pickFrom(listed, workingSessionIds, showSubagentSessions);
+  if (picked.length === 0 && !workingSessionIds.has(node.session.id)) return [];
+  const unlisted = listed === node.children ? [] : node.children.filter((child) => !listed.includes(child));
+  return [{ ...node, children: [...picked, ...unlisted] }];
 });
 
 export const pickWorkingNodes = (

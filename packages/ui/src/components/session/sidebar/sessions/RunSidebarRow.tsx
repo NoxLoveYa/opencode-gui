@@ -52,6 +52,7 @@ type Props = {
   mixed: boolean;
   expansionKey: string;
   expanded: boolean;
+  childrenPinnedOpen?: boolean;
   alwaysShowActions: boolean;
   toggleParent: (key: string) => void;
 };
@@ -79,6 +80,7 @@ function RunSidebarRowComponent({
   mixed,
   expansionKey,
   expanded,
+  childrenPinnedOpen = false,
   alwaysShowActions,
   toggleParent,
 }: Props): React.ReactNode {
@@ -95,7 +97,7 @@ function RunSidebarRowComponent({
   const activityNodes = React.useMemo(() => [...laneNodes], [laneNodes]);
   const activityState = useCollapsedSessionActivityState({ nodes: activityNodes, blockingSessionIds });
   const activity = activityState ? <CollapsedActivityIndicator state={activityState} /> : null;
-  const expandable = laneNodes.length > 0;
+  const expandable = laneNodes.length > 0 && !childrenPinnedOpen;
   const [renaming, setRenaming] = React.useState(false);
   const [renameDraft, setRenameDraft] = React.useState('');
   const renameInputRef = React.useRef<HTMLInputElement>(null);

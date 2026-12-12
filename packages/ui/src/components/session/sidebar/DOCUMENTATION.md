@@ -2236,17 +2236,26 @@ bucket. The setting is `showWorkingInCollapsedProjects` (`sidebarShowWorkingInCo
 profile scope, on by default, Settings → Sessions → Sidebar); off, the project
 is the header alone. It applies wherever the project list renders: the
 desktop and web tree, VS Code and the grouped mobile list. The timeline view has no
-project headers, so it has no such rows.
+project headers, so it has no such rows and no work for them: only a project in a
+custom project group still has a header there.
+
+The rows are the ones the open project draws, minus its headers. Roots go through
+`appendSessions`, so a multi-run's working lanes share one run row, pinned open like
+the session rows (no chevron; it lists the working lanes only), and a main group's roots draw
+two-line when `detailedZoneRows` is on. A worktree's rows have no header to name it,
+so each carries the worktree's branch as its secondary meta.
 
 "Working" is the live state behind a row's running mark, not history:
 `useOpenTurnSessionIds` (`sessions/collapsedActivityState.ts`) answers it for the
 sessions of the collapsed projects from the status store, workflow runs,
 background commands and images, pull request watches and extension waits,
-with a parent counted open while a descendant is. `SessionProjectCollection`
-passes the result as `workingSessionIds`; the row model stays a pure function of
-its arguments. The hook subscribes only while the setting is on and a project is
-folded, and it is off while a project or section is being dragged (the model then
-folds every project, and a drag must not show their rows).
+with a parent counted open while a descendant is. `useWorkingSessionIds`
+(`list/useWorkingSessionIds.ts`) asks it only for the folded projects that draw a
+header, and `SessionProjectCollection` passes the result as `workingSessionIds`;
+the row model stays a pure function of its arguments. It subscribes only while the
+setting is on and such a project is folded, and answers nothing while a project or
+section is being dragged (the model then folds every project, and a drag must not
+show their rows).
 
 A child whose parent is idle is listed under that parent, which then shows as an
 idle row, rather than alone: a child row at depth 0 would lose the parent that
@@ -2254,7 +2263,9 @@ names its task and would not match what the open project shows. In practice a
 parent with a working child is open too, so it keeps its running mark; the idle
 case is a lineage the parent resolver does not know yet. `pickWorkingNodes`
 (`workingSessionNodes.ts`) keeps a node when it is working or a listed descendant
-is, with only those children. The rows nest open and cannot be folded
+is, with only those children it lists; the children it never lists (workflow agents,
+hidden subagents) stay on the node, because the row's badges, hidden-session
+highlight and Work membership read them there. The rows nest open and cannot be folded
 (`childrenPinnedOpen`: no chevron, children count as shown for badges, mobile
 likewise), so a nested child cannot be hidden from a list that exists to show it.
 Their keys (`<project>:<group>:working:session:<id>`) differ from the expanded

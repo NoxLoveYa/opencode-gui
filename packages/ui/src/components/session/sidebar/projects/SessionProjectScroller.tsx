@@ -564,7 +564,7 @@ function SessionProjectScrollerComponent({ model, view, actions }: SessionProjec
         run={row.run} depth={row.depth} laneNodes={row.laneNodes} blockingSessionIds={row.blockingSessionIds}
         detailed={row.detailed} mixed={row.renderContext === 'timeline-mixed' || row.renderContext === 'mixed-compact'}
         projectId={row.projectId} projectLabel={row.projectLabel}
-        expansionKey={row.expansionKey} expanded={row.expanded}
+        expansionKey={row.expansionKey} expanded={row.expanded} childrenPinnedOpen={row.childrenPinnedOpen}
         alwaysShowActions={view.alwaysShowActions}
         toggleParent={model.groupProps.toggleParent}
       />;
