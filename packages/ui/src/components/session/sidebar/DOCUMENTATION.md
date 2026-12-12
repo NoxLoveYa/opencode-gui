@@ -2224,6 +2224,53 @@ still rebuilds the derived indexes at a turn's start and end is the ordering
 store: a session going active and settling again publishes new ranks, and
 group order reads those ranks too.
 
+### Why a collapsed project lists the sessions that are working
+
+A project the user folded still lists, under its header, every session of that
+project whose turn is open now, as ordinary session rows (`appendWorkingSessions`
+in `sessionSidebarRowModel.ts`), each with its open children nested below. A row
+leaves when its session stops. Nothing else of the project shows: no idle
+session, no worktree header (a worktree's working sessions sit in the one flat
+list, in the main group's, then each worktree's order), no draft, no archived
+bucket. The setting is `showWorkingInCollapsedProjects` (`sidebarShowWorkingInCollapsedProjects`,
+profile scope, on by default, Settings → Sessions → Sidebar); off, the project
+is the header alone. It applies wherever the project list renders: the
+desktop and web tree, VS Code and the grouped mobile list. The timeline view has no
+project headers, so it has no such rows.
+
+"Working" is the live state behind a row's running mark, not history:
+`useOpenTurnSessionIds` (`sessions/collapsedActivityState.ts`) answers it for the
+sessions of the collapsed projects from the status store, workflow runs,
+background commands and images, pull request watches and extension waits,
+with a parent counted open while a descendant is. `SessionProjectCollection`
+passes the result as `workingSessionIds`; the row model stays a pure function of
+its arguments. The hook subscribes only while the setting is on and a project is
+folded, and it is off while a project or section is being dragged (the model then
+folds every project, and a drag must not show their rows).
+
+A child whose parent is idle is listed under that parent, which then shows as an
+idle row, rather than alone: a child row at depth 0 would lose the parent that
+names its task and would not match what the open project shows. In practice a
+parent with a working child is open too, so it keeps its running mark; the idle
+case is a lineage the parent resolver does not know yet. `pickWorkingNodes`
+(`workingSessionNodes.ts`) keeps a node when it is working or a listed descendant
+is, with only those children. The rows nest open and cannot be folded
+(`childrenPinnedOpen`: no chevron, children count as shown for badges, mobile
+likewise), so a nested child cannot be hidden from a list that exists to show it.
+Their keys (`<project>:<group>:working:session:<id>`) differ from the expanded
+project's, so folding or unfolding such a project has no header-to-rows motion
+(`findSessionSidebarDisclosure` needs the rows that follow the header to match),
+and the scroll anchor is not held either, because folding is the user's own
+change. A session starting or stopping under a folded project is not a user
+change, so the anchor keeps the viewport still.
+
+Rejected: a dot or count on the header only (the existing `collapsedNodes`
+indicator stays, but it cannot be opened); expanding the project while anything
+works (it undoes the user's fold and shows every idle session); keeping the
+children folded behind a chevron (the user would have to open each row to see the
+work the list is for); the rows' expansion kept in `expandedParents` (a fold
+state to keep in step with children that come and go).
+
 ## Machines
 
 The Projects tree lists registered projects. Sessions of a matching machine

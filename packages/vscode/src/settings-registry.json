@@ -421,6 +421,9 @@
       "scope": "profile",
       "perSurface": true
     },
+    "sidebarShowWorkingInCollapsedProjects": {
+      "scope": "profile"
+    },
     "sidebarWorktreeNameByBranch": {
       "scope": "profile"
     },

@@ -136,6 +136,37 @@ describe('useSessionDisplayStore animated activity', () => {
   });
 });
 
+describe('useSessionDisplayStore working sessions under collapsed projects', () => {
+  const hydrateWith = async (state: Partial<ReturnType<typeof useSessionDisplayStore.getState>>) => {
+    const initialState = useSessionDisplayStore.getState();
+    const originalStorage = useSessionDisplayStore.persist.getOptions().storage;
+    const stored = JSON.stringify({ version: 12, state });
+    useSessionDisplayStore.persist.setOptions({
+      storage: createJSONStorage<Partial<ReturnType<typeof useSessionDisplayStore.getState>>>(() => ({
+        getItem: () => stored,
+        setItem: () => undefined,
+        removeItem: () => undefined,
+      })),
+    });
+    try {
+      await useSessionDisplayStore.persist.rehydrate();
+      return useSessionDisplayStore.getState().showWorkingInCollapsedProjects;
+    } finally {
+      useSessionDisplayStore.persist.setOptions({ storage: originalStorage });
+      useSessionDisplayStore.setState(initialState);
+    }
+  };
+
+  test('is on by default and for stored state from before it existed', async () => {
+    expect(useSessionDisplayStore.getState().showWorkingInCollapsedProjects).toBe(true);
+    expect(await hydrateWith({ sidebarViewMode: 'projects' })).toBe(true);
+  });
+
+  test('keeps a stored choice to turn it off', async () => {
+    expect(await hydrateWith({ showWorkingInCollapsedProjects: false })).toBe(false);
+  });
+});
+
 describe('useSessionDisplayStore cached sections', () => {
   test('sections cached by an older build are read through the stored rules', async () => {
     const initialState = useSessionDisplayStore.getState();

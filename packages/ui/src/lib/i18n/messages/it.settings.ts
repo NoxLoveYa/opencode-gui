@@ -2987,6 +2987,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': "Nomi dei font, separati da virgole, ad es. Cascadia Mono, Microsoft YaHei",
   'settings.openchamber.visual.field.customFontAria': "Elenco di font personalizzati",
   'settings.openchamber.visual.field.customFontHint': "Separa i font di riserva con virgole. L'intero elenco può arrivare a 100 caratteri.",
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': "Mostra le sessioni in corso sotto i progetti compressi",
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': "Un progetto compresso mantiene elencate sotto il suo nome le sessioni che stanno lavorando in questo momento, con i loro subagenti in corso annidati sotto. Una riga scompare quando la sua sessione si ferma.",
   'settings.openchamber.defaults.field.showSubagents': "Mostra le sessioni dei subagenti",
   'settings.openchamber.defaults.field.showSubagentsInfo': "Elenca le sessioni create da un agente sotto la sessione che le ha create. Se disattivato, la riga padre mostra un badge quando una di esse ti sta aspettando, e il suo timer è il turno del padre. Il badge apre la sessione in attesa.",
   'settings.openchamber.defaults.field.showChats': "Mostra le chat nella barra laterale",

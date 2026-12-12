@@ -2968,6 +2968,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'أسماء الخطوط مفصولة بفواصل، مثل Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': 'قائمة الخطوط المخصصة',
   'settings.openchamber.visual.field.customFontHint': 'افصل الخطوط الاحتياطية بفواصل. يمكن أن تصل القائمة كاملة إلى 100 حرف.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'إظهار الجلسات العاملة تحت المشاريع المطوية',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'يُبقي المشروع المطوي الجلسات التي تعمل الآن مدرجة تحت اسمه، مع وكلائها الفرعيين العاملين متداخلين تحتها. يختفي الصف عندما تتوقف جلسته.',
   'settings.openchamber.defaults.field.showSubagents': 'إظهار جلسات الوكلاء الفرعيين',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'يعرض الجلسات التي ينشئها وكيل تحت الجلسة التي أنشأتها. عند الإيقاف، يُظهر صف الجلسة الأصلية شارة عندما تنتظرك إحداها، ويعرض مؤقّته دور الجلسة الأصلية نفسها. تفتح الشارة الجلسة التي تنتظرك.',
   'settings.openchamber.defaults.field.showChats': 'إظهار المحادثات في الشريط الجانبي',

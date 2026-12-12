@@ -96,6 +96,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
     renderContext = 'project',
     detailed = false,
     repeat = false,
+    childrenPinnedOpen = false,
     blockingBadgeSessionScopes: timelineBadgeSessionScopes,
     rowKey,
     dragKey,
@@ -143,7 +144,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
   const hasChildren = listedChildren(node, showSubagentSessions).length > 0;
   const isPinnedSession = isSessionPinned(pinnedSessionIds, sessionDirectory, session.id);
   const expansionKey = legacyContextKey;
-  const isExpanded = expandedParents.has(expansionKey);
+  const isExpanded = childrenPinnedOpen || expandedParents.has(expansionKey);
 
   const {
     isZombie,
@@ -283,10 +284,10 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
   const pinnedMark = isPinnedSession && !isSessionActionPending && !hidePinnedMarker ? <PinnedMark /> : null;
   const statusBeforeTitle = renderContext === 'project';
   const toggleSubsessions = () => toggleParent(expansionKey);
-  const treeChevron = hasChildren && !isTwoLineRow
+  const treeChevron = hasChildren && !isTwoLineRow && !childrenPinnedOpen
     ? <SessionTreeChevron expanded={isExpanded} onToggle={toggleSubsessions} />
     : null;
-  const leadToggle = isTwoLineRow && hasChildren
+  const leadToggle = isTwoLineRow && hasChildren && !childrenPinnedOpen
     ? <SessionLeadToggle expanded={isExpanded} onToggle={toggleSubsessions} />
     : null;
   const leadAvatar = getLeadAvatar(session);

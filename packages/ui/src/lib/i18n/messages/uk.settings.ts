@@ -3011,6 +3011,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'Назви шрифтів через кому, напр. Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': 'Список власних шрифтів',
   'settings.openchamber.visual.field.customFontHint': 'Розділяйте запасні шрифти комами. Увесь список може мати до 100 символів.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'Показувати активні сесії під згорнутими проєктами',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Згорнутий проєкт і далі перелічує під своєю назвою сесії, які працюють просто зараз, а їхніх працюючих субагентів вкладає нижче. Рядок зникає, коли сесія зупиняється.',
   'settings.openchamber.defaults.field.showSubagents': 'Показувати сесії субагентів',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'Показує сесії, які створює агент, під сесією, що їх створила. Коли вимкнено, рядок батьківської сесії показує значок, коли одна з них чекає на вас, а її таймер рахує хід самої батьківської сесії. Значок відкриває сесію, яка чекає.',
   'settings.openchamber.defaults.field.showChats': 'Показувати чати на бічній панелі',

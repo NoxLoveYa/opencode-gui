@@ -3011,6 +3011,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'フォント名をカンマ区切りで (例: Cascadia Mono, Microsoft YaHei)',
   'settings.openchamber.visual.field.customFontAria': 'カスタムフォントのリスト',
   'settings.openchamber.visual.field.customFontHint': '代替フォントはカンマで区切ります。リスト全体で 100 文字までです。',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': '折りたたんだプロジェクトの下に実行中のセッションを表示',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': '折りたたんだプロジェクトでも、現在実行中のセッションをプロジェクト名の下に表示し、実行中のサブエージェントをその下にネストします。セッションが停止すると、その行は消えます。',
   'settings.openchamber.defaults.field.showSubagents': 'サブエージェントのセッションを表示',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'エージェントが生成したセッションを、生成元のセッションの下に表示します。オフの場合、いずれかが応答を待っていると親セッションの行にバッジが表示され、タイマーは親セッション自身のターンを示します。バッジから待機中のセッションを開けます。',
   'settings.openchamber.defaults.field.showChats': 'サイドバーにチャットを表示',

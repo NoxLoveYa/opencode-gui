@@ -3002,6 +3002,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'Virgülle ayrılmış yazı tipi adları, ör. Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': 'Özel yazı tipi listesi',
   'settings.openchamber.visual.field.customFontHint': 'Yedek yazı tiplerini virgülle ayırın. Listenin tamamı en fazla 100 karakter olabilir.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'Daraltılmış projelerin altında çalışan oturumları göster',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Daraltılmış bir proje, şu anda çalışan oturumları adının altında listelemeye devam eder; çalışan alt ajanlar da bunların altında iç içe gösterilir. Oturum durduğunda satır kaybolur.',
   'settings.openchamber.defaults.field.showSubagents': 'Alt ajan oturumlarını göster',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'Bir ajanın oluşturduğu oturumları, onları oluşturan oturumun altında listeler. Kapalıyken biri sizi beklediğinde üst oturumun satırında bir rozet görünür ve sayaç üst oturumun kendi turunu gösterir. Rozet, bekleyen oturumu açar.',
   'settings.openchamber.defaults.field.showChats': 'Sohbetleri kenar çubuğunda göster',

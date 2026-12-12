@@ -2968,6 +2968,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'שמות גופנים מופרדים בפסיקים, למשל Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': 'רשימת גופנים מותאמת אישית',
   'settings.openchamber.visual.field.customFontHint': 'הפרידו גופני גיבוי בפסיקים. הרשימה כולה יכולה להכיל עד 100 תווים.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'הצג הפעלות פעילות מתחת לפרויקטים מכווצים',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'פרויקט מכווץ ממשיך להציג מתחת לשמו את ההפעלות שעובדות כרגע, כשסוכני המשנה הפעילים שלהן מקוננים מתחתיהן. שורה נעלמת כשההפעלה שלה נעצרת.',
   'settings.openchamber.defaults.field.showSubagents': 'הצג הפעלות של סוכני משנה',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'מציג את ההפעלות שסוכן יוצר תחת ההפעלה שיצרה אותן. כשכבוי, שורת הפעלת האב מציגה תג כשאחת מהן ממתינה לך, והטיימר שלה מודד את התור של הפעלת האב עצמה. התג פותח את ההפעלה שממתינה.',
   'settings.openchamber.defaults.field.showChats': 'הצגת צ\'אטים בסרגל הצד',

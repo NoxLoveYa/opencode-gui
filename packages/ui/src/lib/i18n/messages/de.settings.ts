@@ -3002,6 +3002,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'Schriftnamen, durch Kommas getrennt, z. B. Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': 'Liste eigener Schriften',
   'settings.openchamber.visual.field.customFontHint': 'Trenne Ersatzschriften durch Kommas. Die gesamte Liste darf bis zu 100 Zeichen lang sein.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'Laufende Sitzungen unter eingeklappten Projekten anzeigen',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Ein eingeklapptes Projekt listet die Sitzungen, die gerade arbeiten, unter seinem Namen auf, ihre laufenden Subagenten verschachtelt darunter. Eine Zeile verschwindet, sobald ihre Sitzung stoppt.',
   'settings.openchamber.defaults.field.showSubagents': 'Subagent-Sitzungen anzeigen',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'Listet die Sitzungen, die ein Agent erzeugt, unter der Sitzung auf, die sie erzeugt hat. Ausgeschaltet zeigt die Zeile der übergeordneten Sitzung ein Abzeichen, wenn eine davon auf dich wartet, und ihr Timer misst den eigenen Durchlauf der übergeordneten Sitzung. Das Abzeichen öffnet die Sitzung, die wartet.',
   'settings.openchamber.defaults.field.showChats': 'Chats in der Seitenleiste anzeigen',

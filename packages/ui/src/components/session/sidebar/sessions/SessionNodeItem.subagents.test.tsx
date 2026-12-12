@@ -169,6 +169,14 @@ test('a parent of spawned sessions keeps its expander while those sessions are l
   expect(expander()).not.toBeNull();
 });
 
+test('a parent listed with its working children pinned open has no expander, and its children show their own badge', async () => {
+  useSessionDisplayStore.setState({ showSubagentSessions: true });
+  await askPermissionOn('/project-a', 'ses_subagent');
+  await render({ ...rowProps(), childrenPinnedOpen: true });
+  expect(expander()).toBeNull();
+  expect(host.querySelector('[aria-label="Permission required. Opens the session that asks"]')).toBeNull();
+});
+
 test('a parent whose only children are spawned sessions has no expander while they are hidden', async () => {
   useSessionDisplayStore.setState({ showSubagentSessions: false });
   await render(rowProps());

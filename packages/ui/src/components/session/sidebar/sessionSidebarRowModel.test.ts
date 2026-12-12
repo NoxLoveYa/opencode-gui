@@ -1625,3 +1625,65 @@ describe('date headings in the list by time', () => {
     expect(keys(after)).toEqual(keys(before));
   });
 });
+
+describe('a collapsed project that lists its working sessions', () => {
+  const subagent = (id: string, parentID: string): SessionNode => ({ session: session(id, parentID), children: [], worktree: null });
+  const sections = (): ProjectSection[] => [project([
+    group([
+      node('busy-parent', [subagent('busy-child', 'busy-parent'), subagent('idle-child', 'busy-parent')]),
+      node('idle-root'),
+      node('idle-parent', [subagent('busy-under-idle', 'idle-parent')]),
+    ]),
+    group([node('worktree-busy'), node('worktree-idle')], { id: 'feature', label: 'feature', isMain: false, directory: '/repo-feature', worktree: null }),
+    group([node('archived-busy')], { id: 'archived', label: 'Archived', isMain: false, isArchivedBucket: true }),
+  ])];
+  const build = (working: readonly string[] | undefined, mutate: (input: SessionSidebarRowModelArgs) => void = () => undefined) => {
+    const input = args(sections());
+    input.collapsedProjects = new Set(['project-a']);
+    if (working) input.workingSessionIds = new Set(working);
+    mutate(input);
+    return buildSessionSidebarRowModel(input);
+  };
+  const outline = (model: ReturnType<typeof build>) => model.rows.map((row) => (row.kind === 'session' ? `${row.node.session.id}@${row.depth}` : row.kind));
+
+  test('lists each working session under the header with its working children nested, and no idle one', () => {
+    const model = build(['busy-parent', 'busy-child', 'worktree-busy']);
+    expect(outline(model)).toEqual(['project-header', 'busy-parent@0', 'busy-child@1', 'worktree-busy@0']);
+    const [, parent, child] = model.rows;
+    expect(parent).toMatchObject({ kind: 'session', expanded: true, childrenPinnedOpen: true, renderContext: 'project', ownsWork: true, projectId: 'project-a' });
+    expect(child).toMatchObject({ kind: 'session', childrenPinnedOpen: true, ownsWork: false });
+    expect(model.rows[0]).toMatchObject({ kind: 'project-header', collapsed: true });
+    expect(new Set(model.rows.map((row) => row.key)).size).toBe(model.rows.length);
+    expect(model.sessionById.get('busy-child')).toBeDefined();
+  });
+
+  test('a working child keeps its idle parent as the row it nests under', () => {
+    expect(outline(build(['busy-under-idle']))).toEqual(['project-header', 'idle-parent@0', 'busy-under-idle@1']);
+  });
+
+  test('rows leave when their sessions stop working', () => {
+    expect(outline(build(['busy-parent', 'busy-child']))).toEqual(['project-header', 'busy-parent@0', 'busy-child@1']);
+    expect(outline(build(['busy-parent']))).toEqual(['project-header', 'busy-parent@0']);
+    expect(outline(build([]))).toEqual(['project-header']);
+  });
+
+  test('shows the header alone when the mode is off, and for an archived session', () => {
+    expect(outline(build(undefined))).toEqual(['project-header']);
+    expect(outline(build(['archived-busy']))).toEqual(['project-header']);
+  });
+
+  test('keeps a working child out when subagent sessions are hidden', () => {
+    expect(outline(build(['busy-parent', 'busy-child'], (input) => { input.showSubagentSessions = false; }))).toEqual(['project-header', 'busy-parent@0']);
+  });
+
+  test('leaves an expanded project as it is', () => {
+    const open = (working?: readonly string[]) => build(working, (input) => { input.collapsedProjects = new Set(); });
+    expect(open(['busy-parent', 'busy-child']).rows).toEqual(open().rows);
+    expect(outline(open(['busy-parent']))).toContain('idle-root@0');
+  });
+
+  test('skips a session that a zone has moved out of the project', () => {
+    const model = build(['busy-parent', 'busy-child'], (input) => { input.movedSessionIds = new Set(['busy-parent']); });
+    expect(outline(model)).toEqual(['project-header']);
+  });
+});

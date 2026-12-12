@@ -114,6 +114,35 @@ const openTurnKeyWithin = (sessionIds: ReadonlySet<string>, candidates: Iterable
     .join('\n');
 };
 
+export const collectNodeSessionIds = (nodes: readonly SessionNode[]): ReadonlySet<string> => collectActivityIds(nodes).active;
+
+export const useOpenTurnSessionIds = (sessionIds: ReadonlySet<string>, enabled = true): ReadonlySet<string> => {
+  const activeOpen = useGlobalSessionStatusStore(React.useCallback((state) => (
+    enabled ? openTurnKeyWithin(sessionIds, state.activeSessionIds, []) : ''
+  ), [enabled, sessionIds]));
+  const workflowOpen = useWorkflowActivityStore(React.useCallback((state) => (
+    enabled ? openTurnKeyWithin(sessionIds, state.runningSessionIds, [activeOpen]) : ''
+  ), [activeOpen, enabled, sessionIds]));
+  const shellOpen = useBackgroundShellsStore(React.useCallback((state) => (
+    enabled ? openTurnKeyWithin(sessionIds, state.sessionIds, [activeOpen, workflowOpen]) : ''
+  ), [activeOpen, enabled, sessionIds, workflowOpen]));
+  const imageOpen = useBackgroundImagesStore(React.useCallback((state) => (
+    enabled ? openTurnKeyWithin(sessionIds, state.sessionIds, [activeOpen, workflowOpen, shellOpen]) : ''
+  ), [activeOpen, enabled, sessionIds, shellOpen, workflowOpen]));
+  const prWatchOpen = usePrWatchStore(React.useCallback((state) => (
+    enabled ? openTurnKeyWithin(sessionIds, state.bySession.keys(), [activeOpen, workflowOpen, shellOpen, imageOpen]) : ''
+  ), [activeOpen, enabled, imageOpen, sessionIds, shellOpen, workflowOpen]));
+  const extensionWaitOpen = useExtensionWaitsStore(React.useCallback((state) => (
+    enabled ? openTurnKeyWithin(sessionIds, state.bySession.keys(), [activeOpen, workflowOpen, shellOpen, imageOpen, prWatchOpen]) : ''
+  ), [activeOpen, enabled, imageOpen, prWatchOpen, sessionIds, shellOpen, workflowOpen]));
+  return React.useMemo(
+    () => (activeOpen || workflowOpen || shellOpen || imageOpen || prWatchOpen || extensionWaitOpen
+      ? new Set(splitOpenTurnKeys([activeOpen, workflowOpen, shellOpen, imageOpen, prWatchOpen, extensionWaitOpen]))
+      : EMPTY_IDS),
+    [activeOpen, extensionWaitOpen, imageOpen, prWatchOpen, shellOpen, workflowOpen],
+  );
+};
+
 export const useCollapsedSessionActivityState = ({
   nodes,
   blockingSessionIds,
@@ -124,28 +153,7 @@ export const useCollapsedSessionActivityState = ({
     () => (blockingSessionIds && blockingSessionIds.length > 0 ? new Set([...ids.active, ...blockingSessionIds]) : ids.active),
     [blockingSessionIds, ids.active],
   );
-  const activeOpen = useGlobalSessionStatusStore(React.useCallback((state) => (
-    enabled ? openTurnKeyWithin(ids.active, state.activeSessionIds, []) : ''
-  ), [enabled, ids.active]));
-  const workflowOpen = useWorkflowActivityStore(React.useCallback((state) => (
-    enabled ? openTurnKeyWithin(ids.active, state.runningSessionIds, [activeOpen]) : ''
-  ), [activeOpen, enabled, ids.active]));
-  const shellOpen = useBackgroundShellsStore(React.useCallback((state) => (
-    enabled ? openTurnKeyWithin(ids.active, state.sessionIds, [activeOpen, workflowOpen]) : ''
-  ), [activeOpen, enabled, ids.active, workflowOpen]));
-  const imageOpen = useBackgroundImagesStore(React.useCallback((state) => (
-    enabled ? openTurnKeyWithin(ids.active, state.sessionIds, [activeOpen, workflowOpen, shellOpen]) : ''
-  ), [activeOpen, enabled, ids.active, shellOpen, workflowOpen]));
-  const prWatchOpen = usePrWatchStore(React.useCallback((state) => (
-    enabled ? openTurnKeyWithin(ids.active, state.bySession.keys(), [activeOpen, workflowOpen, shellOpen, imageOpen]) : ''
-  ), [activeOpen, enabled, ids.active, imageOpen, shellOpen, workflowOpen]));
-  const extensionWaitOpen = useExtensionWaitsStore(React.useCallback((state) => (
-    enabled ? openTurnKeyWithin(ids.active, state.bySession.keys(), [activeOpen, workflowOpen, shellOpen, imageOpen, prWatchOpen]) : ''
-  ), [activeOpen, enabled, ids.active, imageOpen, prWatchOpen, shellOpen, workflowOpen]));
-  const openTurnIds = React.useMemo(
-    () => new Set(splitOpenTurnKeys([activeOpen, workflowOpen, shellOpen, imageOpen, prWatchOpen, extensionWaitOpen])),
-    [activeOpen, extensionWaitOpen, imageOpen, prWatchOpen, shellOpen, workflowOpen],
-  );
+  const openTurnIds = useOpenTurnSessionIds(ids.active, enabled);
   const running: CollapsedActivityState = openTurnIds.size > 0 ? 'active' : null;
   const outcome = useGlobalSessionsStore(React.useCallback((state): CollapsedActivityState => {
     if (!enabled) return null;

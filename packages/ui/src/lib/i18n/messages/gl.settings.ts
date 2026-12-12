@@ -2987,6 +2987,8 @@ export const settingsDict = {
   "settings.openchamber.visual.field.customFontPlaceholder": "Nomes de fontes separados por comas, p. ex. Cascadia Mono, Microsoft YaHei",
   "settings.openchamber.visual.field.customFontAria": "Lista de fontes personalizadas",
   "settings.openchamber.visual.field.customFontHint": "Separa as fontes alternativas con comas. A lista completa admite ata 100 caracteres.",
+  "settings.openchamber.defaults.field.showWorkingInCollapsedProjects": "Amosar as sesións en curso baixo os proxectos contraídos",
+  "settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo": "Un proxecto contraído mantén listadas baixo o seu nome as sesións que están a traballar agora, cos seus subaxentes en curso aniñados debaixo. Unha fila desaparece cando a súa sesión se detén.",
   "settings.openchamber.defaults.field.showSubagents": "Amosar as sesións de subaxentes",
   "settings.openchamber.defaults.field.showSubagentsInfo": "Lista as sesións que crea un axente baixo a sesión que as creou. Se está desactivado, a fila da sesión principal amosa unha insignia cando algunha te agarda, e o seu temporizador mide a quenda da propia sesión principal. A insignia abre a sesión que agarda.",
   "settings.openchamber.defaults.field.showChats": "Amosar os chats na barra lateral",

@@ -3001,6 +3001,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'Lettertypenamen, gescheiden door komma\'s, bijv. Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': 'Lijst met aangepaste lettertypen',
   'settings.openchamber.visual.field.customFontHint': 'Scheid reservelettertypen met komma\'s. De hele lijst mag maximaal 100 tekens lang zijn.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'Actieve sessies tonen onder ingeklapte projecten',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Een ingeklapt project blijft de sessies die nu bezig zijn onder zijn naam tonen, met hun actieve subagents eronder genest. Een rij verdwijnt zodra de sessie stopt.',
   'settings.openchamber.defaults.field.showSubagents': 'Subagent-sessies tonen',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'Toont de sessies die een agent aanmaakt onder de sessie die ze aanmaakte. Uitgeschakeld toont de rij van de bovenliggende sessie een badge wanneer er een op je wacht, en de timer meet de eigen beurt van de bovenliggende sessie. De badge opent de sessie die wacht.',
   'settings.openchamber.defaults.field.showChats': 'Chats in de zijbalk tonen',

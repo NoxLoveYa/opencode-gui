@@ -3011,6 +3011,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'Noms de polices séparés par des virgules, p. ex. Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': 'Liste de polices personnalisées',
   'settings.openchamber.visual.field.customFontHint': 'Séparez les polices de secours par des virgules. La liste entière peut compter jusqu’à 100 caractères.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'Afficher les sessions en cours sous les projets réduits',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Un projet réduit garde sous son nom les sessions qui travaillent en ce moment, avec leurs sous-agents en cours imbriqués en dessous. Une ligne disparaît quand sa session s’arrête.',
   'settings.openchamber.defaults.field.showSubagents': 'Afficher les sessions des sous-agents',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'Liste les sessions qu’un agent crée sous la session qui les a créées. Désactivé, la ligne de la session parente affiche un badge quand l’une d’elles vous attend, et son minuteur mesure le tour de la session parente elle-même. Le badge ouvre la session qui attend.',
   'settings.openchamber.defaults.field.showChats': 'Afficher les chats dans la barre latérale',

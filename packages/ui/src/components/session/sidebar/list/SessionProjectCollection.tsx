@@ -50,6 +50,7 @@ import { isWorkExpanded, type useSessionProjectViewState } from '../projects/use
 import { resolveSidebarGrouping, useSessionDisplayStore, useSidebarRowDisplay } from '@/stores/useSessionDisplayStore';
 import { holdOrder, rankByLatestActivity } from './projectSort';
 import { useExpandedParents } from '../sessions/useExpandedParents';
+import { collectGroupActivityNodes, collectNodeSessionIds, useOpenTurnSessionIds } from '../sessions/collapsedActivityState';
 import { getChatsRootFromDirectory, isChatDirectoryPath } from '@/lib/chatDirectories';
 import { useChatsRoot } from '@/hooks/useChatsRoot';
 import { isVSCodeWithoutWorkspace, sidebarOpensVSCodeSessionTabs } from '@/lib/vscodeBootstrap';
@@ -1110,6 +1111,14 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
   const rowCollapsedProjects = React.useMemo(() => (blockDrag
     ? new Set(orderedSectionsForRender.map((section) => section.project.id))
     : projectView.collapsedProjects), [blockDrag, orderedSectionsForRender, projectView.collapsedProjects]);
+  const listsWorkingUnderCollapsedProjects = useSessionDisplayStore((state) => state.showWorkingInCollapsedProjects)
+    && blockDrag === null && !singleProjectMode && !view.showOnlyMainWorkspace;
+  const collapsedProjectSessionIds = React.useMemo(() => (listsWorkingUnderCollapsedProjects
+    ? collectNodeSessionIds(orderedSectionsForRender
+      .filter((section) => projectView.collapsedProjects.has(section.project.id))
+      .flatMap((section) => collectGroupActivityNodes(section.groups, { projectId: section.project.id, movedSessionIds, movedGroupKeys })))
+    : EMPTY_IDS), [listsWorkingUnderCollapsedProjects, movedGroupKeys, movedSessionIds, orderedSectionsForRender, projectView.collapsedProjects]);
+  const workingSessionIds = useOpenTurnSessionIds(collapsedProjectSessionIds, collapsedProjectSessionIds.size > 0);
   const rowCollapsedActivities = React.useMemo(() => (blockDrag === 'section'
     ? new Set<string>(['chats', 'pinned', 'work', 'timeline', PROJECTS_CAPTION_COLLAPSE_KEY, ...visibleSections.flatMap((section) => (
       section.kind === 'custom' ? [sidebarSectionActivityKey(section.section.id)] : []))])
@@ -1141,6 +1150,7 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
     searchProjectById,
     homeDirectory: view.homeDirectory,
     collapsedProjects: rowCollapsedProjects,
+    workingSessionIds: listsWorkingUnderCollapsedProjects ? workingSessionIds : undefined,
     collapsedGroups,
     collapsedFolders: collapsedFolderIds,
     collapsedActivities: rowCollapsedActivities,
@@ -1164,7 +1174,7 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
     openNestedSessionId,
     runIndex,
     blocks: sidebarBlocks,
-  }), { temporary: blockDrag !== null, showSubagentSessions, liveSectionKeys: new Set(visibleSections.flatMap((section) => (section.kind === 'custom' && (sidebarSectionReadsLiveState(section.section.filter) || sidebarSectionReadsPlans(section.section.filter)) ? [sidebarSectionActivityKey(section.section.id)] : []))) }), [visibleSections, blockDrag, sidebarBlocks, runIndex, archivedChatGroup, chatGroup, showChatsSection, rowCollapsedActivities, pinnedItems, pinnedWorktreeEntries, workEntries, timeEntries, timelineTodayStart, draftPlacement, movedSessionIds, movedGroupKeys, detailedZoneRows, showSubagentSessions, collapsedFolderIds, collection.pinnedSessionIds, expandedParents, folderAuthorityByOwner, foldersMap, remoteSessions, machineNodes, groupStatusByKey, orderedSectionsForRender, ownership.bySessionId, projectSections, collapsedGroups, rowCollapsedProjects, selectedSingleProjectId, sessionOrderIndex, singleProjectMode, view.activeProjectId, view.hasSessionSearchQuery, view.hideDirectoryControls, view.homeDirectory, view.showOnlyMainWorkspace, sessionBatchSize, openNestedSessionId, visibleCountByContainer, worktreeArchive, liveSpaceIds, conversationResults, revealedSearchSections, searchSectionsWithMore, searchIncomplete, searchLocationById, searchProjectById]);
+  }), { temporary: blockDrag !== null, showSubagentSessions, liveSectionKeys: new Set(visibleSections.flatMap((section) => (section.kind === 'custom' && (sidebarSectionReadsLiveState(section.section.filter) || sidebarSectionReadsPlans(section.section.filter)) ? [sidebarSectionActivityKey(section.section.id)] : []))) }), [visibleSections, blockDrag, sidebarBlocks, runIndex, archivedChatGroup, chatGroup, showChatsSection, rowCollapsedActivities, pinnedItems, pinnedWorktreeEntries, workEntries, timeEntries, timelineTodayStart, draftPlacement, movedSessionIds, movedGroupKeys, detailedZoneRows, showSubagentSessions, collapsedFolderIds, collection.pinnedSessionIds, expandedParents, folderAuthorityByOwner, foldersMap, remoteSessions, machineNodes, groupStatusByKey, orderedSectionsForRender, ownership.bySessionId, projectSections, collapsedGroups, rowCollapsedProjects, listsWorkingUnderCollapsedProjects, workingSessionIds, selectedSingleProjectId, sessionOrderIndex, singleProjectMode, view.activeProjectId, view.hasSessionSearchQuery, view.hideDirectoryControls, view.homeDirectory, view.showOnlyMainWorkspace, sessionBatchSize, openNestedSessionId, visibleCountByContainer, worktreeArchive, liveSpaceIds, conversationResults, revealedSearchSections, searchSectionsWithMore, searchIncomplete, searchLocationById, searchProjectById]);
   React.useEffect(() => {
     onSearchMatchCountChange(searchTotalCount);
   }, [searchTotalCount, onSearchMatchCountChange]);

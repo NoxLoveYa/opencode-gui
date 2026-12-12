@@ -3011,6 +3011,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': '쉼표로 구분한 글꼴 이름 (예: Cascadia Mono, Microsoft YaHei)',
   'settings.openchamber.visual.field.customFontAria': '사용자 지정 글꼴 목록',
   'settings.openchamber.visual.field.customFontHint': '대체 글꼴은 쉼표로 구분하세요. 목록 전체는 최대 100자까지 입력할 수 있습니다.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': '접힌 프로젝트 아래에 작업 중인 세션 표시',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': '프로젝트를 접어도 지금 작업 중인 세션을 프로젝트 이름 아래에 계속 표시하고, 작업 중인 하위 에이전트를 그 아래에 중첩해 보여 줍니다. 세션이 멈추면 해당 행은 사라집니다.',
   'settings.openchamber.defaults.field.showSubagents': '하위 에이전트 세션 표시',
   'settings.openchamber.defaults.field.showSubagentsInfo': '에이전트가 만든 세션을 이를 만든 세션 아래에 표시합니다. 끄면 그중 하나가 응답을 기다릴 때 상위 세션 행에 배지가 표시되고, 타이머는 상위 세션 자체의 턴을 나타냅니다. 배지를 누르면 기다리는 세션이 열립니다.',
   'settings.openchamber.defaults.field.showChats': '사이드바에 채팅 표시',

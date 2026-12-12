@@ -16,6 +16,13 @@ export const SIDEBAR_SESSION_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['subagent', 'sub-agent', 'sidebar', 'hide', 'show', 'children', 'tree'],
   },
   {
+    id: 'sessions.show-working-in-collapsed-projects',
+    page: 'sessions',
+    titleKey: 'settings.openchamber.defaults.field.showWorkingInCollapsedProjects',
+    descriptionKey: 'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo',
+    keywords: ['collapsed', 'collapse', 'project', 'sidebar', 'working', 'running', 'busy', 'active', 'sessions', 'subagent', 'hide', 'show'],
+  },
+  {
     id: 'sessions.work-auto-done',
     page: 'sessions',
     titleKey: 'settings.openchamber.sessionWork.field.autoDone',

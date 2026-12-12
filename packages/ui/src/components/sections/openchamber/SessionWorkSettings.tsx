@@ -31,6 +31,8 @@ export const SessionWorkSettings: React.FC = () => {
   const setShowChatsSection = useSessionDisplayStore((state) => state.setShowChatsSection);
   const showSubagentSessions = useSessionDisplayStore((state) => state.showSubagentSessions);
   const setShowSubagentSessions = useSessionDisplayStore((state) => state.setShowSubagentSessions);
+  const showWorkingInCollapsedProjects = useSessionDisplayStore((state) => state.showWorkingInCollapsedProjects);
+  const setShowWorkingInCollapsedProjects = useSessionDisplayStore((state) => state.setShowWorkingInCollapsedProjects);
 
   const dayOptions = React.useMemo(() => {
     const values = new Set<number>(SESSION_WORK_AUTO_DONE_DAY_OPTIONS);
@@ -67,6 +69,17 @@ export const SessionWorkSettings: React.FC = () => {
           label={t('settings.openchamber.defaults.field.showSubagents')}
           ariaLabel={t('settings.openchamber.defaults.field.showSubagents')}
           info={t('settings.openchamber.defaults.field.showSubagentsInfo')}
+        />
+        <SettingsCheckboxRow
+          settingsItem="sessions.show-working-in-collapsed-projects"
+          checked={showWorkingInCollapsedProjects}
+          onChange={(checked) => {
+            setShowWorkingInCollapsedProjects(checked);
+            void updateDesktopSettings({ sidebarShowWorkingInCollapsedProjects: checked });
+          }}
+          label={t('settings.openchamber.defaults.field.showWorkingInCollapsedProjects')}
+          ariaLabel={t('settings.openchamber.defaults.field.showWorkingInCollapsedProjects')}
+          info={t('settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo')}
         />
         <SettingsCheckboxRow
           settingsItem="sessions.work-enabled"

@@ -174,7 +174,7 @@ export const MobileSessionRow: React.FC<{
     metaBranch: place ? null : row.secondaryMeta?.branchLabel ?? null,
   });
   const marks = <MobileGuestMarks marks={guestMarks} onOpenRow={() => selectMobileSession(session, row.projectId, actions.close)} />;
-  const toggle = hasChildren
+  const toggle = hasChildren && !row.childrenPinnedOpen
     ? () => toggleParent(sessionExpansionKey(row.renderContext, row.archived, session.id))
     : undefined;
 

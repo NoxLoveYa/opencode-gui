@@ -3011,6 +3011,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'Nomes de fontes separados por vírgulas, ex.: Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': 'Lista de fontes personalizadas',
   'settings.openchamber.visual.field.customFontHint': 'Separe as fontes alternativas com vírgulas. A lista inteira pode ter até 100 caracteres.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'Mostrar sessões em andamento sob projetos recolhidos',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Um projeto recolhido continua listando sob o seu nome as sessões que estão trabalhando agora, com os subagentes em andamento aninhados abaixo. Uma linha some quando a sessão para.',
   'settings.openchamber.defaults.field.showSubagents': 'Mostrar sessões de subagentes',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'Lista as sessões que um agente cria sob a sessão que as criou. Quando desativado, a linha da sessão principal mostra um selo quando alguma delas espera por você, e o cronômetro mede o turno da própria sessão principal. O selo abre a sessão que está esperando.',
   'settings.openchamber.defaults.field.showChats': 'Mostrar chats na barra lateral',

@@ -3011,6 +3011,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': '字体名称，用逗号分隔，例如 Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': '自定义字体列表',
   'settings.openchamber.visual.field.customFontHint': '用逗号分隔备用字体。整个列表最多 100 个字符。',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': '在已折叠的项目下显示运行中的会话',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': '已折叠的项目会在名称下方继续列出正在运行的会话，其运行中的子代理嵌套在下方。会话停止后，对应的行会消失。',
   'settings.openchamber.defaults.field.showSubagents': '显示子代理会话',
   'settings.openchamber.defaults.field.showSubagentsInfo': '在创建它们的会话下列出代理创建的会话。关闭后，当其中某个会话在等待你时，父会话行会显示徽标，计时器显示的是父会话自身的轮次。点击徽标即可打开正在等待的会话。',
   'settings.openchamber.defaults.field.showChats': '在侧边栏中显示聊天',

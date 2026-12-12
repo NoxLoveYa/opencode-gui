@@ -3011,6 +3011,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': '字型名稱，以逗號分隔，例如 Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': '自訂字型清單',
   'settings.openchamber.visual.field.customFontHint': '以逗號分隔備用字型。整個清單最多 100 個字元。',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': '在已摺疊的專案下顯示執行中的工作階段',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': '已摺疊的專案會在名稱下方繼續列出正在執行的工作階段，其執行中的子代理巢狀顯示在下方。工作階段停止後，該列就會消失。',
   'settings.openchamber.defaults.field.showSubagents': '顯示子代理工作階段',
   'settings.openchamber.defaults.field.showSubagentsInfo': '在建立它們的工作階段下列出代理建立的工作階段。關閉後，當其中某個工作階段在等待你時，父工作階段列會顯示徽章，計時器顯示的是父工作階段自身的輪次。點選徽章即可開啟正在等待的工作階段。',
   'settings.openchamber.defaults.field.showChats': '在側邊欄中顯示聊天',

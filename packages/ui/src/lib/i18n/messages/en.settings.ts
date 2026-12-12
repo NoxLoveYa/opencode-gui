@@ -3001,6 +3001,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontPlaceholder': 'Font names, comma-separated, e.g. Cascadia Mono, Microsoft YaHei',
   'settings.openchamber.visual.field.customFontAria': 'Custom font list',
   'settings.openchamber.visual.field.customFontHint': 'Separate fallback fonts with commas. The whole list can be up to 100 characters.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'Show working sessions under collapsed projects',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'A collapsed project keeps the sessions that are working right now listed under its name, with their working subagents nested below. A row leaves when its session stops.',
   'settings.openchamber.defaults.field.showSubagents': 'Show subagent sessions',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'Lists the sessions an agent spawns under the session that spawned them. When off, the parent row shows a badge when one of them is waiting for you, and its timer is the parent\'s own turn. The badge opens the session that is waiting.',
   'settings.openchamber.defaults.field.showChats': 'Show chats in the sidebar',
