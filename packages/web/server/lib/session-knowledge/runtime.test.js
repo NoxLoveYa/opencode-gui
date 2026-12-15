@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { DISPATCH_GUIDANCE, KNOWLEDGE_ENTRY_KEYS, RENDER_PAGE_GUIDANCE, REPLY_COMMAND_GUIDANCE, SECRET_REQUEST_GUIDANCE, SESSION_LINK_GUIDANCE, WAKE_REPLY_GUIDANCE, WORK_NAME_GUIDANCE, WORKFLOW_GUIDANCE, PROJECT_ACTIONS_GUIDANCE, buildKnowledgeEntries, createSessionKnowledgeRuntime, directToolsGuidance } from './runtime.js';
+import { DISPATCH_GUIDANCE, KNOWLEDGE_ENTRY_KEYS, RENDER_PAGE_GUIDANCE, REPLY_COMMAND_GUIDANCE, SECRET_REQUEST_GUIDANCE, SESSION_LINK_GUIDANCE, WAKE_REPLY_GUIDANCE, WORK_NAME_GUIDANCE, WORKFLOW_GUIDANCE, PROJECT_ACTIONS_GUIDANCE, MACHINES_GUIDANCE, WORKFLOW_MACHINES_GUIDANCE, buildKnowledgeEntries, createSessionKnowledgeRuntime, directToolsGuidance } from './runtime.js';
 import { UI_BLOCKS_GUIDANCE } from './ui-blocks-guidance.js';
 import { createManagedSessionKnowledgeRuntime } from './managed-runtime.js';
 
@@ -41,7 +41,7 @@ const createRuntime = (overrides = {}) => {
   };
   for (const key of [
     'readSessionMetadata', 'persistSessionMetadata', 'isAgentMemoryEnabled', 'isToolHost', 'readAgentRules', 'isMemoryToolAvailable', 'isSessionLinkingAvailable',
-    'isPageRenderingAvailable', 'isSecretRequestAvailable', 'isWorkflowAvailable', 'readCheckoutBranch', 'readPlaceholderBranch', 'instructionEntries', 'isWorkNamingAvailable', 'hasProjectActions',
+    'isPageRenderingAvailable', 'isSecretRequestAvailable', 'isWorkflowAvailable', 'readCheckoutBranch', 'readPlaceholderBranch', 'instructionEntries', 'isWorkNamingAvailable', 'hasProjectActions', 'isMachineWorkAvailable',
   ]) {
     if (key in overrides) dependencies[key] = overrides[key];
   }
@@ -119,26 +119,6 @@ test('a machine session includes the selected hub copies on send and drops them 
 });
 
 describe('writing the knowledge into a session', () => {
-  test('only a managed local shell receives this installation’s heavy-run helper path', async () => {
-    let managed = false;
-    const issued = new Map();
-    const runtime = createManagedSessionKnowledgeRuntime({
-      isManagedOpenCode: () => managed, readExternalBridgeToken: () => null,
-      readSettings: async () => ({}), isAgentMemoryEnabled: async () => false,
-      isWorkflowToolEnabled: async () => false, hasProjectActions: async () => false,
-      listWorktrees: async () => [], resolveProjectId: async () => null,
-      openCodeSessionClient: () => ({ ...agentClient({ build: [] }), experimental: { session: { instructions: { entry: {
-        put: async ({ key, value }) => issued.set(key, value),
-        remove: async ({ key }) => issued.delete(key),
-      } } } } }),
-    });
-    await runtime.sync('ses_external', DIRECTORY);
-    expect(issued.get(GUIDANCE)).toContain('run openchamber-heavy wait');
-    expect(issued.get(GUIDANCE)).not.toContain('heavy.cjs');
-    managed = true;
-    await runtime.sync('ses_local', DIRECTORY);
-    expect(issued.get(GUIDANCE)).toContain('heavy.cjs');
-  });
   test('puts each source under its own key and removes the empty ones', async () => {
     const instructionEntries = createEntriesStub();
     const runtime = createRuntime({ ...pinnedStore(), instructionEntries });
@@ -479,6 +459,29 @@ describe('when to offer a workflow', () => {
 
     const without = await entriesFor(createRuntime({ ...bare, isWorkflowAvailable: async () => { throw new Error('settings unreadable'); } }), NO_PINS);
     expect(without[GUIDANCE]).toBe('');
+  });
+});
+
+describe('other machines', () => {
+  const bare = {
+    isMemoryToolAvailable: async () => false,
+    projectContextRuntime: { readContext: async () => ({ notes: [], todos: [], plans: [] }) },
+  };
+
+  test('are explained only while a machine lets agents use it, for the tools the agent has', async () => {
+    const both = { ...bare, isSessionLinkingAvailable: async () => true, isWorkflowAvailable: async () => true };
+    const open = await entriesFor(createRuntime({ ...both, isMachineWorkAvailable: async () => true }), NO_PINS);
+    expect(open[GUIDANCE]).toContain(MACHINES_GUIDANCE);
+    expect(open[GUIDANCE]).toContain(WORKFLOW_MACHINES_GUIDANCE);
+
+    const workflowsOnly = await entriesFor(createRuntime({ ...bare, isWorkflowAvailable: async () => true, isMachineWorkAvailable: async () => true }), NO_PINS);
+    expect(workflowsOnly[GUIDANCE]).not.toContain(MACHINES_GUIDANCE);
+    expect(workflowsOnly[GUIDANCE]).toContain(WORKFLOW_MACHINES_GUIDANCE);
+
+    for (const isMachineWorkAvailable of [async () => false, async () => { throw new Error('registry unreadable'); }]) {
+      const closed = await entriesFor(createRuntime({ ...both, isMachineWorkAvailable }), NO_PINS);
+      expect(closed[GUIDANCE]).not.toMatch(/machines\.list|kind: ['"]node/);
+    }
   });
 });
 

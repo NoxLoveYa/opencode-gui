@@ -16,6 +16,7 @@ import { createTakeoverReporter, ownerKeyOf, ownerKeyOfSession, remoteEntryOwner
 
 export { buildDispatchResultMessage, createMessageId, escapeAttribute, type DispatchOutcome, type DispatchResultMessage } from './message.js';
 import type { OwnWorkSources } from './own-work.js';
+import { BUSY_PARENT_RECHECK_MS, createBusyParentGate } from './busy-parent.js';
 
 const FILE_NAME = 'dispatch-results.json';
 const FILE_VERSION = 1;
@@ -56,7 +57,7 @@ const entrySchema = z.object({
   outgoing: z.object({
     text: z.string(),
     description: z.string(),
-    metadata: z.object({ source: z.literal(DISPATCH_RESULT_SOURCE), sessionID: z.string(), state: z.enum(['completed', 'error', 'cancelled']), status: z.enum(REPORT_STATES).optional(), title: z.string().optional() }),
+    metadata: z.object({ source: z.literal(DISPATCH_RESULT_SOURCE), sessionID: z.string(), state: z.enum(['completed', 'error', 'cancelled']), status: z.enum(REPORT_STATES).optional(), title: z.string().optional(), wakesLead: z.literal(true).optional() }),
   }).optional(),
   ...statusEntryFields,
 });
@@ -485,7 +486,9 @@ export function createDispatchResultsRuntime({
     return changed;
   };
 
-  const sendFollowed = async (entry: DispatchEntry, title: string, records: unknown[]) => {
+  const parentIsBusy = createBusyParentGate(activityProbe);
+  const sendFollowed = async (entry: DispatchEntry, title: string, records: unknown[]): Promise<'sent' | { hold: number; newTurn: false }> => {
+    if (await parentIsBusy(entry)) return { hold: Math.min(waitCheckMs, BUSY_PARENT_RECHECK_MS), newTurn: false };
     const message = entry.outgoing
       ?? buildDispatchResultMessage({ sessionId: entry.sessionId, title, ...combinedOutcome(turnsAfter(records, entry, entry.targetIdleId), entry, '') });
     if (entry.closing) await persist([entry.id]);
@@ -537,7 +540,7 @@ export function createDispatchResultsRuntime({
       if (left > 0 && !asks) return Math.min(left, waitCheckMs);
       await mint(entry, title, [], left > 0 ? '' : NEXT_TURN_NOTICE);
     }
-    if (entry.outgoing) await sendFollowed(entry, title, []);
+    if (entry.outgoing && await sendFollowed(entry, title, []) !== 'sent') return Math.min(waitCheckMs, BUSY_PARENT_RECHECK_MS);
     return undefined;
   };
 
@@ -559,7 +562,7 @@ export function createDispatchResultsRuntime({
     if (ticking.has(sessionId)) return arm(sessionId);
     ticking.add(sessionId);
     try {
-      for (const entry of pendingFor(sessionId)) if (entry.outgoing) await sendFollowed(entry, '', []);
+      for (const entry of pendingFor(sessionId)) if (entry.outgoing && await sendFollowed(entry, '', []) !== 'sent') arm(sessionId, Math.min(waitCheckMs, BUSY_PARENT_RECHECK_MS));
       const watched = await readWatchedSession(sessionId);
       if (watched === null) return retryLater(sessionId);
       if (watched.kind !== 'deleted') await releaseBeforeDropping(sessionId, watched);

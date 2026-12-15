@@ -82,7 +82,10 @@ export function createNativeAssistantMessage(initial: AssistantMessageInput, ini
     let errorText: string | undefined;
     let errorView: ReturnType<typeof createAssistantError> | undefined;
     let filesView: ReturnType<typeof createAssistantFiles> | undefined;
-    const readText = () => errorText && errorText.trim().length > 0 ? errorText : flattenAssistantTextParts(visibleParts);
+    const readText = () => {
+        const text = flattenAssistantTextParts(visibleParts);
+        return text.length > 0 ? text : (errorText?.trim() ? errorText : '');
+    };
     const copyMessage = async () => (await copyAssistantText(readText())).ok;
     const copyTurn = async () => (await copyAssistantText(
         [...(current.turnGroupingContext?.earlierAssistantText ?? []), readText()].filter(Boolean).join('\n\n'),
@@ -155,7 +158,7 @@ export function createNativeAssistantMessage(initial: AssistantMessageInput, ini
         errorText = error;
         const surface = context.assistant?.surface ?? 'default';
         const hasText = Boolean(error?.trim()) || ((completed || stop) && assistantTextSegments(visibleParts).length > 0);
-        const hasFooter = Boolean(turn?.isLastAssistantInTurn && hasText && (stop || error) && surface !== 'peek');
+        const hasFooter = Boolean(turn?.isLastAssistantInTurn && !turn.footerMovesOn && hasText && (stop || error) && surface !== 'peek');
         const showFooter = hasFooter && isSliceEnd;
         const showActions = Boolean(context.settings?.showSplitAssistantMessageActions && hasText && completed && surface !== 'peek' && !hasFooter);
         if (!showActions) actions.remove();
