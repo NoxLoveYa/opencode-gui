@@ -114,6 +114,7 @@ mock.module("@/stores/utils/safeStorage", () => ({
 }))
 
 mock.module("@/lib/opencode/client", () => ({
+  OpencodeApiError: Error,
   opencodeClient: {
     getDirectory: () => null,
     getFilesystemHome: mock(async () => "/home/test"),
@@ -190,6 +191,7 @@ mock.module("@/stores/useGlobalSessionsStore", () => ({
       archivedSessions: [],
       entityById: new Map(),
     }),
+    subscribe: () => () => {},
   },
   resolveGlobalSessionDirectory: () => null,
 }))

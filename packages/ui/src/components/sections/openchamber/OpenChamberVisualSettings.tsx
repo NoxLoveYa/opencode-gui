@@ -1,5 +1,7 @@
 import React from 'react';
 import { ThemeAppearancePicker } from './ThemeAppearancePicker';
+import { WindowAppearanceSettings, WindowControls } from './WindowAppearanceSettings';
+import { canSetWindowTransparency, useWindowTransparency } from '@/lib/windowTransparency';
 
 import { DEFAULT_EDITOR_FONT_SIZE, useUIStore, type WidgetCorners } from '@/stores/useUIStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
@@ -22,8 +24,6 @@ import {
     MAX_DESKTOP_WINDOW_MATERIAL_OPACITY,
     MIN_DESKTOP_WINDOW_MATERIAL_OPACITY,
     usesFramelessElectronChrome,
-    type DesktopWindowControlsPosition,
-    type DesktopWindowControlsStyle,
     type DesktopWindowMaterial,
 } from '@/lib/desktop';
 import { useDeviceInfo } from '@/lib/device';
@@ -154,16 +154,6 @@ const UI_FONT_WEIGHT_LABEL_KEYS = {
     strong: 'settings.openchamber.visual.option.uiFontWeight.strong',
 } as const satisfies Record<UiFontWeight, string>;
 
-const WINDOW_CONTROLS_POSITION_OPTIONS: Array<{ id: DesktopWindowControlsPosition; labelKey: I18nKey }> = [
-    { id: 'left', labelKey: 'settings.openchamber.desktopNetwork.option.windowControlsLeft' },
-    { id: 'right', labelKey: 'settings.openchamber.desktopNetwork.option.windowControlsRight' },
-];
-
-const WINDOW_CONTROLS_STYLE_OPTIONS: Array<{ id: DesktopWindowControlsStyle; labelKey: I18nKey }> = [
-    { id: 'classic', labelKey: 'settings.openchamber.desktopNetwork.option.windowControlsClassic' },
-    { id: 'traffic-lights', labelKey: 'settings.openchamber.desktopNetwork.option.windowControlsTrafficLights' },
-];
-
 const WINDOW_MATERIAL_OPTIONS: Array<{ id: DesktopWindowMaterial; labelKey: I18nKey }> = [
     { id: 'off', labelKey: 'settings.openchamber.desktopNetwork.option.windowMaterialOff' },
     { id: 'mica', labelKey: 'settings.openchamber.desktopNetwork.option.windowMaterialMica' },
@@ -214,11 +204,10 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
     const alwaysShowScrollbars = useUIStore(state => state.alwaysShowScrollbars === true);
     const setAlwaysShowScrollbars = useUIStore(state => state.setAlwaysShowScrollbars);
     const showWindowControlsPosition = usesFramelessElectronChrome();
-    const showWindowMaterial = isWindowsDesktopShell();
-    const desktopWindowControlsPosition = useUIStore((state) => state.desktopWindowControlsPosition);
-    const setDesktopWindowControlsPosition = useUIStore((state) => state.setDesktopWindowControlsPosition);
-    const desktopWindowControlsStyle = useUIStore((state) => state.desktopWindowControlsStyle);
-    const setDesktopWindowControlsStyle = useUIStore((state) => state.setDesktopWindowControlsStyle);
+    // The native window transparency toggle owns the main window's backdrop; Mica/Acrylic with a
+    // backdrop opacity apply only while it is off (or unsupported, as on Windows before 11 22H2).
+    const windowTransparency = useWindowTransparency();
+    const showWindowMaterial = isWindowsDesktopShell() && !windowTransparency;
     const desktopWindowMaterial = useUIStore((state) => state.desktopWindowMaterial);
     const setDesktopWindowMaterial = useUIStore((state) => state.setDesktopWindowMaterial);
     const desktopWindowMaterialOpacity = useUIStore((state) => state.desktopWindowMaterialOpacity);
@@ -229,16 +218,6 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
         if (!next) return;
         void saveAppearanceLocale(next);
     }, [locales]);
-
-    const handleWindowControlsPositionChange = React.useCallback((value: DesktopWindowControlsPosition) => {
-        setDesktopWindowControlsPosition(value);
-        void updateDesktopSettings({ desktopWindowControlsPosition: value });
-    }, [setDesktopWindowControlsPosition]);
-
-    const handleWindowControlsStyleChange = React.useCallback((value: DesktopWindowControlsStyle) => {
-        setDesktopWindowControlsStyle(value);
-        void updateDesktopSettings({ desktopWindowControlsStyle: value });
-    }, [setDesktopWindowControlsStyle]);
 
     const handleWindowMaterialChange = React.useCallback((value: DesktopWindowMaterial) => {
         setDesktopWindowMaterial(value);
@@ -406,11 +385,12 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
         />
     ) : null;
 
+    const showTransparency = hasThemeSettings && canSetWindowTransparency();
+    const windowControls = showWindowControlsPositionSetting && <WindowControls inlineHint={showTransparency} />;
     return (
         <>
-                {hasThemeSettings && (
-                    <ThemeAppearancePicker />
-                )}
+                {hasThemeSettings && <ThemeAppearancePicker />}
+                {showTransparency && <WindowAppearanceSettings>{windowControls}</WindowAppearanceSettings>}
 
                 {hasLayoutSettings && (
                     <SettingsSection title={t('settings.openchamber.visual.section.densityAndType')} contentClassName={SETTINGS_FIELDS_STACK_CLASS}>
@@ -826,41 +806,12 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                     </SettingsSection>
                 )}
 
-                {showWindowControlsPositionSetting && (
+                {!showTransparency && windowControls && (
                     <SettingsSection
                         title={t('settings.openchamber.desktopNetwork.field.windowControls')}
                         info={t('settings.openchamber.desktopNetwork.field.windowControlsPositionDescription')}
                     >
-                        <SettingsTwoColumn>
-                            <SettingsStackedField
-                                label={t('settings.openchamber.desktopNetwork.field.windowControlsPosition')}
-                                settingsItem="sessions.desktop-window-controls-position"
-                            >
-                                <SettingsChipGroup
-                                    value={desktopWindowControlsPosition}
-                                    options={WINDOW_CONTROLS_POSITION_OPTIONS.map((option) => ({
-                                        value: option.id,
-                                        label: t(option.labelKey),
-                                    }))}
-                                    onChange={handleWindowControlsPositionChange}
-                                    aria-label={t('settings.openchamber.desktopNetwork.field.windowControlsPositionAria')}
-                                />
-                            </SettingsStackedField>
-                            <SettingsStackedField
-                                label={t('settings.openchamber.desktopNetwork.field.windowControlsStyle')}
-                                settingsItem="sessions.desktop-window-controls-style"
-                            >
-                                <SettingsChipGroup
-                                    value={desktopWindowControlsStyle}
-                                    options={WINDOW_CONTROLS_STYLE_OPTIONS.map((option) => ({
-                                        value: option.id,
-                                        label: t(option.labelKey),
-                                    }))}
-                                    onChange={handleWindowControlsStyleChange}
-                                    aria-label={t('settings.openchamber.desktopNetwork.field.windowControlsStyleAria')}
-                                />
-                            </SettingsStackedField>
-                        </SettingsTwoColumn>
+                        {windowControls}
                     </SettingsSection>
                 )}
 

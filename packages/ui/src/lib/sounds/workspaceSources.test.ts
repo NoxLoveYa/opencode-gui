@@ -165,13 +165,13 @@ describe('workspace sound sources', () => {
 
     test('the server naming a process that ended on its own is announced under its session and exit sequence, wherever the window is', () => {
       start();
-      emit({ type: 'terminal-sessions-changed', exited: { sessionId: 'srv_9', sequence: 14 } });
+      emit({ type: 'terminal-sessions-changed', upstream: 'host', exited: { sessionId: 'srv_9', sequence: 14 } });
       expect(heard).toEqual(['terminal:srv_9:14']);
     });
 
     test('a session-list change that names no exit announces nothing', () => {
       start();
-      emit({ type: 'terminal-sessions-changed' });
+      emit({ type: 'terminal-sessions-changed', upstream: 'host' });
       expect(heard).toEqual([]);
     });
   });

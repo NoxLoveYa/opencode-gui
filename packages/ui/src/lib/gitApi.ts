@@ -11,7 +11,7 @@ import { useConfigStore } from '@/stores/useConfigStore';
 import { getRegisteredRuntimeAPIs } from '@/contexts/runtimeAPIRegistry';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { GitNetworkOperationRequestError } from './api/types';
-import { notifyGitStatusInvalidated } from './gitStatusInvalidation';
+import { runtimeStatusMutation } from './git-status/mutation';
 import type { SourceControlProviderDescriptor } from '@/lib/source-control/providers/descriptor';
 
 export type {
@@ -25,12 +25,6 @@ const getRuntimeGit = () => {
 
 const unsupportedByRuntime = (operation: string): Promise<never> =>
   Promise.reject(new GitNetworkOperationRequestError('RUNTIME_UNSUPPORTED', `${operation} is not supported in this runtime`, 501));
-
-const runtimeStatusMutation = async <T>(directory: string, mutation: Promise<T>): Promise<T> => {
-  const result = await mutation;
-  notifyGitStatusInvalidated(directory);
-  return result;
-};
 
 const requestChatForceScrollBottom = (sessionId: string) => {
   if (typeof window === 'undefined') return;
@@ -893,7 +887,7 @@ export const git = {
   },
 };
 
-export async function listGitStashes(directory: string): Promise<{ stashes: import('./api/types').GitStashEntry[] }> {
+export async function listGitStashes(directory: string): Promise<{ stashes: import('./api/types').GitStashEntry[]; hashActions?: import('./api/gitStash').GitStashHashActions }> {
   const runtime = getRuntimeGit();
   if (runtime) return runtime.listGitStashes(directory);
   return gitHttp.listGitStashes(directory);
@@ -913,13 +907,13 @@ export async function stashGitChanges(directory: string, options: { message?: st
 
 export async function applyGitStash(directory: string, options: { ref: string }): Promise<{ success: boolean; ref: string }> {
   const runtime = getRuntimeGit();
-  if (runtime) return runtimeStatusMutation(directory, runtime.applyGitStash(directory, options));
+  if (runtime) return runtimeStatusMutation(directory, runtime.applyGitStash(directory, options), true);
   return gitHttp.applyGitStash(directory, options);
 }
 
 export async function popGitStash(directory: string, options: { ref: string }): Promise<{ success: boolean; ref: string }> {
   const runtime = getRuntimeGit();
-  if (runtime) return runtimeStatusMutation(directory, runtime.popGitStash(directory, options));
+  if (runtime) return runtimeStatusMutation(directory, runtime.popGitStash(directory, options), true);
   return gitHttp.popGitStash(directory, options);
 }
 

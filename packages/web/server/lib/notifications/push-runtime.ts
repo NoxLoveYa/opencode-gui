@@ -22,6 +22,7 @@ interface PushSubscription {
 
 interface UiVisibility {
   visible: boolean;
+  desktopActive: boolean;
   updatedAt: number;
   platform: string | undefined;
 }
@@ -315,7 +316,7 @@ export const createPushRuntime = (deps: PushDependencies) => {
     }
   };
 
-  const sendPushToAllUiSessions = async <Payload>(payload: Payload, options: { requireNoSse?: boolean } & PushDeadline = {}) => {
+  const sendPushToAllUiSessions = async <Payload>(payload: Payload, options: { requireNoSse?: boolean; suppressMobilePushWhileDesktopActive?: boolean } & PushDeadline = {}) => {
     const requireNoSse = options.requireNoSse === true;
     const store = await readPushSubscriptionsFromDisk();
     const invalidSessionKeys = await getInvalidSessionKeys();
@@ -336,7 +337,9 @@ export const createPushRuntime = (deps: PushDependencies) => {
 
     const sent = await Promise.all(Array.from(subscriptionsByEndpoint.values()).map(async (sub) => {
       if (requireNoSse) {
-        const suppressed = isMobilePlatform(sub.platform) ? isAnyInteractiveClientVisible() : isAnyUiVisible();
+        const suppressed = isMobilePlatform(sub.platform)
+          ? isAnyInteractiveClientVisible(options.suppressMobilePushWhileDesktopActive)
+          : isAnyUiVisible();
         if (suppressed) return false;
       }
       return sendPushToSubscription(sub, payload, options);
@@ -347,7 +350,7 @@ export const createPushRuntime = (deps: PushDependencies) => {
   const MOBILE_PLATFORMS = new Set(['ios', 'android']);
   const isMobilePlatform = (platform: string | undefined) => platform !== undefined && MOBILE_PLATFORMS.has(platform);
 
-  const updateUiVisibility = (token: string, visible: boolean, platform?: string, clientId?: string) => {
+  const updateUiVisibility = (token: string, visible: boolean, platform?: string, clientId?: string, desktopActive?: boolean) => {
     if (!token) return;
     const now = Date.now();
     const clientKey = clientId ?? '';
@@ -359,7 +362,7 @@ export const createPushRuntime = (deps: PushDependencies) => {
     const existing = clients.get(clientKey);
     const nextPlatform = platform ? platform : existing?.platform;
     clients.delete(clientKey);
-    clients.set(clientKey, { visible: Boolean(visible), updatedAt: now, platform: nextPlatform });
+    clients.set(clientKey, { visible: Boolean(visible), desktopActive: desktopActive === true, updatedAt: now, platform: nextPlatform });
     if (clients.size > MAX_VISIBILITY_CLIENTS_PER_TOKEN) {
       const oldest = clients.keys().next().value;
       if (oldest !== undefined) clients.delete(oldest);
@@ -378,13 +381,12 @@ export const createPushRuntime = (deps: PushDependencies) => {
     return false;
   };
 
-  const isAnyInteractiveClientVisible = () => {
+  const isAnyInteractiveClientVisible = (includeDesktopActivity = false) => {
     pruneUiVisibility();
     for (const clients of uiVisibilityByToken.values()) {
       for (const state of clients.values()) {
-        if (state.visible === true && !isMobilePlatform(state.platform)) {
-          return true;
-        }
+        if (state.visible && !isMobilePlatform(state.platform)) return true;
+        if (includeDesktopActivity && state.platform === 'desktop' && state.desktopActive) return true;
       }
     }
     return false;

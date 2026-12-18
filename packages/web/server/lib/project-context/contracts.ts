@@ -1,4 +1,3 @@
-import type { DurableFsPromises } from '../shared/durable-write.js';
 import type fs from 'node:fs/promises';
 import type path from 'node:path';
 import type { PlanProgress } from './plan-progress.js';
@@ -189,7 +188,7 @@ export interface StorageSwitch {
 }
 
 export interface ProjectContextDependencies {
-  fsPromises: Pick<typeof fs, 'readFile' | 'writeFile' | 'mkdir' | 'rename' | 'rm' | 'readdir' | 'stat' | 'access' | 'copyFile' | 'open' | 'lstat'> & DurableFsPromises;
+  fsPromises: Pick<typeof fs, 'readFile' | 'writeFile' | 'mkdir' | 'rename' | 'rm' | 'readdir' | 'stat' | 'access' | 'copyFile' | 'open' | 'lstat' | 'realpath' | 'readlink' | 'chmod'>;
   path: Pick<typeof path, 'join' | 'dirname' | 'basename'>;
   projectsDirPath: string;
   createId?: () => string;

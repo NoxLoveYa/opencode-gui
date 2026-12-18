@@ -5,14 +5,25 @@ text-to-speech. The client streams 16 kHz mono PCM16 chunks (base64) over a
 WebSocket while the user speaks; the server buffers them and transcribes each
 segment exactly once, when the segment is committed.
 
+In conversation mode, the client keeps a short lead-in and sends a separate
+stream per utterance after speech stops. It skips optional transcript correction.
+The client runs Silero VAD v5.1.2 in a single-threaded WASM worker with 512 new
+samples and 64 context samples per inference. The model and MIT license are
+bundled in `packages/ui/src/lib/voice` from
+[Silero VAD](https://github.com/snakers4/silero-vad/tree/v5.1.2).
+The configured recognition and speech providers still handle transcription
+and synthesis. Only local voices can prepare audio before a step finishes.
+
 Transcription is deliberately not incremental. Parakeet is an offline model
 trained on whole utterances, so re-decoding the growing buffer to animate a
 live transcript costs O(n^2) work for a result the final decode replaces. The
 composer shows no text while recording and inserts the full transcript on
 stop.
 
-Local TTS (Kokoro and Piper/VITS via sherpa-onnx OfflineTts, with espeak-ng
-phonemes from `piper-phonemize-node`) runs in the same worker process and is exposed as `POST /api/dictation/tts/speak` (JSON
+Kokoro and Piper/VITS run in the speech worker via sherpa-onnx OfflineTts, with
+espeak-ng phonemes from `piper-phonemize-node`. HolosTTS runs in its own local
+process with a Ukrainian stress dictionary and IPA converter. All three use
+`POST /api/dictation/tts/speak` (JSON
 `{text, speakerId?, speed?, model?, language?, languageSample?}` → WAV bytes; 503 with
 `reasonCode` while the model is downloading). TTS models live in the same
 catalog/downloader as STT models (`local/model-catalog.js`
@@ -59,6 +70,9 @@ response carries `X-Speech-Model` and `X-Speech-Language`.
     remote host in enterprise mode — fails before the user dictates. A
     configured `endpointPath` replaces the fixed resource path on each
     committed segment.
+  - `opencode`: each committed segment is WAV sent to the chosen provider
+    and model through OpenCode 2.6's `experimental.generate.transcription`.
+    The OpenCode connection owns credentials. Only the text is inserted.
 - `local/` — worker process + client (IPC, idle shutdown TTL), sherpa
   recognizer engine and segment session (one decode per committed segment),
   model catalog and downloader. The native `sherpa-onnx-node` and
@@ -76,9 +90,16 @@ Server → client: `ready`, `ack {ackSeq}`, `partial {text}`,
 `finish_accepted {timeoutMs}`, `final {text}`,
 `error {error, retryable, reasonCode?}`, `pong`.
 
+`ready.opencodeVoice` announces support for the `opencode` wire option.
+A client checks this at start and on reconnect: an older server would
+interpret the unknown provider as local dictation.
+
 `options` in `start` carries the client-selected provider config:
-`{ provider: 'local' | 'openai-compatible', language?, localModel?,
-openaiCompatible?: { baseUrl, model, apiKey, endpointPath, keyProvider, prompt }, correct? }`. With
+`{ provider: 'local' | 'openai-compatible' | 'opencode', language?, localModel?,
+openaiCompatible?: { baseUrl, model, apiKey, endpointPath, keyProvider, prompt },
+opencode?: { model, prompt }, correct? }`. OpenCode resume identity includes
+the selected provider/model and prompt. Enterprise mode refuses the OpenCode
+source at start and on each commit. With
 `correct: true` the final text goes through the correction pass first, and
 `finish_accepted.timeoutMs` includes its budget (`CORRECTION_TIMEOUT_MS`).
 An empty or absent `endpointPath` keeps the OpenAI `/v1/audio/transcriptions`
@@ -142,7 +163,7 @@ the released stream from touching its replacement. After `finish` the finalizati
 
 A dictation is one segment unless it runs long. For local models the manager
 cuts at the first pause after 15 s, or at 25 s without a pause. For the
-OpenAI-compatible provider those bounds are 60 s and 120 s, so its transcription
+server providers those bounds are 60 s and 120 s, so transcription
 has more context. At 16 kHz PCM16, 120 s is under 4 MB of WAV audio, below
 OpenAI's 25 MB upload limit. Other compatible servers may have lower limits.
 The finalization deadline includes audio already committed but still awaiting a

@@ -15,6 +15,7 @@ or extending these scripts. The methodology rules they enforce come from
 | `bun run profile:animation` | What a CSS animation costs, isolated from the app. |
 | `bun run profile:switch` | How long switching sessions from the sidebar takes, cold and warm. |
 | `bun run profile:startup` | How long a packaged Desktop build (from process spawn), or the web app with `--url` (from navigation start), takes to mount and become usable. |
+| `bun run profile:nsh` | Compare the same local NSH history with a quiet feed, reconstructed live traffic and synthetic concurrency. See [the isolated desktop replay](nsh/README.md). |
 | `bun run profile:browser` | A manually driven capture, for interactions that cannot be scripted. |
 | `bun run profile:heap` | How much JS heap and DOM the page keeps after hovering and opening N sessions. |
 | `bun run profile:composer` | What each new composer line costs in style recalculation. |
@@ -177,8 +178,8 @@ session can flip between runs; render-probe counts are the stable proof.
 
 ## Scrolling A Long Transcript
 
-No command scripts a scroll yet; a hand-driven probe over CDP has to know
-what follows.
+`profile:nsh` scripts continuous gestures over a warm transcript. For a
+hand-driven probe over CDP, or to measure fully loaded history:
 
 - **Scroll with `Input.synthesizeScrollGesture`, not `mouseWheel` events.**
   Each `Input.dispatchMouseEvent` wheel is a gesture of its own, so every
@@ -935,11 +936,22 @@ It skips without Chrome and fails on an explicit invalid Chrome path, the same a
 
 ## Chat image preview regression
 
-`chat-image-preview.browser.test.mjs` renders the real `ToolOutputDialog` with the UI stylesheet in an isolated Vite fixture. At 1407×900 it opens a 64×64 image and an 88×24 badge, and checks that each keeps its natural size, that the title, download and close controls stay inside a 240 px column, that clicking the picture keeps the viewer open, that clicking the empty column beside it dismisses it, and that a 2000×1000 image still fits the window. When `OPENCHAMBER_TEST_SCREENSHOT_DIR` is set, it also writes the 64×64 and badge screenshots there. Like the tests around it, it stays on loopback and stops what it started.
+`chat-image-preview.browser.test.mjs` renders the real `ToolOutputDialog` with the UI stylesheet in an isolated Vite fixture. At 1407×900 it opens a 64×64 image and an 88×24 badge, and checks that each keeps its natural size under a title row as wide as the card, that the row's six controls (zoom out, the percent, zoom in, Fit, download, close) stay inside it, that clicking the picture keeps the viewer open, that a completed click beside it dismisses it, and that a 2000×1000 image still fits the window. When `OPENCHAMBER_TEST_SCREENSHOT_DIR` is set, it also writes the 64×64 and badge screenshots there. Like the tests around it, it stays on loopback and stops what it started.
 
 ```bash
 node --test scripts/perf/chat-image-preview.browser.test.mjs
 OPENCHAMBER_TEST_CHROME=/path/to/chrome node --test scripts/perf/chat-image-preview.browser.test.mjs
+```
+
+It skips without Chrome and fails on an explicit invalid Chrome path.
+
+## Chat picture viewer gestures
+
+`chat-image-viewer.browser.test.mjs` renders the real `ToolOutputDialog` with a gallery of three pictures (a wide screenshot, a tall one, a 64×64 icon) in an isolated Vite fixture. In the card at 1407×900 with a mouse it checks that Ctrl + wheel zooms around the pointer, that an arrow key pans a zoomed picture and steps at fit, that the first Escape returns to fit and the next closes, that the strip follows and a press on it opens a picture without closing, that stepping stops at the last picture, that Home and End move along the strip, and that a zoomed icon is seen through the full frame until Fit. On a 390×844 phone with touch emulation it checks a two-finger pinch, a pan while zoomed, that a tap hides and shows the bar without closing, that swipes page both ways and spring back at the end, and that a short swipe down keeps the viewer while a long one closes it. It stays on loopback and stops what it started.
+
+```bash
+node --test scripts/perf/chat-image-viewer.browser.test.mjs
+OPENCHAMBER_TEST_CHROME=/path/to/chrome node --test scripts/perf/chat-image-viewer.browser.test.mjs
 ```
 
 It skips without Chrome and fails on an explicit invalid Chrome path.
@@ -1056,8 +1068,8 @@ Three phases run in order, each with `--warmup` unrecorded-in-statistics pairs
 button (`data-sidebar-toggle`) and the rail button of `--surface` (default
 `file`; `data-context-surface` carries the registry id), so the UI language
 does not matter. The sidebar is `[data-left-sidebar]`. The right side is the
-slot `[data-right-slot]`, which holds the context panel and the work-status
-card: it can be as wide as the card while the panel is closed, so the panel's
+slot `[data-right-slot]`, which holds the context panel. A closed slot still
+has the outer gutter's width (the Work status width on older builds), so the panel's
 open state is read from `data-context-panel-open`, never from the width.
 Builds older than these hooks are found by icon and class, and the panel is
 open when wider than 1 px, so a baseline from before them still measures. The

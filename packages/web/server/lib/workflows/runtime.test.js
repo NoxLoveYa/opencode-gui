@@ -153,6 +153,100 @@ const deferred = () => {
 
 
 describe('workflow durability checkpoints', () => {
+  it('sends one decision notice for a replayed request while work continues', async () => {
+    const agents = fakeAgentSessions();
+    const delivered = new Set();
+    const { runtime, act, finished } = await setup(agents, {
+      postSynthetic: async (sessionId, body) => {
+        if (delivered.has(body.id)) throw Object.assign(new Error('duplicate'), { status: 409 });
+        delivered.add(body.id);
+        agents.reports.push({ sessionId, body });
+        if (body.metadata.source === 'openchamber-round-decision') throw new Error('lost acknowledgement');
+      },
+    });
+    const { runId } = await act('workflow.run', {
+      script: script('await nextJob(); await nextJob(); return 1'),
+      roundPlan: [{ agent: 'build', lane: 'edit', model: 'fixture/editor', keys: ['fix'] }],
+    });
+    await runtime.approve({ runId });
+    const advance = args => act('workflow.advance', { runId, args });
+    const needs = { sequence: 1, jobs: ['fix'] };
+    await expect(advance({ needs })).rejects.toThrow('released');
+    await advance({ release: ['fix'] });
+    expect((await advance({ needs })).notified).toBe(false);
+    expect((await advance({ needs })).notified).toBe(true);
+    expect((await advance({ needs })).notified).toBe(true);
+    expect(agents.reports).toHaveLength(1);
+    expect(agents.reports[0].body.metadata.source).toBe('openchamber-round-decision');
+    await advance({ close: true });
+    await finished(runId);
+    await waitFor(() => agents.reports.length === 2);
+  });
+  it('counts mixed groups together and reports the full PR roster on explicit close', async () => {
+    const agents = fakeAgentSessions();
+    const { runtime, act, finished } = await setup(agents, { maxAgentsPerRun: 2 });
+    const edit = { agent: 'build', lane: 'edit', model: 'fixture/editor', keys: ['fix'] };
+    const light = { agent: 'review-pr', lane: 'light', model: 'fixture/reviewer', keys: ['review'] };
+    const body = script('await nextJob(); return { agentFailures: 0 }');
+    await expect(act('workflow.check', { script: body, roundPlan: [{ parts: [edit, { ...light, keys: ['a', 'b'] }] }] }))
+      .rejects.toThrow('groups');
+    const { runId } = await act('workflow.run', { script: body, roundPlan: [{ parts: [edit, light] }],
+      args: { roster: ['3:a', '106:b', '107:c'] } });
+    await runtime.approve({ runId });
+    const close = outcomes => act('workflow.advance', { runId, args: { close: true, outcomes } });
+    await expect(close([[3, 'red']])).rejects.toThrow('approved PR');
+    await expect(close([[3, 'red'], [106, 'blocked'], [108, 'push']])).rejects.toThrow('approved PR');
+    await close([[3, 'red'], [106, 'blocked'], [107, 'push']]);
+    await finished(runId);
+    const text = agents.reports[0].body.text;
+    expect(text).toContain('Unfinished PRs: 3 (#3, #106, #107)');
+    expect(text).toContain('Red CI: 1 (#3)');
+    expect(text).toContain('Blocked: 1 (#106)');
+    expect(text).toContain('Missing push permission: 1 (#107)');
+  });
+
+  it('admits a fixed round once and only releases approved jobs for its owner', async () => {
+    const agents = fakeAgentSessions();
+    const { runtime, act, store, finished, dataDir } = await setup(agents, { maxAgentsPerRun: 2 });
+    const group = { agent: 'build', lane: 'edit', model: 'fixture/editor' };
+    const roundPlan = [{ ...group, keys: ['a', 'b'] }, { ...group, keys: ['c'] }];
+    const body = script(`let count = 0; while (true) {
+      const id = await nextJob(); if (!id) break;
+      await agent(id, { id, agent: 'build', model: 'fixture/editor' }); count++;
+    } return count;`);
+    const { runId } = await act('workflow.run', { script: body, roundPlan });
+    const advance = (args) => act('workflow.advance', { runId, args });
+    expect(await advance({ release: ['a'] })).toMatchObject({ state: 'awaiting-approval' });
+    expect(agents.started).toEqual([]);
+    await runtime.approve({ runId });
+    await expect(runtime.executeAction('workflow.advance', { runId, args: { close: true } },
+      { sessionId: 'ses_foreign', directory: dataDir })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(advance({ release: ['a', 'b', 'c'] })).rejects.toThrow('lane full');
+    await expect(advance({ release: ['d'] })).rejects.toThrow('Cannot extend');
+    await expect(advance({ release: ['a'], script: 'return 0' })).rejects.toThrow('Expected round');
+    await advance({ release: ['a', 'b'] });
+    await advance({ release: ['a'] });
+    await waitFor(async () => (await advance({ read: ['b'] })).agents[0]?.state === 'completed');
+    await advance({ release: ['c'] });
+    await advance({ close: true });
+    await finished(runId);
+    expect(agents.started).toEqual(['a', 'b', 'c']);
+    expect(agents.reports).toHaveLength(1);
+    expect(await store.list()).toMatchObject([{ state: 'completed', result: 3, agentsStarted: 3 }]);
+  });
+
+  it('rejects a round script that asks for a different model before it starts an agent', async () => {
+    const agents = fakeAgentSessions();
+    const { runtime, act, finished } = await setup(agents);
+    const { runId } = await act('workflow.run', {
+      script: script(`const id = await nextJob(); return await agent(id, { id, agent: 'build', model: 'fixture/other' });`),
+      roundPlan: [{ agent: 'build', lane: 'light', model: 'fixture/reviewer', keys: ['a'] }],
+    });
+    await runtime.approve({ runId });
+    await act('workflow.advance', { runId, args: { release: ['a'] } });
+    expect((await finished(runId)).state).toBe('failed');
+    expect(agents.started).toEqual([]);
+  });
   it('rejects a failed proposal without publishing a phantom run', async () => {
     const disk = diskFault();
     disk.beforeRename = async () => { throw new Error('disk unavailable'); };
@@ -746,6 +840,21 @@ describe('workflow runtime', () => {
     expect((await runtime.list({ sessionId: 'ses_parent' })).map((run) => run.id)).toEqual([waiting.runId]);
   });
 
+  it('announces retention removals to the session that owned the run', async () => {
+    const { runtime, act, events, dataDir } = await setup(fakeAgentSessions(), { finishedPerWorkflow: 1 });
+    const input = { script: script('return 1') };
+    const older = await act('workflow.run', input);
+    await runtime.decline(older);
+    const newer = await runtime.executeAction('workflow.run', input, { sessionId: 'ses_other', directory: dataDir });
+    await runtime.decline(newer);
+
+    expect(await runtime.list({ sessionId: 'ses_parent' })).toEqual([]);
+    expect((await runtime.list({ sessionId: 'ses_other' })).map(({ id }) => id)).toEqual([newer.runId]);
+    expect(events.filter((event) => event.type === 'openchamber:workflow-run-removed')).toEqual([
+      { type: 'openchamber:workflow-run-removed', properties: { runId: older.runId, parentSessionId: 'ses_parent' } },
+    ]);
+  });
+
   it('takes an answer as a JSON object, and as { value } for a schema that is not an object', async () => {
     let runtimeRef = null;
     const agents = fakeAgentSessions({
@@ -776,6 +885,7 @@ describe('workflow runtime', () => {
     await runtime.approve({ runId });
     // The run reads as completed while it is still settling; the report goes out after.
     await waitFor(() => reportSent);
+    expect(runtime.hasRunnableWork(() => false)).toBe(true);
 
     await runtime.remove({ runId });
     release();
@@ -1277,12 +1387,45 @@ const askScript = script(`
 `);
 
 describe('durable workflow runs', () => {
+  it('can advance through a local handoff with no runnable session for longer than the sleep delay', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const agents = fakeAgentSessions();
+    const handoff = deferred();
+    let handingOff = false;
+    const readUsage = agents.readUsage;
+    agents.readUsage = async (input) => {
+      if (input.sessionId === 'ses_agent1') {
+        handingOff = true;
+        await handoff.promise;
+      }
+      return readUsage(input);
+    };
+    const { runtime, act, finished } = await setup(agents);
+    const { runId } = await act('workflow.run', { script: script(`
+      const first = await agent('first')
+      const next = step('local work', () => first + ' then second')
+      return agent(next)
+    `) });
+    expect(runtime.hasRunnableWork(() => false)).toBe(false);
+    await runtime.approve({ runId });
+    await waitFor(() => handingOff);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(agents.started).toEqual(['first']);
+    expect(runtime.hasRunnableWork(() => false)).toBe(true);
+
+    handoff.resolve();
+    expect(await finished(runId)).toMatchObject({ state: 'completed' });
+    await waitFor(() => !runtime.hasRunnableWork(() => true));
+    expect(agents.started).toEqual(['first', 'done: first then second']);
+  });
+
   it('parks on a question, shows it as waiting for the user, and finishes once it is answered', async () => {
     const agents = fakeAgentSessions();
     const { runtime, act, pages, parked, finished, dataDir } = await questionSetup(agents);
     const { runId } = await act('workflow.run', { script: askScript });
     await runtime.approve({ runId });
     await parked(runId);
+    expect(runtime.hasRunnableWork(() => true)).toBe(false);
 
     const status = await act('workflow.status', { runId });
     expect(status).toMatchObject({
@@ -1425,6 +1568,8 @@ describe('durable workflow runs', () => {
     });
     expect(await act('workflow.status', { runId })).toMatchObject({ state: 'running' });
     expect(runtime.hasLiveRun()).toBe(true);
+    await waitFor(() => !runtime.hasRunnableWork(() => false));
+    expect(runtime.hasRunnableWork(() => true)).toBe(true);
     await runtime.answer({ runId, key: status.questions[0].key, note: 'Ada' });
     await runtime.stop({ runId });
     expect(await finished(runId)).toMatchObject({ state: 'stopped' });

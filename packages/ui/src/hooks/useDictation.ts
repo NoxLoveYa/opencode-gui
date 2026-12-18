@@ -17,6 +17,7 @@ export interface UseDictationOptions {
 }
 
 export interface UseDictationResult {
+    takeRecording?: (reuse: boolean) => { chunks: readonly string[]; stream?: MediaStream };
     status: DictationStatus;
     isRecording: boolean;
     isProcessing: boolean;
@@ -26,7 +27,7 @@ export interface UseDictationResult {
     error: string | null;
     errorReason: string | null;
     startDictation: () => Promise<void>;
-    confirmDictation: () => Promise<string | null>;
+    confirmDictation: (onAccepted?: () => void) => Promise<string | null>;
     cancelDictation: () => Promise<void>;
     retryFailedDictation: () => Promise<string | null>;
     acceptPartialTranscript: () => string | null;
@@ -42,6 +43,13 @@ export const getDictationStartOptions = (): DictationStartOptions => {
     const state = useConfigStore.getState();
     const language = state.sttLanguage?.trim();
     const correct = state.sttCorrectTranscript ? { correct: true } : {};
+    const prompt = readTranscriptionPrompt().trim();
+    if (state.sttProvider === 'opencode') {
+        const options: DictationStartOptions = { provider: 'opencode', opencode: { model: state.sttOpencodeModel }, ...correct };
+        if (language) options.language = language;
+        if (prompt) options.opencode = { model: state.sttOpencodeModel, prompt };
+        return options;
+    }
     if (state.sttProvider === 'openai-compatible') {
         const openaiCompatible: NonNullable<DictationStartOptions['openaiCompatible']> = {
             baseUrl: state.sttServerUrl,
@@ -49,7 +57,6 @@ export const getDictationStartOptions = (): DictationStartOptions => {
             endpointPath: state.sttEndpointPath || undefined,
             keyProvider: state.sttKeyProvider,
         };
-        const prompt = readTranscriptionPrompt().trim();
         if (prompt) openaiCompatible.prompt = prompt;
         return {
             provider: 'openai-compatible',
@@ -274,7 +281,7 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
         captureHoldRef.current = soundSignals.beginDictationCapture();
 
         try {
-            if (!(await audio.start({ discardUntil: startSound }))) {
+            if (!(await audio.start(undefined, { discardUntil: startSound }))) {
                 releaseCaptureHold();
                 return;
             }
@@ -326,7 +333,7 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
         }
     }, [audio, clearError, clearStreamingState, releaseCaptureHold, stopDurationTracking]);
 
-    const confirmDictation = useCallback(async (): Promise<string | null> => {
+    const confirmDictation = useCallback(async (onAccepted?: () => void): Promise<string | null> => {
         const gate = actionGateRef.current;
         if (gate.confirming) {
             return null;
@@ -340,6 +347,7 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
         stopDurationTracking();
 
         try {
+            onAccepted?.();
             await audio.stop();
             // The microphone is closed, so the stop sound stays out of the recording.
             releaseCaptureHold();
@@ -443,6 +451,13 @@ export function useDictation(options: UseDictationOptions = {}, client: Dictatio
     }, [releaseCaptureHold, stopDurationTracking]);
 
     return {
+        takeRecording: reuse => {
+            const stream = reuse ? audio.detachStream() : undefined;
+            void audio.stop().catch(() => {});
+            const chunks = senderRef.current?.recordedSegments() ?? [];
+            void cancelDictation();
+            return { chunks, stream };
+        },
         status,
         isRecording: status === 'recording',
         isProcessing: status === 'uploading',

@@ -56,11 +56,12 @@ import { ZonePane } from './ZonePane';
 import { guestPaneVisibility } from './guestPaneVisibility';
 import { PauseClock } from '@/components/ui/pause-clock';
 
-const GitView = lazyWithChunkRecovery(() => import('@/components/views/GitView').then((m) => ({ default: m.GitView })));
-const WalkthroughView = lazyWithChunkRecovery(() => import('@/components/views/walkthrough/WalkthroughView').then((m) => ({ default: m.WalkthroughView })));
-const DiffView = lazyWithChunkRecovery(() => import('@/components/views/DiffView').then((m) => ({ default: m.DiffView })));
-const FilesView = lazyWithChunkRecovery(() => import('@/components/views/FilesView').then((m) => ({ default: m.FilesView })));
-const GuestPanelContent = lazyWithChunkRecovery(() => import('./GuestPanelContent').then((module) => ({ default: module.GuestPanelContent })));
+const GitView = React.memo(lazyWithChunkRecovery(() => import('@/components/views/GitView').then((m) => ({ default: m.GitView }))));
+const WalkthroughView = React.memo(lazyWithChunkRecovery(() => import('@/components/views/walkthrough/WalkthroughView').then((m) => ({ default: m.WalkthroughView }))));
+const DiffView = React.memo(lazyWithChunkRecovery(() => import('@/components/views/DiffView').then((m) => ({ default: m.DiffView }))));
+const FilesView = React.memo(lazyWithChunkRecovery(() => import('@/components/views/FilesView').then((m) => ({ default: m.FilesView }))));
+const GuestPanelContent = React.memo(lazyWithChunkRecovery(() => import('./GuestPanelContent').then((module) => ({ default: module.GuestPanelContent }))));
+const MemoTerminalView = React.memo(TerminalView);
 
 type PanelBrowserTab = {
   directory: string;
@@ -386,6 +387,11 @@ export const ContextSurfacePanes: React.FC = () => {
     return dockings;
   }, [guests]);
 
+  const terminalTabId = terminalTab?.id ?? null;
+  const handleLastTerminalTabClosed = React.useCallback(() => {
+    if (directoryKey && terminalTabId) closeContextPanelTab(directoryKey, terminalTabId);
+  }, [closeContextPanelTab, directoryKey, terminalTabId]);
+
   const terminalZoneOfPlacement = terminalZone.zone;
   const terminalDragOut = React.useCallback((isOutside: (point: { x: number; y: number }) => boolean) => {
     const gesture = startZoneDragGesture({ mode: 'terminal', label: t('layout.mainTab.terminal'), from: terminalZoneOfPlacement }, isOutside);
@@ -422,7 +428,7 @@ export const ContextSurfacePanes: React.FC = () => {
               {hasOpenEditorFile ? (
                 <React.Suspense fallback={null}><FilesView visible={!contentHidden(fileZone.zone) && isFileTabActive && showsEditor} onCloseFile={handleCloseEditorFile} /></React.Suspense>
               ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-3 bg-background p-6 text-center">
+                <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                   <Icon name="file-code" className="h-12 w-12 text-muted-foreground/50" />
                   <div className="typography-ui-header text-foreground">{t('contextPanel.editorEmpty.title')}</div>
                   <div className="max-w-sm typography-micro text-muted-foreground">{t('contextPanel.editorEmpty.description')}</div>
@@ -438,7 +444,7 @@ export const ContextSurfacePanes: React.FC = () => {
         </ZonePane>
       ) : null}
       {chatActiveTab && activeChatSessionID && activeChatPinnedSession ? (
-        <ZonePane key={chatActiveTab.id} zone={chatZone.zone} interactive={interactive[chatZone.zone]} isOpen={chatZone.isOpen} hidden={contentHidden(chatZone.zone)} className="absolute inset-0">
+        <ZonePane key={chatActiveTab.id} zone={chatZone.zone} interactive={interactive[chatZone.zone]} isOpen={chatZone.isOpen} hidden={contentHidden(chatZone.zone)} className="absolute inset-0 bg-background">
           <section
             aria-label={t('contextPanel.iframe.sessionChatTitle', { sessionID: activeChatSessionID })}
             className="flex h-full flex-col"
@@ -493,8 +499,7 @@ export const ContextSurfacePanes: React.FC = () => {
           interactive={interactive[gitZone.zone]}
           isOpen={gitZone.isOpen}
           hidden={contentHidden(gitZone.zone)}
-          // Git paints no fill of its own, so this pane is its one.
-          className={cn('absolute inset-0 bg-background', gitZone.activeTab?.id !== gitTab.id && 'hidden')}
+          className={cn('absolute inset-0', gitZone.activeTab?.id !== gitTab.id && 'hidden')}
         >
           <React.Suspense fallback={null}>
             <ContextPanelHeaderSlotProvider value={headerSlotFor(gitZone.zone, gitZone.activeTab?.id === gitTab.id)}>
@@ -549,10 +554,10 @@ export const ContextSurfacePanes: React.FC = () => {
         >
           <ContextPanelHeaderSlotProvider value={headerSlotFor(terminalZone.zone, terminalZone.activeTab?.mode === 'terminal')}>
             <ZoneSurfaceDragContext.Provider value={terminalDragOut}>
-              {folderGonePane && !terminalTab.targetDirectory ? folderGonePane : <TerminalView
+              {folderGonePane && !terminalTab.targetDirectory ? folderGonePane : <MemoTerminalView
                 visible={terminalZone.isOpen && terminalZone.activeTab?.mode === 'terminal'}
                 directory={terminalTab.targetDirectory}
-                onLastTabClosed={() => { if (directoryKey) closeContextPanelTab(directoryKey, terminalTab.id); }}
+                onLastTabClosed={handleLastTerminalTabClosed}
               />}
             </ZoneSurfaceDragContext.Provider>
           </ContextPanelHeaderSlotProvider>
@@ -564,8 +569,7 @@ export const ContextSurfacePanes: React.FC = () => {
           interactive={interactive[walkthroughZone.zone]}
           isOpen={walkthroughZone.isOpen}
           hidden={contentHidden(walkthroughZone.zone)}
-          // The walkthrough paints no fill of its own, so this pane is its one.
-          className={cn('absolute inset-0 bg-background', walkthroughZone.activeTab?.mode === 'walkthrough' ? 'block' : 'hidden')}
+          className={cn('absolute inset-0', walkthroughZone.activeTab?.mode === 'walkthrough' ? 'block' : 'hidden')}
         >
           <React.Suspense fallback={null}>
             <ContextPanelHeaderSlotProvider value={headerSlotFor(walkthroughZone.zone, walkthroughZone.activeTab?.mode === 'walkthrough')}>
@@ -612,7 +616,7 @@ export const ContextSurfacePanes: React.FC = () => {
             inert={paneVisibility.inert}
           >
             <React.Suspense fallback={null}>
-              <GuestPanelContent mode={tab.mode} sharedSurface={sharedSurface} docking={docking ?? null} surfaceMounted={surfaceMounted} machinePageShown={shown && !contentHidden(pluginZone.zone)} panelOpen={Boolean(panelState && getZoneView(panelState, pluginZone.zone).isOpen) || isZoneDisplaced(directoryKey, pluginZone.zone)} />
+              <GuestPanelContent mode={tab.mode} sharedSurface={sharedSurface} docking={docking ?? null} surfaceMounted={surfaceMounted} machinePageShown={shown && !contentHidden(pluginZone.zone)} panelOpen={Boolean(panelState && getZoneView(panelState, pluginZone.zone).isOpen) || isZoneDisplaced(directoryKey, pluginZone.zone)} pinnedDirectory={tab.targetDirectory ?? undefined} pinnedSessionId={tab.targetSessionId ?? undefined} />
             </React.Suspense>
           </ZonePane>
         );

@@ -150,6 +150,7 @@ The server-side TTS approach bypasses mobile Safari's audio context restrictions
 - The endpoint-path fetch rewrites a string or `URL` input whose pathname ends in the default resource path, and leaves a `Request` untouched: a `Request` carries its own body, which a URL rewrite would drop.
 - Every `STOPWORDS` list in `language-detect.js` has the same length, so scores are comparable across languages.
 - For Cyrillic text the letter markers decide Ukrainian or Russian; function words only settle text that shows neither marker set, and a tie with no Russian-only letter goes to Ukrainian.
+- Long English names can outnumber Ukrainian letters. Keep the Ukrainian voice when at least two Cyrillic words and a Ukrainian marker appear without Latin language markers or function words.
 - `X-Speech-Voice` is percent-encoded: HTTP header values must be printable latin1, Node rejects non-latin1 header content, and macOS voice names can be localized (`Milena (Русский (Россия))`).
 - The startup `say` capability probe is a promise shared with `/api/tts/say/status`; an early status request awaits that result rather than starting another probe.
 - `/api/tts/speak` ignores the historical summarization request fields; the model-backed summarization provider is retired.
@@ -172,6 +173,33 @@ The server-side TTS approach bypasses mobile Safari's audio context restrictions
 - `normalizeCustomOpenAIBaseURL` errors carry a `code` (`invalid_base_url`, `enterprise_mode`, `remote_disabled`) beside the message.
 
 ## Decisions
+
+### Why OpenCode voice uses a separate route
+
+The `/api/voice/opencode/models` catalog and `/api/voice/opencode/speech`
+generation route use the running host OpenCode's SDK, configuration and
+credentials. The catalog requires OpenCode 2.6 and lists enabled speech and
+transcription models separately. The catalog and generation use the managed
+process's base configuration directory. Voice settings are instance-wide,
+so a project-specific override cannot change the destination of a recording
+or reading. An external OpenCode server does not report its configuration
+directory, and an unpatched 2.6 server always generates in that directory
+regardless of a request's directory header. OpenChamber declines the voice
+source when it cannot establish the catalog for that location.
+
+Settings stores the provider and catalog
+model IDs together; the upstream model name can differ when the model is
+configured with an alias. The OpenAI and custom server routes keep their own
+settings and key approvals.
+
+The selected voice provider need not be the session's provider. The app keeps
+the existing enterprise speech boundary: its OpenCode option cannot send text
+or audio in enterprise mode. The server checks this on every generation.
+
+OpenCode 2.6 only supports explicit PCM output for Gemini. When the route
+refuses MP3 for that reason, the request asks for PCM and wraps the raw
+samples in WAV. Other unknown audio formats fail. The app applies speech
+rate in playback so it works for providers with no synthesis speed setting.
 
 ### Why request fields that are the wrong type count as absent
 

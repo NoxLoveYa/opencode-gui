@@ -2,11 +2,13 @@ import React from 'react';
 import {
     forgetComposerSlot,
     recordComposerSlotHeight,
+    workingTailInset,
 } from '@/components/chat/composer/state/composerTailInset';
 import {
     publishComposerInsets,
     withdrawComposerInsets,
 } from '@/components/chat/composer/state/composerInsetReaders';
+import { useComposerWorkingReserve } from '@/hooks/useComposerWorkingReserve';
 
 const DRAFT_EXIT_DURATION_MS = 120;
 const COMPOSER_MOVE_DURATION_MS = 180;
@@ -18,6 +20,7 @@ export const useComposerPresentation = ({
     isDesktopExpandedInput,
     useCompactDraftLayout,
     clearMaterializedDraftSession,
+    working,
 }: {
     currentSessionId: string | null;
     materializedDraftSessionId: string | null;
@@ -25,6 +28,7 @@ export const useComposerPresentation = ({
     isDesktopExpandedInput: boolean;
     useCompactDraftLayout: boolean;
     clearMaterializedDraftSession: (sessionId: string) => void;
+    working: boolean;
 }) => {
     const composerSlotRef = React.useRef<HTMLDivElement | null>(null);
     const [composerSlotNode, setComposerSlotNode] = React.useState<HTMLDivElement | null>(null);
@@ -43,27 +47,44 @@ export const useComposerPresentation = ({
         || (previousDraftOpenRef.current && !draftOpen && shouldAnimateDraftTransition);
     const draftLayoutVisible = draftOpen || draftPresentationExiting;
     const floatingComposer = !draftLayoutVisible && !isDesktopExpandedInput;
+    const workingRef = React.useRef(working);
+    workingRef.current = working;
+    const publishSlotRef = React.useRef<(() => void) | null>(null);
     React.useLayoutEffect(() => {
         const slot = composerSlotNode;
         const column = slot?.parentElement;
         if (!floatingComposer || !slot || !column || !globalThis.ResizeObserver) return;
-        const update = () => {
-            const height = Math.round(slot.getBoundingClientRect().height);
+        let cachedHeight: number | null = null;
+        const applyHeight = (height: number) => {
+            cachedHeight = height;
             const transient = slot.style.height !== '' || slot.querySelector('[data-composer-transient]') !== null;
             const { tailInset, grown } = recordComposerSlotHeight(column, height, !transient);
-            publishComposerInsets(column, { inset: height, tailInset });
+            publishComposerInsets(column, { inset: height, tailInset: workingTailInset(column, tailInset, height, workingRef.current) });
             column.toggleAttribute('data-composer-grown', grown);
         };
-        const observer = new ResizeObserver(update);
+        const measureAndApply = () => {
+            applyHeight(Math.round(slot.getBoundingClientRect().height));
+        };
+        publishSlotRef.current = () => {
+            if (cachedHeight !== null) applyHeight(cachedHeight);
+            else measureAndApply();
+        };
+        const observer = new ResizeObserver((entries) => {
+            const entry = entries[entries.length - 1];
+            const boxHeight = entry?.borderBoxSize?.[0]?.blockSize;
+            applyHeight(Math.round(boxHeight !== undefined ? boxHeight : slot.getBoundingClientRect().height));
+        });
         observer.observe(slot);
-        update();
+        measureAndApply();
         return () => {
+            publishSlotRef.current = null;
             observer.disconnect();
             forgetComposerSlot(column);
             withdrawComposerInsets(column);
             column.removeAttribute('data-composer-grown');
         };
     }, [composerSlotNode, floatingComposer]);
+    useComposerWorkingReserve(composerSlotNode?.parentElement ?? null, working, publishSlotRef);
 
     React.useLayoutEffect(() => {
         if (draftOpen) {
@@ -83,7 +104,7 @@ export const useComposerPresentation = ({
 
     React.useLayoutEffect(() => {
         const composerSlot = composerSlotRef.current;
-        if (!composerSlot) return;
+        if (!composerSlot || (!draftLayoutVisible && !previousDraftLayoutVisibleRef.current)) return;
 
         const composerEditor = composerSlot.querySelector('[data-testid="chat-input"]');
         const currentRect = composerEditor?.getBoundingClientRect() ?? composerSlot.getBoundingClientRect();

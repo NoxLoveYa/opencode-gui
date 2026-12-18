@@ -175,6 +175,13 @@ back to the draft's `new-skill` in User when a list read landed mid-form.
 
 ## Providers
 
+New custom providers default to Automatic on OpenCode 2.6 and later. The
+selected machine supplies the version. Existing entries without `discovery`
+stay Manual, including the one-shot Find models flow. Automatic reads only
+stored model overrides into the editor: copying the live list into config
+would keep removed gateway models forever. The built-in Bifrost, Kong,
+LiteLLM and Portkey IDs have their own discovery plugins.
+
 Source-control cards whose descriptor carries `auth.login` show its service-owned sign-in hint when that instance has no account. With no PAT method, the instance renders its signed-in user without token, add-account or CLI-switch controls. The service owns sign-in outside the app. Opening that card rechecks status; a failed read keeps the auth store's prior account metadata and reports an error, while only a successful empty result removes the displayed login. The same card is used by the web, desktop and mobile Integrations pages.
 
 `providers/` is not an autosave page. Connecting a provider is an action, not a
@@ -1233,6 +1240,7 @@ that deletes the tunnels the page never read.
 
 - Either desktop restart action (the network section's Save + restart, Restart now under a changed app option) writes every pending restart draft together. Invalid network drafts block restart so another section's restart cannot discard them. Restart now appears only under the option that changed, so a section at rest shows no disabled button.
 - The Server section exists only while the desktop server runs as its own process; otherwise Start at login stays in Desktop app. Its status says loading, running since, restarting, not responding or unavailable, and an unanswered status read is "unavailable", never "running".
+- Keep computer awake saves the mode through Electron IPC. The picker shows the new value immediately and restores the previous value if the save fails.
 - The network password is write-only and omitted when unchanged. LAN access requires a valid password draft, and enterprise restrictions remain server-enforced.
 - Global Mini Chat and Quake combos participate in in-app conflict checks. Replacement releases an in-app binding only after the global combo is stored, preserving the working action on failure.
 - Releasing a global combo stores it as unassigned because clearing the setting restores its default and takes the combo back.
@@ -1271,7 +1279,7 @@ that deletes the tunnels the page never read.
 - Exact plugin pins update through npm; reinstallable names, ranges, tags and Git targets update through OpenCode. Runtime matching keeps package strings verbatim and resolves relative local paths against their declaring config file.
 - A failed plugin revision outranks a still-active older revision so its failed update remains visible.
 - Failed catalog-list reads disable mutations because an assumed empty list would overwrite other sources. Only identities with their own credential change cloning; System transport uses ordinary Git setup.
-- Catalog skill paths already include their source subpath; prepending it again breaks repository links.
+- Catalog skill paths already include their source subpath. View on GitHub encodes each path segment as listed, including spaces at either end and URL delimiters within names.
 
 ### Isolated spaces and remote connections
 

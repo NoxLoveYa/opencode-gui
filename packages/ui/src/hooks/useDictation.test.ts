@@ -71,6 +71,7 @@ const restoreGlobal = (key: 'window' | 'document', descriptor: PropertyDescripto
 describe('getDictationStartOptions', () => {
     const original = {
         sttProvider: useConfigStore.getState().sttProvider,
+        sttOpencodeModel: useConfigStore.getState().sttOpencodeModel,
         sttServerUrl: useConfigStore.getState().sttServerUrl,
         sttModel: useConfigStore.getState().sttModel,
         sttLanguage: useConfigStore.getState().sttLanguage,
@@ -100,6 +101,16 @@ describe('getDictationStartOptions', () => {
                 model: 'whisper-1',
                 endpointPath: '/speech_to_text',
             },
+        });
+    });
+
+    test('asks for the chosen OpenCode model with the language and prompt', () => {
+        useConfigStore.setState({ sttProvider: 'opencode', sttOpencodeModel: 'openai/gpt-4o-transcribe', sttLanguage: 'uk' });
+        setTranscriptionPrompt('OpenChamber');
+        expect(getDictationStartOptions()).toEqual({
+            provider: 'opencode',
+            language: 'uk',
+            opencode: { model: 'openai/gpt-4o-transcribe', prompt: 'OpenChamber' },
         });
     });
 
@@ -635,11 +646,12 @@ describe('useDictation sound hold', () => {
   const behavior: Behavior = { failStart: false, failStop: false, startOptions: [] };
   type Probed = { current: UseDictationResult | null };
   const audio: audioSourceModule.DictationAudioSource = {
-    start: async (options) => {
+    start: async (_stream, options) => {
       behavior.startOptions.push(options ?? {});
       if (behavior.failStart) throw new Error('no microphone');
       return true;
     },
+    detachStream: () => undefined,
     stop: async () => {
       if (behavior.failStop) throw new Error('teardown failed');
     },
