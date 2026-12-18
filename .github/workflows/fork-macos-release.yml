@@ -37,13 +37,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           ELECTRON_BUILDER_ARCH: arm64
         run: |
-          bun run build:web-assets
-          bun run prepare:opencode-server
-          bun run verify:opencode-server
-          bun run build:notifier
-          bun run bundle:main
-          bun run rebuild:native
-          ./node_modules/.bin/electron-builder --mac dir --arm64 --publish=never -c.mac.notarize=false -c.mac.identity=null
+          bun run package -- --mac dir --arm64 --publish=never -c.mac.notarize=false -c.mac.identity=null
 
       - name: Ad-hoc sign and zip
         working-directory: packages/electron
