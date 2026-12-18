@@ -1,0 +1,61 @@
+name: Fork macOS release build (arm64, unsigned)
+
+# Fork-only: builds an ad-hoc signed macOS app (no Apple account needed) and attaches it to a release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach the app to
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build app (arm64, unsigned)
+        working-directory: packages/electron
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          ELECTRON_BUILDER_ARCH: arm64
+        run: |
+          bun run build:web-assets
+          bun run prepare:opencode-server
+          bun run verify:opencode-server
+          bun run build:notifier
+          bun run bundle:main
+          bun run rebuild:native
+          ./node_modules/.bin/electron-builder --mac dir --arm64 --publish=never -c.mac.notarize=false -c.mac.identity=null
+
+      - name: Ad-hoc sign and zip
+        working-directory: packages/electron
+        run: |
+          set -euo pipefail
+          APP=$(ls -d dist/mac*/OpenChamber.app | head -n 1)
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          VERSION=$(node -p "require('./package.json').version")
+          ditto -c -k --keepParent "$APP" "dist/OpenChamber-$VERSION-mac-arm64.zip"
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" packages/electron/dist/OpenChamber-*-mac-arm64.zip --clobber -R "${{ github.repository }}"
