@@ -7,7 +7,12 @@ import { createNativeNotifier, createPermissionRequest, notifierLine, requestPer
 test('a notification for a session opens that session when clicked', () => {
   const line = notifierLine({ title: ' Agent finished ', body: 'Release notes are ready', sessionId: 'ses_a/b' });
   assert.ok(line.endsWith('\n'));
-  assert.deepEqual(JSON.parse(line), { title: 'Agent finished', body: 'Release notes are ready', url: 'openchamber://session/ses_a%2Fb', tag: 'ses_a/b', id: null, thread: 'ses_a/b', sound: null });
+  assert.deepEqual(JSON.parse(line), { title: 'Agent finished', body: 'Release notes are ready', url: 'openchamber://session/ses_a%2Fb', tag: 'ses_a/b', id: null, thread: 'ses_a/b', sound: null, silent: false });
+});
+
+test('a silent notification carries silent, so the helper does not fall back to the default sound', () => {
+  assert.equal(JSON.parse(notifierLine({ title: 'Done', sound: null, silent: true })).silent, true);
+  assert.equal(JSON.parse(notifierLine({ title: 'Done', sound: 'Glass' })).silent, false);
 });
 
 test('a question of a run without a session opens that run in its folder when clicked', () => {
@@ -15,7 +20,7 @@ test('a question of a run without a session opens that run in its folder when cl
 });
 
 test('a notification without a session or title still has a title and opens nothing', () => {
-  assert.deepEqual(JSON.parse(notifierLine({ body: 'Update ready', tag: 'update' })), { title: 'OpenChamber', body: 'Update ready', url: null, tag: 'update', id: null, thread: 'update', sound: null });
+  assert.deepEqual(JSON.parse(notifierLine({ body: 'Update ready', tag: 'update' })), { title: 'OpenChamber', body: 'Update ready', url: null, tag: 'update', id: null, thread: 'update', sound: null, silent: false });
 });
 
 test('a helper that cannot start is tried again for the next notification', { skip: process.platform === 'win32' }, async () => {
@@ -44,7 +49,7 @@ test('a helper that cannot start is tried again for the next notification', { sk
 
 test('the app\'s own notification keeps its id and click link, and groups under its session', () => {
   assert.deepEqual(JSON.parse(notifierLine({ title: 'Done', sessionId: 'ses_1', tag: 'ses_1:done', id: 'n-1', url: 'openchamber://notification/n-1' })), {
-    title: 'Done', body: '', url: 'openchamber://notification/n-1', tag: 'ses_1:done', id: 'n-1', thread: 'ses_1', sound: null,
+    title: 'Done', body: '', url: 'openchamber://notification/n-1', tag: 'ses_1:done', id: 'n-1', thread: 'ses_1', sound: null, silent: false,
   });
 });
 

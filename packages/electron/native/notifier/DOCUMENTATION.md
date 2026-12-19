@@ -35,7 +35,7 @@ On macOS main starts the helper for one notification or removal at a time, so
 clearing a session never races a notification posted just before or after it.
 
 It reads one JSON object per line on stdin (`title`, `body`, `url`, `tag`,
-`id`, `thread`, `sound`) and takes the app's id as its only argument on Windows and
+`id`, `thread`, `sound`, `silent`) and takes the app's id as its only argument on Windows and
 Linux. With `--report-clicks` as a second argument (Linux, main only) a click
 writes `url` as one line to stdout and main opens it in itself. Otherwise a
 click opens `url` through the system:

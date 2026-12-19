@@ -1192,7 +1192,7 @@ const maybeShowNativeNotification = (rawInput) => {
     const tag = readTrimmedString(payload.tag) || null;
     const url = workflowRunDeepLink(payload, DEEP_LINK_PROTOCOL, deepLinkHostForRuntimeKey(runtimeKey))
       ?? notificationClicks.link(notificationId, onClick, { sessionId: sessionId ?? '', hostId: deepLinkHostForRuntimeKey(runtimeKey), messageId: readTrimmedString(payload.messageId) });
-    helperNotifications.show({ title, body, sessionId, tag, id: notificationId, url, sound: soundCovered ? null : 'Glass' });
+    helperNotifications.show({ title, body, sessionId, tag, id: notificationId, url, sound: soundCovered ? null : 'Glass', silent: soundCovered });
     return;
   }
 
