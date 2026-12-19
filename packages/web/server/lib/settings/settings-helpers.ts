@@ -151,7 +151,7 @@ type NumberSettingsKey =
   | 'inputHistoryLimit' | 'sidebarSessionBatchSize' | 'liveBrowserTabLimit' | 'sessionGoalMaxAutoTurns'
   | 'sessionGoalDefaultBudget' | 'sessionCostWarnThreshold' | 'sessionCostCriticalThreshold' | 'sessionWorkAutoDoneDays' | 'summaryThreshold' | 'summaryLength' | 'maxLastMessageLength' | 'autoDeleteAfterDays' | 'nodeAgentSlots'
   | 'tunnelSessionTtlMs' | 'tunnelHttpsPort' | 'fontSize' | 'chatFontSize' | 'terminalFontSize' | 'editorFontSize'
-  | 'padding' | 'cornerRadius' | 'inputBarOffset' | 'desktopWindowMaterialOpacity' | 'claudeUsageGuardFiveHour' | 'claudeUsageGuardWeekly';
+  | 'padding' | 'cornerRadius' | 'inputBarOffset' | 'claudeUsageGuardFiveHour' | 'claudeUsageGuardWeekly';
 
 type StringArraySettingsKey =
   | 'workStatusHiddenSections' | 'workStatusSectionOrder' | 'sidebarHiddenSections' | 'sidebarPageOrder' | 'sidebarHiddenPages' | 'securityScopedBookmarks'
@@ -188,7 +188,6 @@ export type SanitizedSettings = Partial<Record<BooleanSettingsKey, boolean>>
     serverUpdateChannel?: 'stable' | 'canary';
     desktopWindowControlsPosition?: 'left' | 'right';
     desktopWindowControlsStyle?: 'classic' | 'traffic-lights';
-    desktopWindowMaterial?: 'off' | 'mica' | 'acrylic';
     widgetCorners?: 'round' | 'square';
     permissionAutoAccept?: { sessions: Record<string, PermissionMode | boolean>; revision: number };
     permissionDefaultMode?: PermissionMode;
@@ -514,12 +513,6 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
       if (style === 'classic' || style === 'traffic-lights') {
         result.desktopWindowControlsStyle = style;
       }
-    }
-    if (candidate.desktopWindowMaterial === 'off' || candidate.desktopWindowMaterial === 'mica' || candidate.desktopWindowMaterial === 'acrylic') {
-      result.desktopWindowMaterial = candidate.desktopWindowMaterial;
-    }
-    if (isNumber(candidate.desktopWindowMaterialOpacity) && Number.isFinite(candidate.desktopWindowMaterialOpacity)) {
-      result.desktopWindowMaterialOpacity = Math.max(5, Math.min(100, Math.round(candidate.desktopWindowMaterialOpacity)));
     }
     if (hasSettingsFields(candidate.permissionAutoAccept) && !Array.isArray(candidate.permissionAutoAccept)) {
       const sessions: Record<string, boolean | PermissionMode> = {};

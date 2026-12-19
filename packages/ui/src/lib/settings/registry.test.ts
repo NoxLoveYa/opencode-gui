@@ -511,6 +511,7 @@ describe('settings registry', () => {
     expect(parseSettingsDocument({ widgetCorners: 'square' })).toEqual({ widgetCorners: 'square' });
     expect(parseSettingsDocument({ widgetCorners: 'round' })).toEqual({ widgetCorners: 'round' });
     expect(parseSettingsDocument({ widgetCorners: 'oval' })).toEqual({});
+    expect(parseSettingsDocument({ desktopWindowMaterial: 'mica', desktopWindowMaterialOpacity: 60 })).toEqual({});
     expect(AUTO_SAVE_KEYS).toContain('widgetCorners');
     expect(MIRRORED_KEYS).toContain('widgetCorners');
   });

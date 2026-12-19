@@ -346,15 +346,6 @@ const usesFramelessChrome = () => (
   process.platform === 'win32' || (process.platform === 'linux' && !usesLinuxNativeFrame())
 );
 
-// Native backdrop behind the main window. Windows-only (Mica/Acrylic); the
-// renderer mirrors the same choice from its own store and tells main over
-// IPC, which persists it here so the next cold start paints it immediately.
-const resolveWindowMaterial = () => {
-  if (process.platform !== 'win32') return 'none';
-  const raw = readSettingsRoot().desktopWindowMaterial;
-  return raw === 'mica' || raw === 'acrylic' ? raw : 'none';
-};
-
 const usesTransparentWindow = () => shouldUseLinuxTransparency({
   platform: process.platform,
   frameless: usesFramelessChrome(),
@@ -405,9 +396,6 @@ export const buildMainWindowOptions = ({ bounds, backgroundColor, additionalArgu
       sandbox: true,
     },
   };
-  // The native window transparency (acrylic above) owns the backdrop while it is on.
-  const material = glass ? 'none' : resolveWindowMaterial();
-  if (material !== 'none') options.backgroundMaterial = material;
   if (Number.isFinite(bounds?.x) && Number.isFinite(bounds?.y)) {
     options.x = bounds.x;
     options.y = bounds.y;

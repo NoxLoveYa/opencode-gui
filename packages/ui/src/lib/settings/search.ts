@@ -28,7 +28,6 @@ import { DESKTOP_APP_SEARCH_ITEMS } from './search-desktop-app';
 import { REMOTE_MACHINE_SEARCH_ITEMS } from './search-remote-machines';
 import { NOTIFICATION_SEARCH_ITEMS } from './search-notifications';
 import { PANEL_SIDES_SEARCH_ITEMS } from './search-panel-sides';
-import { readTransparency } from '@/lib/windowTransparency';
 
 type SettingsSearchTitle =
   | { titleKey: I18nKey; titleParams?: I18nParams; literalTitle?: never }
@@ -675,22 +674,6 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.openchamber.desktopNetwork.field.windowControlsStyle',
     keywords: ['desktop', 'window', 'controls', 'style', 'traffic', 'lights', 'classic', 'macos', 'titlebar'],
     isAvailable: (ctx) => ctx.isDesktop && (ctx.isWindows || !ctx.isMac),
-  },
-  {
-    id: 'appearance.window-material',
-    page: 'appearance',
-    titleKey: 'settings.openchamber.desktopNetwork.field.windowMaterial',
-    descriptionKey: 'settings.openchamber.desktopNetwork.field.windowMaterialDescription',
-    keywords: ['desktop', 'window', 'material', 'mica', 'acrylic', 'transparency', 'translucent', 'backdrop', 'blur', 'fluent'],
-    isAvailable: (ctx) => ctx.isDesktop && ctx.isWindows && !readTransparency(),
-  },
-  {
-    id: 'appearance.window-material-opacity',
-    page: 'appearance',
-    titleKey: 'settings.openchamber.desktopNetwork.field.windowMaterialOpacity',
-    descriptionKey: 'settings.openchamber.desktopNetwork.field.windowMaterialOpacityDescription',
-    keywords: ['desktop', 'window', 'material', 'opacity', 'transparency', 'translucent', 'backdrop'],
-    isAvailable: (ctx) => ctx.isDesktop && ctx.isWindows && !readTransparency(),
   },
   {
     id: 'sessions.desktop-mini-chat-global-shortcut',

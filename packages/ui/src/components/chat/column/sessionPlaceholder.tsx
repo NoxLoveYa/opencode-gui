@@ -90,7 +90,7 @@ export const resolveSessionPlaceholder = ({
                 )}
                 aria-hidden={isDesktopExpandedInput}
             >
-                <div className="absolute inset-0 overflow-y-auto overflow-x-hidden pt-6" style={CHAT_SCROLL_STYLE}>
+                <div className="absolute inset-0 overflow-y-auto overflow-x-hidden bg-background pt-6" style={CHAT_SCROLL_STYLE}>
                     <HydrationSkeleton waiting={!isDesktopExpandedInput} />
                 </div>
             </div>

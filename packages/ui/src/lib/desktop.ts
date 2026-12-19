@@ -38,13 +38,6 @@ export type DesktopWindowControlsPosition = 'left' | 'right';
 export type DesktopWindowControlsSide = 'left' | 'right';
 export type DesktopWindowControlAction = 'close' | 'minimize' | 'maximize';
 export type DesktopWindowControlsStyle = 'classic' | 'traffic-lights';
-/** Native backdrop for the main desktop window (Windows 11 Mica/Acrylic). */
-export type DesktopWindowMaterial = 'off' | 'mica' | 'acrylic';
-export const DEFAULT_DESKTOP_WINDOW_MATERIAL: DesktopWindowMaterial = 'off';
-/** Translucency of the material backdrop, 5 (more see-through) to 100 (fully solid). */
-export const DEFAULT_DESKTOP_WINDOW_MATERIAL_OPACITY = 75;
-export const MIN_DESKTOP_WINDOW_MATERIAL_OPACITY = 5;
-export const MAX_DESKTOP_WINDOW_MATERIAL_OPACITY = 100;
 
 export type { DesktopSettings } from '@/lib/settings/registry';
 
@@ -76,27 +69,6 @@ const getElectronPlatform = (): string | null => {
   if (typeof window === 'undefined') return null;
   const platform = (window as unknown as { __OPENCHAMBER_PLATFORM__?: string }).__OPENCHAMBER_PLATFORM__;
   return typeof platform === 'string' ? platform : null;
-};
-
-/** Parses a stored material choice; anything else falls back to the opaque default. */
-export const desktopWindowMaterialSchema = z
-  .enum(['off', 'mica', 'acrylic'])
-  .catch(DEFAULT_DESKTOP_WINDOW_MATERIAL);
-
-/** Parses a stored opacity: a finite number clamped to the slider range, else the default. */
-export const desktopWindowMaterialOpacitySchema = z
-  .number()
-  .refine(Number.isFinite)
-  .transform((value) => Math.max(
-    MIN_DESKTOP_WINDOW_MATERIAL_OPACITY,
-    Math.min(MAX_DESKTOP_WINDOW_MATERIAL_OPACITY, Math.round(value)),
-  ))
-  .catch(DEFAULT_DESKTOP_WINDOW_MATERIAL_OPACITY);
-
-/** True on the Windows desktop shell, the only place Mica/Acrylic exists. */
-export const isWindowsDesktopShell = (): boolean => {
-  if (!isElectronShell()) return false;
-  return getElectronPlatform() === 'win32';
 };
 
 export const DEFAULT_DESKTOP_WINDOW_CONTROLS_POSITION: DesktopWindowControlsPosition = 'right';

@@ -9,7 +9,7 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener('openchamber:window-transparency', onChange);
 }
 
-export function readTransparency() {
+function readTransparency() {
   const shell = getElectronRuntime();
   if (shell?.runtime !== 'electron') return false;
   return shell.windowTransparency?.() ?? (window.__OPENCHAMBER_PLATFORM__ === 'darwin' || !!shell.acrylic);

@@ -424,10 +424,6 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                     data-composer-bound
                     data-theme-part="chat"
                     data-live-tail={(sessionStatusForCurrent.type === 'busy' || sessionStatusForCurrent.type === 'retry') && isFollowingProgrammatically ? 'true' : undefined}
-                    // Transparent on purpose: the outer row above paints the chat's
-                    // single fill, like every other region over the app canvas.
-                    // A fill here would stack a second translucent layer and
-                    // compound toward opaque.
                     className="relative flex min-w-0 flex-1 flex-col h-full"
                 >
                     <ReturnToParentButton

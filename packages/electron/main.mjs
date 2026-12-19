@@ -26,7 +26,6 @@ import { createContextWindowController } from './context-window-controller.mjs';
 import { createClientTokenSharing } from './client-token-sharing.mjs';
 import { createWindowGeometryState } from './window-geometry-state.mjs';
 import { attachWindowEvents, isNativeWindowVisible } from './window-events.mjs';
-import { supportsAcrylic } from './windows-acrylic.mjs';
 import { createTrayController, createTrayLocaleRouter } from './tray.mjs';
 import { buildDockMenuTemplate, buildUnreadJumpList, isJumpListSessionId } from './dock-menu.mjs';
 import { createSessionLinkGate } from './session-link-gate.mjs';
@@ -4239,29 +4238,6 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
         });
       }
       return null;
-    }
-
-    // Main-window-only Mica/Acrylic backdrop (Windows). Deliberately absent
-    // from COMMANDS_SAFE_FOR_REMOTE: remote pages must not drive the local
-    // window chrome. The choice is persisted as a shell-owned boot hint so
-    // the next cold start paints it before the renderer loads.
-    case 'desktop_set_window_material': {
-      const native = args.material === 'mica' || args.material === 'acrylic' ? args.material : 'none';
-      const target = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null;
-      // While the native window transparency is on it owns the backdrop (windows-acrylic.mjs).
-      const glassOwnsBackdrop = supportsAcrylic() && readSettingsRoot().desktopWindowTransparency !== false;
-      if (process.platform === 'win32' && target && !glassOwnsBackdrop) {
-        try {
-          target.setBackgroundMaterial(native);
-        } catch (error) {
-          log.warn(`[window] failed to set background material: ${error?.message || error}`);
-        }
-      }
-      const stored = native === 'none' ? 'off' : native;
-      if (readSettingsRoot().desktopWindowMaterial !== stored) {
-        void mutateSettingsRoot((root) => ({ ...root, desktopWindowMaterial: stored }));
-      }
-      return { material: stored };
     }
 
     case 'desktop_get_update_channel':

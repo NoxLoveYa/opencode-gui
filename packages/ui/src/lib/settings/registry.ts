@@ -1,6 +1,6 @@
 import type { ProjectEntry, TerminalShell } from '@/lib/api/types';
 import { parseAttachmentSaveMode } from './attachmentSaveMode';
-import type { DesktopWindowControlsPosition, DesktopWindowControlsStyle, DesktopWindowMaterial } from '@/lib/desktop';
+import type { DesktopWindowControlsPosition, DesktopWindowControlsStyle } from '@/lib/desktop';
 import { getDirectoryShowHidden, setDirectoryShowHidden } from '@/lib/directoryShowHidden';
 import { sanitizeStarterRefs, type DraftStarterRef } from '@/lib/draftStarters';
 import { getFilesViewShowGitignored, setFilesViewShowGitignored } from '@/lib/filesViewShowGitignored';
@@ -609,18 +609,6 @@ export const SETTINGS_REGISTRY = {
     surfaces: ['desktop'],
     parse: parseOneOf(['classic', 'traffic-lights']),
     ui: uiStore('desktopWindowControlsStyle', (v) => useUIStore.getState().setDesktopWindowControlsStyle(v)),
-  }),
-  desktopWindowMaterial: field<DesktopWindowMaterial>({
-    scope: 'device',
-    surfaces: ['desktop'],
-    parse: parseOneOf(['off', 'mica', 'acrylic']),
-    ui: uiStore('desktopWindowMaterial', (v) => useUIStore.getState().setDesktopWindowMaterial(v)),
-  }),
-  desktopWindowMaterialOpacity: field({
-    scope: 'device',
-    surfaces: ['desktop'],
-    parse: parseIntegerInRange(5, 100),
-    ui: uiStore('desktopWindowMaterialOpacity', (v) => useUIStore.getState().setDesktopWindowMaterialOpacity(v)),
   }),
   inputBarOffset: field({ scope: 'device', surfaces: ['mobile', 'web'], parse: parseFiniteNumber, ui: uiStore('inputBarOffset', (v) => useUIStore.getState().setInputBarOffset(v)) }),
 } as const;

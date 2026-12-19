@@ -664,16 +664,11 @@ describe('settings helpers', () => {
     expect(helpers.sanitizeSettingsUpdate({ desktopWindowControlsStyle: 'auto' })).toEqual({});
   });
 
-  it('sanitizes the window material, its opacity and the widget corners', () => {
+  it('sanitizes the widget corners and ignores the removed window material fields', () => {
     const helpers = createTestHelpers();
 
-    expect(helpers.sanitizeSettingsUpdate({ desktopWindowMaterial: 'acrylic', desktopWindowMaterialOpacity: 100 })).toEqual({
-      desktopWindowMaterial: 'acrylic',
-      desktopWindowMaterialOpacity: 100,
-    });
-    expect(helpers.sanitizeSettingsUpdate({ desktopWindowMaterialOpacity: 1 })).toEqual({ desktopWindowMaterialOpacity: 5 });
-    expect(helpers.sanitizeSettingsUpdate({ desktopWindowMaterial: 'glass', desktopWindowMaterialOpacity: '50' })).toEqual({});
-    expect(helpers.sanitizeSettingsUpdate({ widgetCorners: 'square' })).toEqual({ widgetCorners: 'square' });
+    expect(helpers.sanitizeSettingsUpdate({ desktopWindowMaterial: 'acrylic', desktopWindowMaterialOpacity: 100 })).toEqual({});
+    expect(helpers.sanitizeSettingsUpdate({ widgetCorners: 'square', desktopWindowMaterial: 'mica' })).toEqual({ widgetCorners: 'square' });
     expect(helpers.sanitizeSettingsUpdate({ widgetCorners: 'hexagon' })).toEqual({});
   });
 
@@ -1250,7 +1245,6 @@ describe('settings registry gate', () => {
     usageExpandedFamilies: { anthropic: ['f'] }, usageModelGroups: { anthropic: { customGroups: [{ id: 'g', label: 'G', models: ['claude'], order: 0 }] } },
     globalBehaviorPrompt: 'Be brief.', responseStyleEnabled: true, responseStylePreset: 'concise', responseStyleCustomInstructions: 'x',
     pwaAppName: 'OpenChamber', pwaOrientation: 'portrait', mobileKeyboardMode: 'native', desktopWindowControlsPosition: 'left', desktopWindowControlsStyle: 'classic',
-    desktopWindowMaterial: 'mica', desktopWindowMaterialOpacity: 75,
     inputBarOffset: 10,
     customProviderIcons: { 'campus-llm': 'cloud' },
     customProviderLogos: { acme: { mime: 'image/png', updatedAt: 1 } },

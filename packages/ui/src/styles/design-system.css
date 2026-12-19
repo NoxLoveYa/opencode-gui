@@ -265,94 +265,6 @@
     border-radius: 9999px !important;
   }
 
-  /* Windows Mica/Acrylic on the main window: the shell paints the DWM
-     backdrop behind the window, and the app canvas turns translucent so it
-     shows through. Floating surfaces keep their own glass tint; only the
-     canvas goes translucent. Opacity is 0.30-1.00 from the slider. Two faint
-     theme-accent radial glows sit over the flat mix so the backdrop reads
-     as lit glass rather than a flat wash. */
-  :root[data-window-material='mica'] body,
-  :root[data-window-material='acrylic'] body,
-  :root[data-window-material='mica'] #root,
-  :root[data-window-material='acrylic'] #root {
-    background: color-mix(in srgb, var(--background) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    background-color: color-mix(in srgb, var(--background) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    background-image:
-      radial-gradient(1100px 700px at 50% -12%, color-mix(in srgb, var(--primary-base) 5.5%, transparent), transparent 62%),
-      radial-gradient(900px 640px at 88% 112%, color-mix(in srgb, var(--primary-base) 3.5%, transparent), transparent 60%) !important;
-    background-attachment: fixed !important;
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    :root[data-window-material='mica'] body,
-    :root[data-window-material='acrylic'] body,
-    :root[data-window-material='mica'] #root,
-    :root[data-window-material='acrylic'] #root {
-      background: var(--background) !important;
-      background-color: var(--background) !important;
-      background-image: none !important;
-    }
-  }
-
-  /* Window material: main-view panels follow the Backdrop opacity slider.
-     Flat layout surfaces go translucent; text, borders, status, code,
-     buttons and inputs keep authored colors. Overlay primitives portal to
-     document.body (outside #root) so they keep opaque tokens; the few
-     overlays mounted inside #root are pinned back to solid below. */
-  :root[data-window-material='mica'] #root,
-  :root[data-window-material='acrylic'] #root {
-    --background: color-mix(in srgb, var(--surface-background-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --surface-background: color-mix(in srgb, var(--surface-background-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --muted: color-mix(in srgb, var(--surface-muted-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --secondary: color-mix(in srgb, var(--surface-muted-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --surface-muted: color-mix(in srgb, var(--surface-muted-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --card: color-mix(in srgb, var(--surface-elevated-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --surface-elevated: color-mix(in srgb, var(--surface-elevated-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --accent: color-mix(in srgb, var(--surface-subtle-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --surface-subtle: color-mix(in srgb, var(--surface-subtle-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    /* User message bubbles follow the same slider so the transcript reads
-       as one glass surface instead of solid cards over it. */
-    --chat-user-message-bg: color-mix(in srgb, var(--chat-user-message-bg-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    /* Sidebar tracks the main-panel base in material mode so the sessions
-       list, sidebar toolbar, and main panels render as one glass surface. */
-    --sidebar-base: color-mix(in srgb, var(--surface-background-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --sidebar: color-mix(in srgb, var(--surface-background-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --sidebar-accent-base: color-mix(in srgb, var(--surface-subtle-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-    --sidebar-accent: color-mix(in srgb, var(--surface-subtle-solid) calc(var(--oc-window-material-opacity, 0.75) * 100%), transparent) !important;
-  }
-
-  /* Non-portaled overlays mounted inside #root stay opaque. */
-  :root[data-window-material='mica'] #root .toaster,
-  :root[data-window-material='acrylic'] #root .toaster {
-    --surface-elevated: var(--surface-elevated-solid) !important;
-  }
-
-  /* Window-material regions share one clear fill each over the app
-     canvas — no backdrop blur on regions. Blur (frosted glass) reads
-     darker and more solid than the same fill without it, so blurring only
-     the sidebar and header could never match the transcript, terminal, or
-     rail. Blur stays on floating glass (popovers, tooltips), where
-     frosting marks elevation. The scrolling transcript stays blur-free:
-     blurring it would re-rasterize every scroll frame. */
-
-  :root[data-window-material='mica'] #root .oc-opaque-overlay,
-  :root[data-window-material='acrylic'] #root .oc-opaque-overlay {
-    --background: var(--surface-background-solid) !important;
-    --surface-background: var(--surface-background-solid) !important;
-    --muted: var(--surface-muted-solid) !important;
-    --secondary: var(--surface-muted-solid) !important;
-    --surface-muted: var(--surface-muted-solid) !important;
-    --card: var(--surface-elevated-solid) !important;
-    --surface-elevated: var(--surface-elevated-solid) !important;
-    --accent: var(--surface-subtle-solid) !important;
-    --surface-subtle: var(--surface-subtle-solid) !important;
-    --chat-user-message-bg: var(--chat-user-message-bg-solid) !important;
-    --sidebar-base: var(--surface-muted-solid) !important;
-    --sidebar: var(--surface-muted-solid) !important;
-    --sidebar-accent-base: var(--surface-subtle-solid) !important;
-    --sidebar-accent: var(--surface-subtle-solid) !important;
-  }
-
   :root.desktop-runtime.oc-glass-workspace,
   :root.desktop-runtime.oc-glass-workspace :is(body, #root) {
     background: transparent !important;
@@ -1060,20 +972,6 @@ button:enabled:hover > .oc-action-disc:not([data-idle]) {
 
 :where(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"], [role="radio"]):focus-visible {
   background-image: linear-gradient(var(--interactive-hover), var(--interactive-hover));
-}
-
-/* Under a window material the context zones' gutters (the margins around the
-   card) paint the panel's one fill. The zone itself stays clear, because the
-   views inside the card paint their own and a fill under them would stack to
-   a more solid panel than the chat beside it. A spread shadow is drawn only
-   outside the card's own box, follows its rounded corners, and the zone clips
-   it to its bounds, so the gutters get the fill and the card does not. Behind
-   the edge's own faint shadow, which stays on top. */
-:root[data-window-material='mica'] #root [data-zone-card],
-:root[data-window-material='acrylic'] #root [data-zone-card] {
-  box-shadow:
-    0 2px 8px -3px rgb(0 0 0 / 0.08),
-    0 0 0 100vmax var(--background);
 }
 
 /* A modal window (dialogs, the command palette, Settings) lifts off the

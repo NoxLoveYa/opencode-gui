@@ -466,8 +466,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                                 break;
                             }
                             case 'exit': {
-                                // The live end of the process, announced before a close-on-exit removes the tab.
-                                // A stop the user made has claimed it silently.
+                                // Announced before a close-on-exit removes the tab; a stop the user made has already claimed it.
                                 if (event.sequence !== undefined) soundSignals.terminalFinished(terminalId, event.sequence);
                                 if (closesOnExit()) {
                                     closeTerminalTab(directory, tabId, { processExited: true });
@@ -1123,7 +1122,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
 
     if (!hasActiveContext) {
         return (
-            <div className="flex h-full items-center justify-center bg-[var(--surface-background)] p-4 text-center text-sm text-muted-foreground">
+            <div className="flex h-full items-center justify-center p-4 text-center text-sm text-muted-foreground">
                 {t('terminalView.empty.selectSession')}
             </div>
         );
@@ -1135,7 +1134,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
 
     if (!terminalDirectory) {
         return (
-            <div className="flex h-full flex-col items-center justify-center gap-2 bg-[var(--surface-background)] p-4 text-center text-sm text-muted-foreground">
+            <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-sm text-muted-foreground">
                 <p>{t('terminalView.empty.noWorkingDirectoryForSession')}</p>
                 <button
                     onClick={handleRestart}
@@ -1400,6 +1399,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
             <div
                 dir="ltr"
                 className="relative flex-1 overflow-hidden"
+                style={{ backgroundColor: xtermTheme.background }}
             >
                 <div className="h-full w-full box-border ps-4 pe-1.5 pt-3 pb-4">
                     {shouldRenderViewport ? mountedTabIds.map((tabId) => (

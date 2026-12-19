@@ -636,7 +636,6 @@ The server (`packages/web/server/lib/fs/ripgrep.js`) looks for ripgrep in this o
   Ctrl + wheel page zoom.
 - New Mini Chat windows default to the managed Chats target. Explicit project/worktree drafts retain their target, existing managed chat sessions reopen in their own directory, and the compact header omits project/branch metadata for Chats. Opening a managed draft back in the main window preserves that target.
 - Multiple native windows.
-- Main-window Mica/Acrylic backdrop on Windows (`desktop_set_window_material`, main window only; remote pages cannot drive it). The choice persists as a shell-owned boot hint so cold starts paint it before the renderer loads. It applies only while the native window transparency (`desktopWindowTransparency`, acrylic behind the shell) is off or unsupported; with it on, that feature owns the backdrop and `desktop_set_window_material` leaves the window alone.
 - Native notifications. On macOS, viewing a session (the UI's
   `markSessionViewed`: opening it, or returning to the window while it is
   open) removes that session's delivered notifications from Notification

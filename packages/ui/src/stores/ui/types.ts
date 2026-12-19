@@ -12,7 +12,6 @@ import type { MobileWorkspaceTab } from '@/lib/mobileWorkspaceTabs';
 import type { ContextZone, ContextZonePlacement, MovedZoneViews, RailDock } from '@/lib/workspace/zones';
 import type { WorkStatusPanelSectionId } from '@/components/chat/work-status/sections';
 import type { CommentLocationRequest } from '@/lib/commentLocation';
-import type { DesktopWindowMaterial } from '@/lib/desktop';
 import type { UpstreamKey } from '@/lib/locations/location';
 import type { SelectionQuickReply } from '@/lib/selectionQuickReplies';
 import type { StateCreator } from 'zustand';
@@ -370,8 +369,6 @@ export interface UIStore {
   weekStartPreference: WeekStartPreference;
   desktopWindowControlsPosition: DesktopWindowControlsPosition;
   desktopWindowControlsStyle: DesktopWindowControlsStyle;
-  desktopWindowMaterial: DesktopWindowMaterial;
-  desktopWindowMaterialOpacity: number;
   mermaidRenderingMode: MermaidRenderingMode;
   userMessageRenderingMode: UserMessageRenderingMode;
   collapsibleUserMessages: boolean;
@@ -669,8 +666,6 @@ export interface UIStore {
   setWeekStartPreference: (value: WeekStartPreference) => void;
   setDesktopWindowControlsPosition: (value: DesktopWindowControlsPosition) => void;
   setDesktopWindowControlsStyle: (value: DesktopWindowControlsStyle) => void;
-  setDesktopWindowMaterial: (value: DesktopWindowMaterial) => void;
-  setDesktopWindowMaterialOpacity: (value: number) => void;
   setMermaidRenderingMode: (value: MermaidRenderingMode) => void;
   setUserMessageRenderingMode: (value: UserMessageRenderingMode) => void;
   setCollapsibleUserMessages: (value: boolean) => void;

@@ -73,7 +73,7 @@ export function DiffViewToolbar({
     };
     return (
         <ContextPanelHeaderToolbar>
-            <div ref={toolbarRef} className={cn('flex min-w-0 items-center gap-2', inPanelHeader ? 'flex-1 py-1 pe-1' : 'px-3 py-2 bg-transparent')}>
+            <div ref={toolbarRef} className={cn('flex min-w-0 items-center gap-2', inPanelHeader ? 'flex-1 py-1 pe-1' : 'px-3 py-2 bg-background')}>
                 {children}
                 {hasFiles && (
                     <DropdownMenu onOpenChange={handleToolbarMenuOpenChange}>

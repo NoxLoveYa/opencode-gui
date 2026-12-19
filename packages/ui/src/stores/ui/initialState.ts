@@ -5,7 +5,6 @@ import { getStoredMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import { LIVE_BROWSER_TABS_DEFAULT } from '@/lib/browser/liveTabs';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import { DEFAULT_DOCUMENT_ATTACH_BEHAVIOR, DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR, DEFAULT_EDITOR_FONT_SIZE, DEFAULT_CONTEXT_EDITOR_TREE_WIDTH, DEFAULT_GIT_SIDEBAR_WIDTH, DEFAULT_WORKFLOWS_SIDEBAR_WIDTH } from './preferences';
-import { DEFAULT_DESKTOP_WINDOW_MATERIAL, DEFAULT_DESKTOP_WINDOW_MATERIAL_OPACITY } from '@/lib/desktop';
 import { DEFAULT_SELECTION_QUICK_REPLIES } from '@/lib/selectionQuickReplies';
 import type { UIStore } from './types';
 
@@ -245,8 +244,6 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'weekStartPreference'
   | 'desktopWindowControlsPosition'
   | 'desktopWindowControlsStyle'
-| 'desktopWindowMaterial'
-| 'desktopWindowMaterialOpacity'
   | 'mermaidRenderingMode'
   | 'userMessageRenderingMode'
   | 'collapsibleUserMessages'
@@ -504,8 +501,6 @@ export const createInitialUIState = (): Pick<UIStore,
   weekStartPreference: 'auto',
   desktopWindowControlsPosition: 'right',
   desktopWindowControlsStyle: 'classic',
-  desktopWindowMaterial: DEFAULT_DESKTOP_WINDOW_MATERIAL,
-  desktopWindowMaterialOpacity: DEFAULT_DESKTOP_WINDOW_MATERIAL_OPACITY,
   mermaidRenderingMode: 'svg',
   userMessageRenderingMode: 'markdown',
   collapsibleUserMessages: true,

@@ -15,7 +15,6 @@ import {
   DEFAULT_CONTEXT_EDITOR_TREE_WIDTH,
 } from './preferences';
 import { withoutForeignComparisons, sanitizeContextPanelByDirectory } from './contextPanelState';
-import { desktopWindowMaterialOpacitySchema, desktopWindowMaterialSchema } from '@/lib/desktop';
 import type { LegacyZoneSizes, UIStore } from './types';
 import { parseAttachmentSaveMode } from '@/lib/settings/attachmentSaveMode';
 
@@ -83,15 +82,6 @@ const uiStorePersistOptions = {
     if (version < 30) {
       state.chatWidth = state.wideChatLayoutEnabled === true ? 'full' : 'default';
       delete state.wideChatLayoutEnabled;
-    }
-
-    // v32 -> v33: window-material fields (fork). Fills defaults and drops
-    // garbage; valid values come back unchanged, so it is safe on any state.
-    // It sits after upstream's last migration so every state that predates the
-    // fork's fields, whatever path it took to get here, runs it.
-    if (version < 33) {
-      state.desktopWindowMaterial = desktopWindowMaterialSchema.parse(state.desktopWindowMaterial);
-      state.desktopWindowMaterialOpacity = desktopWindowMaterialOpacitySchema.parse(state.desktopWindowMaterialOpacity);
     }
 
     if (version < 21 && state.workStatusHiddenSectionsExplicit !== true) {
@@ -498,8 +488,6 @@ const uiStorePersistOptions = {
     weekStartPreference: state.weekStartPreference,
     desktopWindowControlsPosition: state.desktopWindowControlsPosition,
     desktopWindowControlsStyle: state.desktopWindowControlsStyle,
-  desktopWindowMaterial: state.desktopWindowMaterial,
-  desktopWindowMaterialOpacity: state.desktopWindowMaterialOpacity,
     inputBarOffset: state.inputBarOffset,
     mermaidRenderingMode: state.mermaidRenderingMode,
     userMessageRenderingMode: state.userMessageRenderingMode,

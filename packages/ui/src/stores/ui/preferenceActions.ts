@@ -1,7 +1,6 @@
 import { isSessionGoalAuditTimeoutSeconds, isSessionGoalMaxAutoTurns } from '@/lib/sessionGoalTurnLimit';
 import { clampLiveBrowserTabs } from '@/lib/browser/liveTabs';
 import { normalizeLargeTextPasteBehavior, normalizeFileEditorKeymap } from './preferences';
-import { desktopWindowMaterialOpacitySchema, desktopWindowMaterialSchema } from '@/lib/desktop';
 import type { UIStoreSlice } from './types';
 
 export const createPreferenceActions: UIStoreSlice<
@@ -89,8 +88,6 @@ export const createPreferenceActions: UIStoreSlice<
   | 'setWeekStartPreference'
   | 'setDesktopWindowControlsPosition'
   | 'setDesktopWindowControlsStyle'
-  | 'setDesktopWindowMaterial'
-  | 'setDesktopWindowMaterialOpacity'
   | 'setMermaidRenderingMode'
   | 'setUserMessageRenderingMode'
   | 'setCollapsibleUserMessages'
@@ -454,14 +451,6 @@ export const createPreferenceActions: UIStoreSlice<
 
   setDesktopWindowControlsStyle: (value) => {
     set({ desktopWindowControlsStyle: value === 'traffic-lights' ? 'traffic-lights' : 'classic' });
-  },
-
-  setDesktopWindowMaterial: (value) => {
-    set({ desktopWindowMaterial: desktopWindowMaterialSchema.parse(value) });
-  },
-
-  setDesktopWindowMaterialOpacity: (value) => {
-    set({ desktopWindowMaterialOpacity: desktopWindowMaterialOpacitySchema.parse(value) });
   },
 
   setMermaidRenderingMode: (value) => {

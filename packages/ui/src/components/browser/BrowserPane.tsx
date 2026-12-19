@@ -908,7 +908,7 @@ const WebviewBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tab
       <div
         ref={stageRef}
         className={cn(
-          'relative min-h-0 flex-1 overflow-hidden',
+          'relative min-h-0 flex-1 overflow-hidden bg-background',
           layout && 'flex items-center justify-center overflow-hidden bg-[var(--surface-muted)]',
         )}
       >
@@ -1161,7 +1161,7 @@ const IframeBrowser: React.FC<BrowserPaneProps> = ({ initialUrl, directory: tabs
         canGoForward={historyIndex < history.length - 1}
         isLoading={false}
       />
-      <div className="relative min-h-0 flex-1 bg-transparent">
+      <div className="relative min-h-0 flex-1 bg-background">
         {tunnelFailedUrl ? (
           <BrowserTunnelFailed directory={directory} url={tunnelFailedUrl} onlyOnHub={tunnelFailure.onlyOnHub} onRetry={tunnelFailure.retryable ? () => loadAddress(tunnelFailedUrl) : undefined} />
         ) : resolvingTunnel ? (

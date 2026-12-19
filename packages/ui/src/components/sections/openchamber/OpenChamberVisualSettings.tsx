@@ -1,7 +1,7 @@
 import React from 'react';
 import { ThemeAppearancePicker } from './ThemeAppearancePicker';
 import { WindowAppearanceSettings, WindowControls } from './WindowAppearanceSettings';
-import { canSetWindowTransparency, useWindowTransparency } from '@/lib/windowTransparency';
+import { canSetWindowTransparency } from '@/lib/windowTransparency';
 
 import { DEFAULT_EDITOR_FONT_SIZE, useUIStore, type WidgetCorners } from '@/stores/useUIStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
@@ -20,11 +20,7 @@ import {
     isDesktopShell,
     isVSCodeRuntime,
     isWebRuntime,
-    isWindowsDesktopShell,
-    MAX_DESKTOP_WINDOW_MATERIAL_OPACITY,
-    MIN_DESKTOP_WINDOW_MATERIAL_OPACITY,
     usesFramelessElectronChrome,
-    type DesktopWindowMaterial,
 } from '@/lib/desktop';
 import { useDeviceInfo } from '@/lib/device';
 import { usePwaDetection } from '@/hooks/usePwaDetection';
@@ -146,19 +142,13 @@ const WIDGET_CORNER_OPTIONS: Option<WidgetCorners>[] = [
     },
 ];
 
-type VisibleSetting = 'theme' | 'windowControlsPosition' | 'windowMaterial' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'timeFormat' | 'weekStart' | 'fontSize' | 'terminalFontSize' | 'editorFontSize' | 'spacing' | 'widgetCorners' | 'scrollbars' | 'inputBarOffset' | 'animatedActivityIndicators';
+type VisibleSetting = 'theme' | 'windowControlsPosition' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'timeFormat' | 'weekStart' | 'fontSize' | 'terminalFontSize' | 'editorFontSize' | 'spacing' | 'widgetCorners' | 'scrollbars' | 'inputBarOffset' | 'animatedActivityIndicators';
 
 const UI_FONT_WEIGHT_LABEL_KEYS = {
     regular: 'settings.openchamber.visual.option.uiFontWeight.regular',
     balanced: 'settings.openchamber.visual.option.uiFontWeight.balanced',
     strong: 'settings.openchamber.visual.option.uiFontWeight.strong',
 } as const satisfies Record<UiFontWeight, string>;
-
-const WINDOW_MATERIAL_OPTIONS: Array<{ id: DesktopWindowMaterial; labelKey: I18nKey }> = [
-    { id: 'off', labelKey: 'settings.openchamber.desktopNetwork.option.windowMaterialOff' },
-    { id: 'mica', labelKey: 'settings.openchamber.desktopNetwork.option.windowMaterialMica' },
-    { id: 'acrylic', labelKey: 'settings.openchamber.desktopNetwork.option.windowMaterialAcrylic' },
-];
 
 interface OpenChamberVisualSettingsProps {
     visibleSettings?: VisibleSetting[];
@@ -204,31 +194,12 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
     const alwaysShowScrollbars = useUIStore(state => state.alwaysShowScrollbars === true);
     const setAlwaysShowScrollbars = useUIStore(state => state.setAlwaysShowScrollbars);
     const showWindowControlsPosition = usesFramelessElectronChrome();
-    // The native window transparency toggle owns the main window's backdrop; Mica/Acrylic with a
-    // backdrop opacity apply only while it is off (or unsupported, as on Windows before 11 22H2).
-    const windowTransparency = useWindowTransparency();
-    const showWindowMaterial = isWindowsDesktopShell() && !windowTransparency;
-    const desktopWindowMaterial = useUIStore((state) => state.desktopWindowMaterial);
-    const setDesktopWindowMaterial = useUIStore((state) => state.setDesktopWindowMaterial);
-    const desktopWindowMaterialOpacity = useUIStore((state) => state.desktopWindowMaterialOpacity);
-    const setDesktopWindowMaterialOpacity = useUIStore((state) => state.setDesktopWindowMaterialOpacity);
 
     const handleLocaleChange = React.useCallback((value: string) => {
         const next = locales.find((candidate) => candidate === value);
         if (!next) return;
         void saveAppearanceLocale(next);
     }, [locales]);
-
-    const handleWindowMaterialChange = React.useCallback((value: DesktopWindowMaterial) => {
-        setDesktopWindowMaterial(value);
-        void updateDesktopSettings({ desktopWindowMaterial: value });
-    }, [setDesktopWindowMaterial]);
-
-    const handleWindowMaterialOpacityChange = React.useCallback((value: number) => {
-        const clamped = Math.max(MIN_DESKTOP_WINDOW_MATERIAL_OPACITY, Math.min(MAX_DESKTOP_WINDOW_MATERIAL_OPACITY, Math.round(value)));
-        setDesktopWindowMaterialOpacity(clamped);
-        void updateDesktopSettings({ desktopWindowMaterialOpacity: clamped });
-    }, [setDesktopWindowMaterialOpacity]);
 
     const handleWidgetCornersChange = React.useCallback((corners: WidgetCorners) => {
         setWidgetCorners(corners);
@@ -253,7 +224,6 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
     const isVSCode = isVSCodeRuntime();
     const hasThemeSettings = shouldShow('theme') && !isVSCode;
     const showWindowControlsPositionSetting = shouldShow('windowControlsPosition') && showWindowControlsPosition;
-    const showWindowMaterialSetting = shouldShow('windowMaterial') && showWindowMaterial;
     const hasLocalizationSettings = shouldShow('theme') || shouldShow('timeFormat') || shouldShow('weekStart');
     const hasLayoutSettings = shouldShow('fontSize') || shouldShow('terminalFontSize') || shouldShow('editorFontSize') || shouldShow('spacing') || shouldShow('widgetCorners') || (shouldShow('scrollbars') && !hasThemeSettings) || (shouldShow('inputBarOffset') && isMobile);
     const showPwaInstallNameSetting = shouldShow('pwaInstallName') && isWebRuntime() && browserTab && !isDesktopShell() && !isVSCode;
@@ -812,52 +782,6 @@ export const OpenChamberVisualSettings: React.FC<OpenChamberVisualSettingsProps>
                         info={t('settings.openchamber.desktopNetwork.field.windowControlsPositionDescription')}
                     >
                         {windowControls}
-                    </SettingsSection>
-                )}
-
-                {showWindowMaterialSetting && (
-                    <SettingsSection
-                        title={t('settings.openchamber.desktopNetwork.field.windowMaterial')}
-                        info={t('settings.openchamber.desktopNetwork.field.windowMaterialDescription')}
-                    >
-                        <SettingsTwoColumn>
-                            <SettingsStackedField
-                                label={t('settings.openchamber.desktopNetwork.field.windowMaterial')}
-                                settingsItem="appearance.window-material"
-                            >
-                                <SettingsChipGroup
-                                    value={desktopWindowMaterial}
-                                    options={WINDOW_MATERIAL_OPTIONS.map((option) => ({
-                                        value: option.id,
-                                        label: t(option.labelKey),
-                                    }))}
-                                    onChange={handleWindowMaterialChange}
-                                    aria-label={t('settings.openchamber.desktopNetwork.field.windowMaterialAria')}
-                                />
-                            </SettingsStackedField>
-                            <SettingsStackedField
-                                label={t('settings.openchamber.desktopNetwork.field.windowMaterialOpacity')}
-                                info={t('settings.openchamber.desktopNetwork.field.windowMaterialOpacityDescription')}
-                                settingsItem="appearance.window-material-opacity"
-                            >
-                                <div className="flex items-center gap-3">
-                                    <input
-                                        type="range"
-                                        min={MIN_DESKTOP_WINDOW_MATERIAL_OPACITY}
-                                        max={MAX_DESKTOP_WINDOW_MATERIAL_OPACITY}
-                                        step={1}
-                                        value={desktopWindowMaterialOpacity}
-                                        onChange={(event) => handleWindowMaterialOpacityChange(Number(event.target.value))}
-                                        disabled={desktopWindowMaterial === 'off'}
-                                        aria-label={t('settings.openchamber.desktopNetwork.field.windowMaterialOpacityAria')}
-                                        className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-[var(--interactive-border)] disabled:cursor-not-allowed disabled:opacity-50 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[var(--primary-base)] [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--primary-base)]"
-                                    />
-                                    <span className="typography-meta w-11 shrink-0 text-end text-muted-foreground" aria-hidden>
-                                        {desktopWindowMaterialOpacity}%
-                                    </span>
-                                </div>
-                            </SettingsStackedField>
-                        </SettingsTwoColumn>
                     </SettingsSection>
                 )}
 

@@ -9,7 +9,6 @@ import { useSessionAutoCleanup } from '@/hooks/useSessionAutoCleanup';
 import { useSettingsFileSync } from '@/hooks/useSettingsFileSync';
 import { useMergedWorktreeCleanup } from '@/hooks/useMergedWorktreeCleanup';
 import { useWindowControlsOverlayLayout } from '@/hooks/useWindowControlsOverlayLayout';
-import { useWindowMaterialEffect } from '@/lib/windowMaterial';
 import { useSoundSystem } from '@/lib/sounds/useSoundSystem';
 import { usePartLoadFailedNotice } from '@/hooks/usePartLoadFailedNotice';
 import { setOptimisticRefs } from '@/sync/session-actions';
@@ -91,7 +90,6 @@ export function SyncAppEffects({ backgroundWorkEnabled }: {
 }) {
   usePwaManifestSync();
   useWindowControlsOverlayLayout();
-  useWindowMaterialEffect();
   useKeyboardShortcuts();
   useMouseHistoryButtons();
   useMergedWorktreeCleanup({ enabled: backgroundWorkEnabled });

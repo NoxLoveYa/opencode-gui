@@ -188,8 +188,6 @@ export const ComposerSlot: React.FC<{
                 floatingComposer
                     ? 'absolute inset-x-0 bottom-0'
                     : 'relative',
-                // No fill here either: transparent over the outer row's
-                // single fill (see the column above).
                 isDesktopExpandedInput
                     ? 'flex-1 min-h-0'
                     : draftLayoutVisible && !useCompactDraftLayout && 'flex-1 items-center justify-center pb-[6vh]'
