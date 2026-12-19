@@ -308,4 +308,8 @@ export const forgetClaudeUsage = () => {
   pendingFetch = null;
 };
 
-export const resetClaudeQuotaCache = forgetClaudeUsage;
+export const resetClaudeQuotaCache = () => {
+  payloads.clear();
+  clearCooldowns(providerId);
+  pendingFetch = null;
+};
