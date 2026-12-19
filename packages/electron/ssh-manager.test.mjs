@@ -552,7 +552,7 @@ printf '4321\\n'`);
     });
     manager.dumpSshConfig = async () => undefined;
     manager.controlPathForInstance = () => path.join(dir, 'control.sock');
-    manager.runRemoteCommand = async () => 'Linux';
+    manager.runRemoteCommand = async (_parsed, _controlPath, script) => (script.includes('node --version') ? 'v22.14.0\n' : 'Linux');
     if (managed) {
       manager.remoteOpenChamberCandidates = async () => [];
       manager.installOpenChamberManaged = async () => undefined;
@@ -1851,30 +1851,31 @@ process.report.getReport = () => ({ header: { glibcVersionRuntime: '2.39' } });`
       return { commands, signal: controller.signal };
     };
 
-    // Replacing a stale daemon: status, probe, stop, probe, bundled OpenCode check, serve, probe.
-    for (let nth = 1; nth <= 7; nth += 1) {
+    // Replacing a stale daemon: Node.js version, status, probe, stop, probe, bundled OpenCode check, serve, probe.
+    for (let nth = 1; nth <= 8; nth += 1) {
       test(`a connection cancelled during remote command ${nth} of a daemon replacement starts no other`, async () => {
         const { host, manager } = createRemoteHost([{ port: 30001, version: '1.1.0' }]);
         const { commands, signal } = cancelAtCommand(manager, nth);
 
         const attempt = manager.ensureRemoteServer(managed(), parsed, '/unused.sock', signal);
 
-        if (nth < 7) await expect(attempt).rejects.toThrow('cancelled');
+        if (nth < 8) await expect(attempt).rejects.toThrow('cancelled');
         else await attempt;
         expect(commands).toHaveLength(nth);
-        expect(host.stopped).toEqual(nth >= 3 ? [30001] : []);
-        expect(host.started).toHaveLength(nth >= 6 ? 1 : 0);
+        expect(host.stopped).toEqual(nth >= 4 ? [30001] : []);
+        expect(host.started).toHaveLength(nth >= 7 ? 1 : 0);
       });
     }
 
-    // Installing: discovery, the bun and npm lookups, then bun, whose failure would fall back to npm.
-    for (let nth = 1; nth <= 4; nth += 1) {
+    // Installing: the Node.js version, discovery, the bun and npm lookups, then bun, whose failure would fall back to npm.
+    for (let nth = 1; nth <= 5; nth += 1) {
       test(`a connection cancelled during remote command ${nth} of an install starts no other`, async () => {
         const { manager } = createRemoteHost();
         delete manager.resolveRemoteTool;
         delete manager.remoteOpenChamberCandidates;
         manager.runRemoteCommand = async (_parsed, _controlPath, script) => {
           if (script.includes(' add -g ')) throw new Error('bun failed');
+          if (script.includes('node --version')) return 'v22.14.0\n';
           return script.includes('--version') ? '' : '/usr/bin/tool';
         };
         const { commands, signal } = cancelAtCommand(manager, nth);
