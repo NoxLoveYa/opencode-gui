@@ -37,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -288,6 +289,7 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n.uk,
   ...sessionCostI18n.uk,
   ...connectionHeartbeatI18n.uk,
+  ...scheduledTaskProjectsI18n.uk,
   ...machineUsageI18n.uk,
   ...openCodeProxyI18n.uk,
   ...workStatusAccountsI18n.uk,
@@ -1672,6 +1674,8 @@ export const dict: Record<I18nKey, string> = {
   "walkthrough.export.menuAria": "Експортувати розбір",
   "walkthrough.blocked.noModel.title": "Немає доступної small model",
   "walkthrough.blocked.noModel.description": "Увійдіть до провайдера моделей, щоб створити розбір.",
+  "walkthrough.blocked.trustRequired.title": "Потрібна довіра до папки",
+  "walkthrough.blocked.trustRequired.description": "OpenChamber не може читати моделі в {directory}, доки ви не довірятимете її конфігурації. Довіртеся папці та перевірте ще раз.",
   "walkthrough.blocked.emptyDiff.title": "Немає що оглядати",
   "walkthrough.blocked.emptyDiff.description": "У цій області поки що немає змін.",
   "walkthrough.blocked.contextTooSmall.title": "Цей diff завеликий для поточної моделі",
@@ -2100,6 +2104,7 @@ export const dict: Record<I18nKey, string> = {
   'voice.chat.mute': 'Пауза',
   'voice.chat.resume': 'Продовжити',
   'voice.chat.end': 'Завершити',
+  'voice.chat.switchHere': 'Говорити тут',
   'chat.dictation.start': 'Почати диктування',
   'chat.dictation.overlayAria': 'Диктування',
   'chat.dictation.downloadingModel': 'Завантаження мовної моделі...',

@@ -19,6 +19,7 @@ import {
   validateWorktreeDirectory as validateWorktreeDirectoryDefault,
   waitForActiveWorktreeBootstrap as waitForActiveWorktreeBootstrapDefault,
 } from '../git/index.js';
+import { createWorktreeBootstrapWaiter } from './worktree-bootstrap-wait.js';
 import { expandSnippets } from '../snippets/snippets.js';
 import { AUTO_MODEL_REF, isAutoModel } from '../routing/defaults.js';
 import { parseScheduledCommandPrompt } from '../scheduled-tasks/runtime.js';
@@ -30,7 +31,7 @@ import { worktreeSetupOf } from '../projects/worktree-setup.js';
 import { createArchiveStore } from './archive-store.js';
 import { createOpenCodeSessionArchive, createSessionArchive, registerArchivedSessionDeleteRoute } from './session-archive.js';
 import { applyForkInheritance, listForkMessages } from './fork-inheritance.js';
-import { createOpenCodeClient as defaultCreateOpenCodeClient } from './opencode-client.js';
+import { assertOpenCodeDirectoryTrusted, createOpenCodeClient as defaultCreateOpenCodeClient, type DirectoryTrustCheck } from './opencode-client.js';
 import { createSessionMetadataStore, createOpenCodeSessionMetadata, isSessionNotFound, type SessionMetadata, type MetadataDecider } from './session-metadata-store.js';
 import { compareAndSetSessionMetadata, registerConditionalMetadataRoute, setSessionMetadata } from './session-metadata-route.js';
 import { createSession, type CreateSessionOptions } from './create-session.js';
@@ -131,6 +132,7 @@ export interface SessionServiceDependencies {
   createOpenCodeClient?: typeof defaultCreateOpenCodeClient;
   createWorktree?: typeof createWorktreeDefault;
   getWorktreeBootstrapStatus?: typeof getWorktreeBootstrapStatusDefault;
+  disposeWorktreeInstance?: ((directory: string) => Promise<void>) | undefined;
   waitForActiveWorktreeBootstrap?: typeof waitForActiveWorktreeBootstrapDefault;
   getBranches?: typeof getBranchesDefault;
   isExistingBranchAvailableLocally?: typeof isExistingBranchAvailableLocallyDefault;
@@ -144,7 +146,7 @@ export interface SessionServiceDependencies {
   validateWorktreeDirectory?: typeof validateWorktreeDirectoryDefault;
   resolveAutoSelection?: ReturnType<typeof createRoutingRuntime>['resolveAutoSelection'] | null;
   isAutoReady?: (() => Promise<boolean>) | null;
-  readProjectSetup?: ((projectID: string) => Promise<WorktreeSetupInput>) | null;
+  readProjectSetup?: ((projectID: string) => Promise<WorktreeSetupInput>) | null; isOpenCodeDirectoryTrusted?: DirectoryTrustCheck | null;
 }
 
 export interface SessionCreatedEvent {
@@ -594,6 +596,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
     createOpenCodeClient = defaultCreateOpenCodeClient,
     createWorktree = createWorktreeDefault,
     getWorktreeBootstrapStatus = getWorktreeBootstrapStatusDefault,
+    disposeWorktreeInstance,
     waitForActiveWorktreeBootstrap = waitForActiveWorktreeBootstrapDefault,
     getBranches = getBranchesDefault,
     isExistingBranchAvailableLocally = isExistingBranchAvailableLocallyDefault,
@@ -607,7 +610,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
     validateWorktreeDirectory = validateWorktreeDirectoryDefault,
     resolveAutoSelection = null,
     isAutoReady = null,
-    readProjectSetup = null,
+    readProjectSetup = null, isOpenCodeDirectoryTrusted = null,
   } = dependencies;
 
   if ((!injectedArchiveStore || !injectedSessionMetadataStore) && !dataDir) {
@@ -671,36 +674,10 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
     return project ? worktreeSetupOf(await readProjectSetup(project.id), project.path) : NO_WORKTREE_SETUP;
   };
 
-  const waitForWorktreeBootstrapReady = async ({ directory, bootstrapStore }: { directory: string; bootstrapStore: BootstrapStore }) => {
-    const settled = waitForActiveWorktreeBootstrap(directory).then(() => true);
-    const settledWithin = async (milliseconds: number) => {
-      let timeout: ReturnType<typeof setTimeout> | undefined;
-      try {
-        return await Promise.race([settled, new Promise<boolean>((resolve) => {
-          timeout = setTimeout(() => resolve(false), milliseconds);
-        })]);
-      } finally {
-        clearTimeout(timeout);
-      }
-    };
-    if (!(await settledWithin(WORKTREE_BOOTSTRAP_TIMEOUT_MS))) {
-      const running = await getWorktreeBootstrapStatus(directory, { bootstrapStore });
-      if (running?.status === 'pending' && running.phase !== 'git-ready') {
-        throw new OpenChamberControlError('Timed out waiting for the worktree bootstrap', 500);
-      }
-      if (running?.status === 'pending' && !(await settledWithin(WORKTREE_SETUP_TIMEOUT_MS))) {
-        return { setupStillRunning: true };
-      }
-    }
-    const status = await getWorktreeBootstrapStatus(directory, { bootstrapStore });
-    if (status?.status === 'failed') {
-      throw new OpenChamberControlError(`Worktree bootstrap failed: ${status.error || 'unknown error'}`, 500);
-    }
-    if (status?.status !== 'ready') {
-      throw new OpenChamberControlError('Worktree bootstrap has not completed', 503);
-    }
-    return { setupStillRunning: false };
-  };
+  const waitForWorktreeBootstrapReady = createWorktreeBootstrapWaiter({
+    buildOpenCodeUrl, getOpenCodeAuthHeaders, disposeWorktreeInstance, getWorktreeBootstrapStatus,
+    waitForActiveWorktreeBootstrap, bootstrapTimeoutMs: WORKTREE_BOOTSTRAP_TIMEOUT_MS, setupTimeoutMs: WORKTREE_SETUP_TIMEOUT_MS,
+  });
 
   const fetchSessionSelection = async ({ client, sessionID }: { client: SessionClient; sessionID: string }) => {
     try {
@@ -1084,8 +1061,8 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
       throw new OpenChamberControlError('worktree.name is required when worktree is provided', 400);
     }
 
+    await assertOpenCodeDirectoryTrusted(resolvedDirectory.directory, isOpenCodeDirectoryTrusted);
     if (waitForOpenCodeReady) await waitForOpenCodeReady(10_000, 250);
-
     const projectPath = resolvedDirectory.projectPath ?? resolvedDirectory.directory;
     const verifyPromptedModel = prompt !== null && model !== null && !isAutoModel(model);
     const validatedModel = (prompt || model) && (!verifyPromptedModel || pullRequestInput || worktreeInput)
@@ -1152,6 +1129,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
       if (setupStillRunning) {
         throw new OpenChamberControlError(`The project's setup commands are still running in ${checkoutRoot}, so no session started there. Retry in that folder once they finish`, 503);
       }
+      if (sessionDirectory !== resolvedDirectory.directory) await assertOpenCodeDirectoryTrusted(sessionDirectory, isOpenCodeDirectoryTrusted);
       client = clientFor(sessionDirectory);
       const promptedModel = verifyPromptedModel
         ? await validateRequestedSelection({
@@ -1309,14 +1287,9 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
         throw new OpenChamberControlError(resolvedDirectory.error, resolvedDirectory.status || 400);
       }
       directory = resolvedDirectory.directory;
+      await assertOpenCodeDirectoryTrusted(directory, isOpenCodeDirectoryTrusted);
       if (waitForOpenCodeReady) await waitForOpenCodeReady(10_000, 250);
-
-      await validateRequestedSelection({
-        directory,
-        requestedModel,
-        requestedAgent: asNonEmptyString(payload.agent),
-        requestedVariant: asNonEmptyString(payload.variant),
-      });
+      await validateRequestedSelection({ directory, requestedModel, requestedAgent: asNonEmptyString(payload.agent), requestedVariant: asNonEmptyString(payload.variant) });
 
       const baseUrl = openCodeBaseUrl();
       const authHeaders = getOpenCodeAuthHeaders();

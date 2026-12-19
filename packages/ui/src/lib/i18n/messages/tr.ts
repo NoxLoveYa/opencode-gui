@@ -36,6 +36,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -216,6 +217,7 @@ export const dict = {
   ...sessionWarmingI18n.tr,
   ...sessionCostI18n.tr,
   ...connectionHeartbeatI18n.tr,
+  ...scheduledTaskProjectsI18n.tr,
   ...machineUsageI18n.tr,
   ...openCodeProxyI18n.tr,
   ...workStatusAccountsI18n.tr,
@@ -1555,6 +1557,8 @@ export const dict = {
   'walkthrough.export.menuAria': 'İnceleme turunu dışa aktar',
   'walkthrough.blocked.noModel.title': 'Kullanılabilir küçük model yok',
   'walkthrough.blocked.noModel.description': 'Bir inceleme oluşturmak için bir model provider\'ına giriş yap.',
+  'walkthrough.blocked.trustRequired.title': 'Klasör güveni gerekli',
+  'walkthrough.blocked.trustRequired.description': 'OpenChamber, {directory} yapılandırmasına güvenene kadar modelleri okuyamaz. Klasöre güvenin ve tekrar kontrol edin.',
   'walkthrough.blocked.emptyDiff.title': 'İncelenecek bir şey yok',
   'walkthrough.blocked.emptyDiff.description': 'Bu kapsamda henüz değişiklik yok.',
   'walkthrough.blocked.contextTooSmall.title': 'Bu diff, geçerli model için çok büyük',
@@ -2720,6 +2724,7 @@ export const dict = {
   'voice.chat.mute': 'Sessize al',
   'voice.chat.resume': 'Sürdür',
   'voice.chat.end': 'Bitir',
+  'voice.chat.switchHere': 'Burada konuş',
   'chat.dictation.start': 'Dikteyi başlat',
   'chat.dictation.overlayAria': 'Dikte',
   'chat.dictation.downloadingModel': 'Konuşma modeli indiriliyor...',

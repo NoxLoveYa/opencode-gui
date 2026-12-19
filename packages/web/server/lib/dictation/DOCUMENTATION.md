@@ -22,9 +22,10 @@ stop.
 
 Kokoro and Piper/VITS run in the speech worker via sherpa-onnx OfflineTts, with
 espeak-ng phonemes from `piper-phonemize-node`. HolosTTS runs in its own local
-process with a Ukrainian stress dictionary and IPA converter. All three use
+process with a Ukrainian stress dictionary and IPA converter. Supertonic 3
+and Qwen3-TTS also run locally in separate processes. All use
 `POST /api/dictation/tts/speak` (JSON
-`{text, speakerId?, speed?, model?, language?, languageSample?}` → WAV bytes; 503 with
+`{text, speakerId?, speed?, pitch?, model?, language?, languageSample?, languageVoices?}` → WAV bytes; 503 with
 `reasonCode` while the model is downloading). TTS models live in the same
 catalog/downloader as STT models (`local/model-catalog.js`
 `LOCAL_TTS_MODEL_CATALOG`) and are managed by the same status/download/delete
@@ -36,11 +37,22 @@ whole message the chunk belongs to, sent by the client with every chunk — or
 of `text` when no sample is given
 (`../tts/language-detect.js`, script plus function-word scoring, no
 dependencies) and keeps the caller's model when it speaks that language;
-otherwise it switches to the catalog model for the language, downloading it on
-first use like any other model, and starts from that model's default speaker
+otherwise it switches to the catalog model for the language and starts from that model's default speaker
 (`defaultSpeakerByLanguage`) instead of the caller's speaker id. A language no
 catalog model covers keeps the caller's model, so text is always spoken. The
 response carries `X-Speech-Model` and `X-Speech-Language`.
+
+In auto mode a matching `languageVoices` entry (`language`, `model`, `speakerId`)
+takes priority over the general selection. Validate the language, bank and
+speaker together. Ignore missing installations except for the default Kokoro
+bank, which supports first-use downloads. Kokoro 1.0 can switch speakers within
+the same model for a different language.
+Ukrainian defaults to HolosTTS. Supertonic 3 is available to automatic selection
+only after installation. Its download POST requires JSON
+`{"acceptedLicense":"OpenRAIL-M-2022-08-18"}`. An existing matching Piper
+voice can cover a missing Supertonic installation. Qwen3-TTS requires manual
+installation and selection. Reading a message cannot install either optional
+model. A missing optional voice returns `models_missing`.
 
 ## Ownership
 
@@ -54,13 +66,20 @@ response carries `X-Speech-Model` and `X-Speech-Language`.
   Chunk reordering by `seq` + ack, resampling to the provider rate, segment
   splitting inside pauses, silence suppression by PCM peak, partial-transcript
   concatenation, adaptive finalization timeout.
+- `pending-session.ts` — the local provider's session placeholder: exposes the
+  streaming session interface immediately, queues `appendPcm16`/`clear`/
+  `commit` while the worker loads the model, replays them in order when the
+  real session connects, forwards its events, closes a late session after
+  cancellation, and reports its startup timeout budget to the stream manager.
 - `service.ts` — provider resolution and readiness. Providers:
   - `local` (default): a sherpa-onnx model from `local/model-catalog.js`
     (Parakeet TDT, Whisper, Qwen3-ASR) in a forked worker process. A saved
     model id the catalog no longer has counts as no pick (see Decisions).
     Models auto-download in the background on first use; while missing, the
     stream fails with `reasonCode: 'model_download_in_progress'` and the
-    status route reports per-model install/download state.
+    status route reports per-model install/download state. An installed model
+    is handed to the stream as a `PendingTranscriptionSession` while the
+    worker loads it.
   - `openai-compatible`: buffered per-segment transcription against any
     OpenAI-compatible `/v1/audio/transcriptions` endpoint
     (`openai-compatible-session.js`, reuses `../tts/stt.js`). `connect()`
@@ -128,15 +147,36 @@ connections, and a stream whose socket closed stays alive for
 `DICTATION_RESUME_GRACE_MS` (30 s). The client reconnects within that window and
 sends `start` again with the dictation id it already had and the same options;
 the server answers with `ack {ackSeq}` carrying its last acked seq and creates
-no new session. A `start` repeated while the first one is still creating its
-session (a local model can take seconds to load) waits for that session's ack
-instead of opening a second one; a cancel, a start with other options, the end
-of the grace period or shutdown closes a session that finishes loading after
-it. The client continues at `ackSeq + 1`, so only the audio sent
-during the interruption is uploaded and nothing already decoded is decoded
-again. A repeated `start` with changed options, a different `format`, or an id
-the server no longer holds starts a fresh stream and acks `-1`, which makes the
-client replay from the first segment.
+no new session. A `start` repeated during the first one's preflight waits for
+that session's ack, and one repeated while the local model loads is answered
+with the current `ackSeq`; neither opens a second session. A cancel, a start with other options, the end of the
+grace period or shutdown closes a session that finishes loading after it. The
+client continues at `ackSeq + 1`, so only the audio sent during the interruption
+is uploaded and nothing already decoded is decoded again. A repeated `start`
+with changed options, a different `format`, or an id the server no longer holds
+starts a fresh stream and acks `-1`, which makes the client replay from the
+first segment.
+
+### Local model loading behind the start acknowledgement
+
+The local provider resolves the model files first, then returns a
+`PendingTranscriptionSession` whose `connect` task loads the model in the
+speech worker. The stream manager accepts the start and emits `ackSeq: -1`
+immediately while that task runs. The pending session advertises the local
+worker's 16 kHz sample rate (all current local recognizer configs use 16 kHz).
+The stream manager fixes its resampling and segment bounds to that rate at
+start, so a worker that reports another one is closed and the stream fails
+before any queued audio is replayed. The session queues `appendPcm16`, `clear` and `commit` calls in order, and once connected it
+forwards session events and replays the queued calls through the real session.
+`finish` received during the same window seals the tail into the pending queue
+and emits `finish_accepted` with a timeout that includes the session's
+`startupTimeoutMs` (60 s, covering the two sequential local connect attempts);
+the final transcript arrives after the queued audio is decoded. `close`
+discards the queue and closes a session that connects late. Missing or
+downloading models, invalid compatible-server settings and other preflight
+failures still fail before the ack; a worker load failure after the ack emits a
+session error with the result's `retryable` flag and `reasonCode`, failing and
+releasing the stream.
 
 A stream that already sealed its `finish` is resumed too: it is not done until
 `final` went out, and resuming it keeps the finished audio instead of starting
@@ -216,6 +256,10 @@ the user is still speaking, so only the tail is left to transcribe on stop.
   stream with no audio left.
 - The stream manager lives per runtime, not per socket. One per socket made a
   resume impossible, because the close dropped the stream it had to continue.
+- A locally loaded speech model never blocks the start acknowledgement. The
+  local provider returns a `PendingTranscriptionSession` that queues the normal
+  session calls in order while the worker loads the model, then replays them
+  when it connects; preflight failures still happen before the ack.
 - A dictation id belongs to this one local host. The endpoint is served by the
   host's own process, ids are random per dictation
   (`dic_<time in hex><random>`), and the UI has one user, so any socket that
@@ -259,6 +303,21 @@ Contiguous audio chunks are occupied map entries. A missing entry still fails
 rather than skipping audio. A session result without a session and a correction
 state without its callback still fail with TypeError. RMS indexing substitutes
 NaN only for missing numeric samples, preserving JavaScript's comparison result.
+
+### Why a local model loads behind the start acknowledgement
+
+Recording starts as soon as the microphone opens; a cold local model can take
+seconds to load in the worker. Waiting for that load before acking `start` left
+the microphone recording against a stream the server had not accepted yet and
+put the whole model startup inside the client's start timeout. After its fast
+filesystem checks the local provider returns a `PendingTranscriptionSession`
+instead of awaiting the worker connection, so the stream is acked at once and
+early audio is queued in the session wrapper until its real session connects.
+Missing models, downloads and compatible-server configuration errors are still
+detected before the ack, keeping their existing error and retry paths. The
+alternative of having the client alone buffer until the ack was rejected
+because the server could not accept or bound the audio during startup and a
+long cold load could exhaust the start timeout.
 
 ### Why provider options stay unchecked until use
 

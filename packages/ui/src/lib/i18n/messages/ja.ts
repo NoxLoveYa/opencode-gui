@@ -37,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -278,6 +279,7 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n.ja,
   ...sessionCostI18n.ja,
   ...connectionHeartbeatI18n.ja,
+  ...scheduledTaskProjectsI18n.ja,
   ...machineUsageI18n.ja,
   ...openCodeProxyI18n.ja,
   ...workStatusAccountsI18n.ja,
@@ -1678,6 +1680,8 @@ export const dict: Record<I18nKey, string> = {
   'walkthrough.export.menuAria': 'ウォークスルーを書き出す',
   'walkthrough.blocked.noModel.title': '利用できるスモールモデルがありません',
   'walkthrough.blocked.noModel.description': 'レビューを生成するにはモデルプロバイダーにサインインしてください。',
+  'walkthrough.blocked.trustRequired.title': 'フォルダの信頼が必要です',
+  'walkthrough.blocked.trustRequired.description': '{directory} の設定を信頼するまで、OpenChamber はモデルを読み取れません。フォルダを信頼してから再確認してください。',
   'walkthrough.blocked.emptyDiff.title': 'レビュー対象がありません',
   'walkthrough.blocked.emptyDiff.description': 'この範囲にはまだ変更がありません。',
   'walkthrough.blocked.contextTooSmall.title': 'この差分は現在のモデルには大きすぎます',
@@ -2886,6 +2890,7 @@ export const dict: Record<I18nKey, string> = {
   'voice.chat.mute': 'ミュート',
   'voice.chat.resume': '再開',
   'voice.chat.end': '終了',
+  'voice.chat.switchHere': 'ここで話す',
   'chat.dictation.start': '音声入力を開始',
   'chat.dictation.overlayAria': '音声入力',
   'chat.dictation.downloadingModel': '音声モデルをダウンロード中...',

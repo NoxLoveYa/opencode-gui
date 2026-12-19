@@ -20,9 +20,8 @@ import { useMcpConfigStore } from '@/stores/useMcpConfigStore';
 import { openMcpSearchResult } from './settingsMcpSearchResult';
 import { getSettingsSnippetsStore } from '@/stores/useSnippetsStore';
 import { projectSettingsTabForSearchTarget, useProjectSettingsTabStore } from '@/components/sections/projects/projectSettingsTabs';
-import { chatSettingsTabForSearchTarget, useChatSettingsTabStore } from '@/components/sections/openchamber/chatSettingsTabs';
-import { soundSettingsTabForSearchTarget, useSoundSettingsTabStore } from '@/components/sections/openchamber/sounds/soundSettingsTabs';
-import { themeVariantForSearchTarget, useThemeVariantTabStore } from '@/components/sections/openchamber/themeVariantTab';
+import { openSettingsTabFor } from './openSettingsTabFor';
+import { useVoiceDetail, useVoiceTab } from '@/components/sections/openchamber/voiceSettingsTabs';
 import { useSkillsStore } from '@/stores/useSkillsStore';
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
@@ -90,15 +89,6 @@ import { MOBILE_HEADER_BUTTON_CLASS, MOBILE_HEADER_CLASS, MOBILE_HEADER_TITLE_CL
 
 const SETTINGS_SPLIT_SIDEBAR_WIDTH = 280;
 const SETTINGS_CLOSE_BUTTON_CLEARANCE = 32;
-/** Pages that show one tab at a time (Chat, Sounds, the Appearance theme list): open the one that holds the item. */
-const openSettingsTabFor = (itemId: string): void => {
-  const chatTab = chatSettingsTabForSearchTarget(itemId);
-  if (chatTab) useChatSettingsTabStore.getState().setTab(chatTab);
-  const soundsTab = soundSettingsTabForSearchTarget(itemId);
-  if (soundsTab) useSoundSettingsTabStore.getState().setTab(soundsTab);
-  const themeVariant = themeVariantForSearchTarget(itemId);
-  if (themeVariant) useThemeVariantTabStore.getState().setVariant(themeVariant);
-};
 
 const PENDING_ITEM_MAX_FRAMES = 30;
 
@@ -636,10 +626,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
   }, [isMobile, mobileStage, settingsSlug]);
 
   const showBackButton = isMobile && mobileStage !== 'nav';
-  const backButtonTargetsPageSidebar = isMobile
-    && mobileStage === 'page-content'
-    && activePageMeta?.kind === 'split';
-  const mobileBackButtonLabel = backButtonTargetsPageSidebar
+  const voiceDetail = useVoiceDetail(isMobile && mobileStage === 'page-content' && settingsSlug === 'voice');
+  const backButtonTargetsPageSidebar = isMobile && mobileStage === 'page-content' && activePageMeta?.kind === 'split';
+  const mobileBackButtonLabel = backButtonTargetsPageSidebar || voiceDetail
     ? t('settings.view.actions.back')
     : showBackButton
       ? t('settings.view.actions.backToSettings')
@@ -698,6 +687,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
   }, [isMobile, mobileStage, settingsSlug]);
 
   const handleBack = React.useCallback(() => {
+    if (voiceDetail) return useVoiceTab.getState().setTab('voice');
     if (backButtonTargetsPageSidebar) {
       const currentDetail = getSettingsDetailHistoryEntry(window.history.state);
       if (currentDetail?.page === settingsSlug && !runtimeCtx.isVSCode) {
@@ -709,7 +699,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
     }
 
     setMobileStage('nav');
-  }, [backButtonTargetsPageSidebar, runtimeCtx.isVSCode, settingsSlug]);
+  }, [backButtonTargetsPageSidebar, runtimeCtx.isVSCode, settingsSlug, voiceDetail]);
 
   React.useEffect(() => {
     if (!registerBackHandler) {
@@ -989,9 +979,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
 
           <div className={cn('flex min-w-0 flex-1 items-center gap-2 truncate px-1', MOBILE_HEADER_TITLE_CLASS)}>
             <span className="truncate">
-              {mobileStage === 'nav'
-                ? t('settings.view.home.title')
-                : (activePageMeta ? getPageTitle(activePageMeta.slug) : t('settings.view.home.title'))}
+              {voiceDetail ? t(voiceDetail) : mobileStage !== 'nav' && activePageMeta
+                ? getPageTitle(activePageMeta.slug) : t('settings.view.home.title')}
             </span>
             {mobileStage !== 'nav' && targeted && target.machine && <SettingsMachineMark machine={target.machine} />}
             {(mobileStage === 'nav' && hasNewSettings) && (

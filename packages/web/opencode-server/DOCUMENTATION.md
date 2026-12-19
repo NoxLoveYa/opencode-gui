@@ -37,6 +37,10 @@ The web server owns starting and stopping it. `lib/opencode/env-runtime.js` reso
 
 ## Decisions
 
+### Why SQLite caches only prepared statements
+
+The Node SQLite client uses Effect's cache, whose completed lookup fibers keep their caller's spans and stack frames. A new SQL shape can then retain the entire conversation that produced it. In a Linux Electron replay with 2,220 seeded messages, live heap grew by about 81 MiB per turn. The web and desktop bundles replace only the two cached lookups with a connection-local LRU of synchronous statements. Uncached preparation, SQL errors, capacity and expiration stay with the driver's rules. When upgrading `@effect/sql-sqlite-node` or Effect, check whether a completed lookup still retains its fiber before removing the rewrite.
+
 ### Why Code Mode publishes a child ID before the tool returns
 
 OpenCode 2.6 omits the child ID in `toolCalls` and discards nested progress.
@@ -46,7 +50,9 @@ has attached `metadata.openchamberCallID` to the matching row by call key.
 Render and secret cards need the full input, including HTML longer than
 the normal preview. Refuse a card that would exceed the row budget before
 starting it. Keep its ID when the result arrives, even when the script
-discards the result. The plugin runtime advertises this support only in
+discards the result. The card's own progress replaces the rest of that
+row's metadata, because the render tool reports there that the server accepted
+a page and the chat may draw it. The plugin runtime advertises this support only in
 the bundle. On upgrades check both the live progress and final metadata.
 
 ### Why session assets use the session's location
@@ -139,7 +145,7 @@ Plugins and their transitive dependencies (such as provider plugins built on `@o
 
 ### Why conversation rewind has a bundled endpoint
 
-OpenCode 2.5.1 stages a revert with `files: false` by first replaying the prior
+OpenCode 2.6.4 still stages a revert with `files: false` by replaying the prior
 file rewind from its original snapshot. The bundler adds
 `POST /api/session/:id/revert/conversation-only` to stage, move or clear a
 transcript boundary without reaching the snapshot service. It stores the mode
@@ -150,6 +156,12 @@ the expected conversation boundary on move or clear. This check runs inside
 the same transaction as the mutation; replay uses the recorded boundary.
 Stock routes retain their behavior. A stock or older bundled server rejects
 the distinct path. Bundling fails when a required rewrite stops matching.
+The OpenChamber server advertises
+`api.session-revert-conversation-only.v1` from `/api/version` while this
+bundled server is its ready managed or adopted process. For any other running
+upstream (external, shared service, managed CLI) it reads that server's
+`/openapi.json` and looks for this route, so a bundled server behind another
+OpenChamber or VS Code is recognized without a version check or a trial rewind.
 
 The route operates on one session. The client refuses a conversation rewind
 that would stage a subagent too, because the OpenCode bus cannot atomically

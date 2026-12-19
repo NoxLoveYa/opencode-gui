@@ -6,7 +6,7 @@ import type { Duplex } from 'node:stream';
 
 import { z } from 'zod';
 
-import { HUB_CLIENT_KIND } from '../client-auth/hub-clients.js';
+import { HUB_CLIENT_KIND, hubStandingOf, type HubStanding } from '../client-auth/hub-clients.js';
 import { areRemoteMachinesBlocked, REMOTE_MACHINES_BLOCKED_ERROR } from '../enterprise-mode.js';
 import type { JsonValue } from '../event-stream/contracts.js';
 import { isJsonObject } from '../event-stream/guards.js';
@@ -72,6 +72,7 @@ import { createNodeRegistry } from './registry.js';
 import { createMachineWork, MACHINE_ACTIONS } from './machine-work.js';
 import { createOutboxReader } from './outbox-reader.js';
 import { nodeKeyOf } from './paths.js';
+import { machineProjectName } from './project-name.js';
 import { projectDelegatedEvent, projectDelegatedParent } from './projection.js';
 import { createResultDelivery } from './result-delivery.js';
 import type { WorkflowAgentResults } from './result-delivery.js';
@@ -154,9 +155,12 @@ interface ActiveMachines {
   hostPageLimit: (limit: number) => number;
   mergeSessionList: <Payload>(payload: Payload, limit?: number, machineId?: string) => Promise<Payload | unknown[] | MergedSessionList>;
   remoteFetch: (remoteKey: string) => ReturnType<ReturnType<typeof createSpaceFetch>> | null;
+  projectNameOf: (remoteKey: string, directory: string) => Promise<string>;
+  machineNameOf: (remoteKey: string) => Promise<string>;
   gatePush: ReturnType<typeof createTurnPushGate>;
   machineWork: MachineWork;
   hubCallerOf: (req: IncomingMessage) => Promise<HubCaller | null>;
+  hubStandingOf: (req: IncomingMessage) => Promise<HubStanding>;
   outbox: ReturnType<typeof createDispatchOutboxStore>;
   hasMachinesForAgents: () => Promise<boolean>;
 }
@@ -167,8 +171,11 @@ export const machineAwareHostLimit = (limit: number) => active?.hostPageLimit(li
 
 export const mergeMachineSessions = <Payload,>(payload: Payload, limit?: number, machineId?: string) => (active ? active.mergeSessionList(payload, limit, machineId) : Promise.resolve(payload));
 export const openMachineFetch = (remoteKey: string) => active?.remoteFetch(remoteKey) ?? null;
+export const nameMachineProject = (remoteKey: string, directory: string) => active?.projectNameOf(remoteKey, directory) ?? machineProjectName([], async () => [], directory);
+export const nameMachine = (remoteKey: string) => active?.machineNameOf(remoteKey) ?? Promise.resolve('');
 export const gateMachinePush = async <Stamp,>(sessionId: string, remoteKey: string | null, stamp: Stamp, kind: TurnKind, replyId: string | null) => (active ? active.gatePush(sessionId, remoteKey, stamp, kind, replyId) : pushNow);
 export const identifyHubCaller = (req: IncomingMessage) => active?.hubCallerOf(req) ?? Promise.resolve(null);
+export const identifyHubStanding = (req: IncomingMessage): Promise<HubStanding> => active?.hubStandingOf(req) ?? Promise.resolve('revoked');
 export const machineOutbox = () => active?.outbox ?? null;
 export const writeOutboxEntry = (entry: OutboxEntry) => {
   const outbox = machineOutbox();
@@ -632,9 +639,18 @@ export function createMachinesRuntime<Settings>({ dataDir, pendingWorkflowNodes,
       const nodeId = nodeIdOfUpstreamKey(remoteKey);
       return nodeId ? nodeFetch(nodeId) : null;
     },
+    projectNameOf: async (remoteKey, directory) => {
+      const nodeId = nodeIdOfUpstreamKey(remoteKey);
+      return machineProjectName(nodeId ? host.liveOf(nodeId).projects ?? [] : [], hubProjects.read, directory);
+    },
+    machineNameOf: async (remoteKey) => {
+      const nodeId = nodeIdOfUpstreamKey(remoteKey);
+      return nodeId ? host.nameOf(nodeId) : '';
+    },
     gatePush,
     machineWork: { route: (action, input, contextDirectory, options, here) => machineWorkRouter.route(action, input, { contextSessionId: options.contextSessionId ?? null, contextDirectory: z.string().min(1).safeParse(contextDirectory).data ?? null }, here), reserveSlot },
     hubCallerOf,
+    hubStandingOf: async (req) => hubStandingOf(await clientOf(req)),
     outbox,
     hasMachinesForAgents: async () => !areRemoteMachinesBlocked() && (await host.known()).some((node) => node.agents),
   };

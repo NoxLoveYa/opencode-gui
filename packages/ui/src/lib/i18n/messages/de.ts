@@ -36,6 +36,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -277,6 +278,7 @@ export const dict = {
   ...sessionWarmingI18n.de,
   ...sessionCostI18n.de,
   ...connectionHeartbeatI18n.de,
+  ...scheduledTaskProjectsI18n.de,
   ...machineUsageI18n.de,
   ...openCodeProxyI18n.de,
   ...workStatusAccountsI18n.de,
@@ -2603,6 +2605,7 @@ export const dict = {
   'voice.chat.mute': 'Stumm',
   'voice.chat.resume': 'Fortsetzen',
   'voice.chat.end': 'Beenden',
+  'voice.chat.switchHere': 'Hier sprechen',
   'chat.dictation.start': 'Dictation starten',
   'chat.dictation.overlayAria': 'Dictation',
   'chat.dictation.downloadingModel': 'Sprachmodell wird heruntergeladen...',
@@ -3755,6 +3758,8 @@ export const dict = {
   'walkthrough.export.menuAria': 'Walkthrough exportieren',
   'walkthrough.blocked.noModel.title': 'Kein Modell ausgewählt',
   'walkthrough.blocked.noModel.description': 'Wählen Sie zuerst ein Modell aus.',
+  'walkthrough.blocked.trustRequired.title': 'Vertrauen in den Ordner erforderlich',
+  'walkthrough.blocked.trustRequired.description': 'OpenChamber kann in {directory} keine Modelle lesen, solange Sie dessen Konfiguration nicht vertrauen. Vertrauen Sie dem Ordner, und prüfen Sie dann erneut.',
   'walkthrough.blocked.emptyDiff.title': 'Kein Diff vorhanden',
   'walkthrough.blocked.emptyDiff.description': 'Es gibt keine Änderungen, die zusammengefasst werden können.',
   'walkthrough.blocked.contextTooSmall.title': 'Kontext zu klein',

@@ -31,6 +31,8 @@ import { BRIDGE_JSON_PUT_ROUTES } from './bridgeJsonPutRoutes';
 import { handleProviderBridgeRequest } from './providerBridgeRoutes';
 import { handleFsBridgeRequest } from './fsBridgeRoutes';
 import { jsonResponse } from './jsonResponse';
+import { mcpBridgeResponse } from './mcpBridgeRoute';
+import { localRuntimeInfoResponse } from './localRuntimeInfo';
 import { parsePluginRegistrySpecs } from './pluginRegistrySpecs';
 
 type ConnectionStatus = 'connecting' | 'connected' | 'error' | 'disconnected';
@@ -377,15 +379,8 @@ const handleLocalApiRequest = async (input: RequestInfo | URL, url: URL, init: R
   const pathname = url.pathname;
   const normalizedPathname = pathname !== '/' ? pathname.replace(/\/+$/, '') : pathname;
 
-  if (normalizedPathname === '/api/system/info' && method === 'GET') {
-    const config = window.__VSCODE_CONFIG__;
-    return jsonResponse({
-      openchamberVersion: config?.extensionVersion || 'VS Code Extension',
-      runtime: 'vscode',
-      platform: config?.platform || '',
-      arch: config?.arch || '',
-    });
-  }
+  const runtimeInfo = await localRuntimeInfoResponse(normalizedPathname, method, window.__VSCODE_CONFIG__, () => sendBridgeMessage('api:opencode/capabilities'));
+  if (runtimeInfo) return runtimeInfo;
 
   if (normalizedPathname === '/api/preview/targets') {
     return unsupportedWebRouteResponse('Preview proxy');
@@ -715,32 +710,14 @@ const handleLocalApiRequest = async (input: RequestInfo | URL, url: URL, init: R
     }
   }
 
-  if (pathname === '/api/config/mcp') {
-    const verb = method;
-    const body = await extractJsonBody(input, init, method);
-    const directory = getRequestDirectoryHint(url, input, init);
-    try {
-      const data = await sendBridgeMessage('api:config/mcp', { method: verb, body, directory });
-      return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return new Response(JSON.stringify({ error: message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
-    }
-  }
-
-  if (pathname.startsWith('/api/config/mcp/')) {
+  if (pathname === '/api/config/mcp' || pathname.startsWith('/api/config/mcp/')) {
     const encodedName = pathname.slice('/api/config/mcp/'.length);
-    const name = decodeURIComponent(encodedName);
-    const verb = method;
-    const body = await extractJsonBody(input, init, method);
-    const directory = getRequestDirectoryHint(url, input, init);
-    try {
-      const data = await sendBridgeMessage('api:config/mcp', { method: verb, name, body, directory });
-      return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return new Response(JSON.stringify({ error: message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
-    }
+    return mcpBridgeResponse({
+      method,
+      name: encodedName ? decodeURIComponent(encodedName) : undefined,
+      body: await extractJsonBody(input, init, method),
+      directory: getRequestDirectoryHint(url, input, init),
+    });
   }
 
   if (pathname === '/api/config/snippets') {

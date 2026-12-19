@@ -10,6 +10,7 @@ import {
 import { useI18n } from '@/lib/i18n';
 import type { ClaudeRowsInfo } from './claudeAccounts';
 import { ProviderAccounts } from './ProviderAccounts';
+import { useClaudeAgentLogin } from './claudeAgentLogin';
 import { ProviderApiKeyForm, type IntegrationKeyRequest } from './ProviderApiKeyForm';
 import { ProviderOAuthMethods } from './ProviderOAuthMethods';
 import { connectionNeedsAuth, type AccountRenewState, type CredentialConnection, type SignInMethod } from './providerAuth';
@@ -69,7 +70,7 @@ export const ProviderAuthMethodCards: React.FC<ProviderAuthMethodCardsProps> = (
   keyMethod,
   signInIntegrationId,
   signInMethods,
-  credentials,
+  credentials: storedCredentials,
   accounts,
   claude,
   inUseWithoutCredential = null,
@@ -80,6 +81,7 @@ export const ProviderAuthMethodCards: React.FC<ProviderAuthMethodCardsProps> = (
   onSignedIn,
 }) => {
   const { t } = useI18n();
+  const credentials = useClaudeAgentLogin(storedCredentials, signInIntegrationId, directory);
   const oauthMethods = signInMethods.filter((method) => method.type === 'oauth');
   const externalMethods = signInMethods.filter((method) => method.type === 'external');
   const kinds = ([

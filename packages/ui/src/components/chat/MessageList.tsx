@@ -25,6 +25,8 @@ import { useMessageListHandle } from './timeline/useMessageListHandle';
 import { useTranscriptList } from '@/hooks/useTranscriptList';
 import { DelegatedTooltip } from '@/components/ui/row-tooltip';
 import { IslandHost } from './engine/native/IslandHost';
+import { SubagentHistoryContext } from './message/parts/toolRow/subagentChildSession';
+import { projectSubagentHistory, type SubagentHistory } from '@/lib/opencode/subagent-run';
 import { TranscriptSelectionMenu } from './engine/native/TranscriptSelectionMenu';
 import { IslandHub } from './engine/native/islandHub';
 import { useNativeContext } from './engine/native/useNativeContext';
@@ -42,6 +44,7 @@ export type { MessageListHandle } from './timeline/types';
 interface MessageListProps {
     sessionKey: string;
     messages: ChatMessageEntry[];
+    subagentHistory?: SubagentHistory;
     sessionIsWorking?: boolean;
     activeStreamingMessageId?: string | null;
     activeStreamingPhase?: StreamPhase | null;
@@ -62,7 +65,8 @@ interface MessageListProps {
 
 const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
     sessionKey,
-    messages,
+    messages: sourceMessages,
+    subagentHistory,
     sessionIsWorking = false,
     activeStreamingMessageId = null,
     activeStreamingPhase = null,
@@ -94,6 +98,9 @@ const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
     });
 
     const { turnExpansion, toggleTurnActivity, expandTurnActivity } = useTurnExpansion();
+    const { messages, reports } = React.useMemo(() => subagentHistory
+        ? { messages: sourceMessages, reports: subagentHistory }
+        : projectSubagentHistory(sourceMessages), [sourceMessages, subagentHistory]);
     const { baseDisplayMessages, displayMessages } = useDisplayMessages(
         messages,
         sessionKey,
@@ -191,6 +198,9 @@ const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
 
     useScrollHoverPause(transcript.scroller);
     const tooltipRoot = React.useMemo(() => ({ current: transcript.scroller }), [transcript.scroller]);
+    const onIslandsCommit = useStableEvent(() => {
+        if (transcript.scroller) onTimelineDataChange?.();
+    });
 
     return (
         <FadeInDisabledProvider disabled>
@@ -203,7 +213,9 @@ const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
                     <div ref={transcript.setList} />
                     <div ref={transcript.setFooter} data-list-row="footer">{combinedFooter}</div>
                 </div>
-                <IslandHost hub={hub} />
+                <SubagentHistoryContext.Provider value={reports}>
+                    <IslandHost hub={hub} onCommit={onIslandsCommit} />
+                </SubagentHistoryContext.Provider>
                 <DelegatedTooltip containerRef={tooltipRoot} />
                 <TranscriptSelectionMenu scroller={transcript.scroller} sessionKey={sessionKey} />
             </div>

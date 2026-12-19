@@ -111,6 +111,13 @@ turn projection and scroll-follow policy.
   clock skew cannot skip or restart the grace period.
   Delivery clears both in the same render. An ordinary Send keeps its usual
   bubble however long the inbox holds it: `pending` alone never changes it.
+- Rewind presentation follows the active server capability. While capability
+  discovery is unknown, rewind controls are disabled. A server without
+  conversation-only rewind gets one direct standard rewind; a capable server
+  gets the 2-mode menu. The prompt row, subagent notice row and Timeline dialog
+  use the same rule. Rewind capability never gates the separate More actions
+  keyboard trigger; Arrow Up and Arrow Down open that menu in every capability
+  state, and disabled Revert controls stay out of focus order.
 - Image preview measurements belong to their URL. An effect-based reset can
   race the load event of a cached image and leave the viewer incorrectly sized.
 - The picture viewer has two faces over one gallery session.
@@ -271,6 +278,15 @@ coordinates keep text sharp on non-retina screens.
 The editor mounts and focuses inside the tap's synchronous call stack because
 iOS raises the soft keyboard only during that gesture. The visible composer's
 scope is captured at the same time so later target changes cannot retarget it.
+
+### Why rendered diff quotes use the selection's text
+
+A browser can expose a collapsed document range for text selected inside the
+diff's shadow root. The actual shadow range identifies the diff, and the
+browser's selected text supplies its line breaks and indentation. WebKit and
+Firefox have no `ShadowRoot.getSelection()`, so the shadow range comes from the
+document selection's composed range there. When neither exposes it, the collapsed range
+still points at the diff and the selected text is quoted as is.
 
 ### Why quote capture waits for commenting and not every selection change
 

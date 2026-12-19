@@ -37,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -278,6 +279,7 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n.pl,
   ...sessionCostI18n.pl,
   ...connectionHeartbeatI18n.pl,
+  ...scheduledTaskProjectsI18n.pl,
   ...machineUsageI18n.pl,
   ...openCodeProxyI18n.pl,
   ...workStatusAccountsI18n.pl,
@@ -1647,6 +1649,7 @@ export const dict: Record<I18nKey, string> = {
   'voice.chat.mute': 'Wycisz',
   'voice.chat.resume': 'Wznów',
   'voice.chat.end': 'Zakończ',
+  'voice.chat.switchHere': 'Rozmawiaj tutaj',
   'chat.dictation.start': 'Rozpocznij dyktowanie',
   'chat.dictation.overlayAria': 'Dyktowanie',
   'chat.dictation.downloadingModel': 'Pobieranie modelu mowy...',
@@ -2075,6 +2078,8 @@ export const dict: Record<I18nKey, string> = {
   'walkthrough.export.menuAria': 'Eksportuj przewodnik',
   'walkthrough.blocked.noModel.title': 'Brak dostępnego małego modelu',
   'walkthrough.blocked.noModel.description': 'Zaloguj się u dostawcy modeli, aby wygenerować przegląd.',
+  'walkthrough.blocked.trustRequired.title': 'Wymagane zaufanie do folderu',
+  'walkthrough.blocked.trustRequired.description': 'OpenChamber nie może odczytać modeli w {directory}, dopóki nie zaufasz jego konfiguracji. Zaufaj folderowi i spróbuj ponownie.',
   'walkthrough.blocked.emptyDiff.title': 'Nie ma czego przeglądać',
   'walkthrough.blocked.emptyDiff.description': 'W tym zakresie nie ma jeszcze zmian.',
   'walkthrough.blocked.contextTooSmall.title': 'Te różnice są za duże dla bieżącego modelu',

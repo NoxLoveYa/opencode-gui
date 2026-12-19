@@ -37,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -278,6 +279,7 @@ export const dict: LocaleDictionary = {
   ...sessionWarmingI18n.fr,
   ...sessionCostI18n.fr,
   ...connectionHeartbeatI18n.fr,
+  ...scheduledTaskProjectsI18n.fr,
   ...machineUsageI18n.fr,
   ...openCodeProxyI18n.fr,
   ...workStatusAccountsI18n.fr,
@@ -1500,6 +1502,8 @@ export const dict: LocaleDictionary = {
   'walkthrough.export.menuAria': 'Exporter le parcours',
   'walkthrough.blocked.noModel.title': 'Aucun petit modèle disponible',
   'walkthrough.blocked.noModel.description': 'Connectez-vous à un fournisseur de modèles pour générer une revue.',
+  'walkthrough.blocked.trustRequired.title': 'Confiance du dossier requise',
+  'walkthrough.blocked.trustRequired.description': 'OpenChamber ne peut pas lire les modèles dans {directory} tant que vous ne faites pas confiance à sa configuration. Faites confiance au dossier, puis vérifiez à nouveau.',
   'walkthrough.blocked.emptyDiff.title': 'Rien à examiner',
   'walkthrough.blocked.emptyDiff.description': 'Il n’y a encore aucune modification dans cette portée.',
   'walkthrough.blocked.contextTooSmall.title': 'Ce diff est trop volumineux pour le modèle actuel',
@@ -2592,6 +2596,7 @@ export const dict: LocaleDictionary = {
   'voice.chat.mute': 'Couper',
   'voice.chat.resume': 'Reprendre',
   'voice.chat.end': 'Terminer',
+  'voice.chat.switchHere': 'Parler ici',
   'chat.dictation.start': 'Démarrer la dictée',
   'chat.dictation.overlayAria': 'Dictée',
   'chat.dictation.downloadingModel': 'Téléchargement du modèle vocal...',

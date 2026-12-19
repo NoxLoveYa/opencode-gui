@@ -825,7 +825,7 @@ A failed read keeps the last view on screen, faded, under an error note; before 
 
 #### Why the summary stays with the header
 
-The folded header can show the latest successful `GuestStatusView.summary` read while its body was open. The section records the summary when the reader delivers it, even if the rows have yet to render, and ignores results delivered after the fold. Keeping only that text lets folding stop all reads and unmount the body. A successful view without a summary clears it; a failed read leaves the last successful value. An unopened section has no sample. A language change keeps the sample until the next successful read, and an expanded section keeps its pending actions while it reads in the new locale.
+The folded header can show the latest summary supplied while the section body was open, either from a source-backed `GuestStatusView.summary` or from an expanded status iframe calling `host.setStatusSummary`. The section records the value when it arrives, even if source rows have yet to render, and ignores deliveries after a fold. Keeping only that text lets folding unmount the iframe or stop source reads. A source view without `summary`, or `setStatusSummary(null)` / blank text, clears it; a failed source read leaves the last successful value. An unopened section has no sample. Changing project, session, or extension installation/revision clears the remembered summary without remounting an open iframe, so subscriptions and in-flight requests survive the switch while no stale reading carries across work. `PluginPane` numbers each project and session switch (`useGuestStatusSummary`) and refuses a summary sent under an earlier number, since a message from the still-open iframe can arrive after the switch. A language change keeps the sample until the next update, and an expanded source section keeps its pending actions while it reads in the new locale.
 
 #### Why the host polls and not the service pushing
 
@@ -946,6 +946,18 @@ fix ran past the panel edge and pushed the provider name out. The status keeps
 its full width while it fits, the name truncates first, and a status longer
 than the row less a stub of the name truncates too, with the full text in the
 row's tooltip.
+
+Claude, when its latest refresh failed while its earlier limit rows stay on
+screen, reads "Stale" beside its name, with the time of the last successful read
+and the failure in the tooltip, as an account row does in the expanded view. The
+phone's usage popover has no tooltips, so its card shows the time as text. The
+result carries that read's own `fetchedAt` when the server answers with kept
+numbers (a rate limit, or a Claude access token that ran out while its login can
+renew it). Other providers keep their earlier display.
+A provider whose result says `loginExpired` reads "Login expired. Reconnect in
+Providers", on its own row without limits and as the first row over kept ones.
+It opens the login the verdict names, whatever login the kept numbers came from:
+the Claude Agent page for `'claude-code'`, the Providers list otherwise.
 
 Providers with limit rows have a disclosure on their name row. They start open
 and fold independently of the Usage section. The active headline and refresh
@@ -1090,7 +1102,7 @@ Rows that name something the app can already show are buttons:
 | Subagents heading button | the Subagents panel (`openSubagentsPanel`) |
 | Goal (row) | the composer's own `SessionGoalDialog` |
 | Goal (pause/resume) | `setSessionGoalStatus(sessionId, directory, status)` |
-| MCP switch | turns the server on or off in its config file (`useMcpStore.setEnabled`); switching on a `needs_auth` server signs in instead |
+| MCP switch | turns the server on or off in its config file (`useMcpStore.setEnabled`), or only in the running OpenCode while the MCP page's `mcpSwitchRuntimeOnly` checkbox is on; switching on a `needs_auth` server signs in instead |
 | MCP status | the state doubles as the button: "Sign in" starts the server's OAuth sign-in under the row, "Failed" reconnects |
 | Pinned (pin icon) | unpins the message |
 | Pinned (text) | jumps the transcript to that message |

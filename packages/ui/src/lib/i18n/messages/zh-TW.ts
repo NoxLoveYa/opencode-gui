@@ -37,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -278,6 +279,7 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n['zh-TW'],
   ...sessionCostI18n['zh-TW'],
   ...connectionHeartbeatI18n['zh-TW'],
+  ...scheduledTaskProjectsI18n['zh-TW'],
   ...machineUsageI18n['zh-TW'],
   ...openCodeProxyI18n['zh-TW'],
   ...workStatusAccountsI18n['zh-TW'],
@@ -1701,6 +1703,8 @@ export const dict: Record<I18nKey, string> = {
   'walkthrough.export.menuAria': '匯出導讀',
   'walkthrough.blocked.noModel.title': '沒有可用的小模型',
   'walkthrough.blocked.noModel.description': '請先登入模型供應商再產生審閱。',
+  'walkthrough.blocked.trustRequired.title': '需要信任資料夾',
+  'walkthrough.blocked.trustRequired.description': '在您信任其設定之前，OpenChamber 無法讀取 {directory} 中的模型。請信任該資料夾，然後重新檢查。',
   'walkthrough.blocked.emptyDiff.title': '沒有可審閱的內容',
   'walkthrough.blocked.emptyDiff.description': '此範圍目前沒有變更。',
   'walkthrough.blocked.contextTooSmall.title': '目前模型無法容納這份差異',
@@ -2867,6 +2871,7 @@ export const dict: Record<I18nKey, string> = {
   'voice.chat.mute': '靜音',
   'voice.chat.resume': '繼續',
   'voice.chat.end': '結束',
+  'voice.chat.switchHere': '在這裡交談',
   'chat.dictation.start': '開始語音輸入',
   'chat.dictation.overlayAria': '語音輸入',
   'chat.dictation.downloadingModel': '正在下載語音模型...',

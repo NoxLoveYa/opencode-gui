@@ -906,7 +906,7 @@ describe('notification project through the trigger runtime', () => {
     vi.unstubAllGlobals();
   });
 
-  it('names the project of the session record, not the active project', async () => {
+  it('names the project of the session, on this server or on a machine, not the active project', async () => {
     const settings = {
       nativeNotificationsEnabled: true,
       notificationMode: 'always',
@@ -939,6 +939,7 @@ describe('notification project through the trigger runtime', () => {
       resolveGitBinaryForSpawn: () => 'git',
     });
     const emitDesktopNotification = vi.fn(() => true);
+    const machineFetch = async () => Response.json({ data: { id: 'ses_remote', title: 'Remote work', parentID: null, location: { directory: '/home/me/notes' } } });
     const runtime = createNotificationTriggerRuntime({
       readSettingsFromDisk,
       readSessionMetadata: async () => ({}),
@@ -955,16 +956,71 @@ describe('notification project through the trigger runtime', () => {
       isAnyInteractiveClientVisible: () => true,
       buildOpenCodeUrl: (fetchPath) => `http://opencode.test${fetchPath}`,
       getOpenCodeAuthHeaders: () => ({}),
+      openRemoteFetch: (remoteKey) => (remoteKey === 'node:0123456789ab' ? machineFetch : null),
+      nameRemoteProject: async (remoteKey, directory) => (remoteKey === 'node:0123456789ab' && directory === '/home/me/notes' ? 'Notes' : 'unexpected'),
     });
 
     await runtime.maybeSendPushForTrigger(stepStarted('ses_b', 'msg_b'));
     await runtime.maybeSendPushForTrigger(turnEnded('ses_b'));
+    await runtime.maybeSendPushForTrigger(turnEnded('ses_remote'), { spaceId: 'node:0123456789ab' });
 
-    expect(emitDesktopNotification).toHaveBeenCalledTimes(1);
+    expect(emitDesktopNotification).toHaveBeenCalledTimes(2);
     expect(emitDesktopNotification.mock.calls[0][0]).toMatchObject({
       kind: 'ready',
       title: 'Project B · Session B',
     });
+    expect(emitDesktopNotification.mock.calls[1][0].title).toBe('Notes · Remote work');
+  });
+
+  it('names the machine a session runs on, and none for a session on this computer', async () => {
+    const emitDesktopNotification = vi.fn(() => true);
+    const settings = {
+      nativeNotificationsEnabled: true,
+      notificationMode: 'always',
+      notifyOnCompletion: true,
+      locale: 'en',
+      notificationTemplates: { completion: { title: '{session_name} [{machine_name}]', message: '{last_message}' } },
+    };
+    const readSettingsFromDisk = async () => settings;
+    const answers = (sessionId, title) => vi.fn(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === `/api/session/${sessionId}`) return Response.json({ data: { id: sessionId, title, parentID: null } });
+      if (url.pathname === '/api/session/active') return Response.json({ data: {} });
+      if (url.pathname === '/api/session') return Response.json({ data: [], cursor: {} });
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal('fetch', answers('ses_local', 'Local work'));
+
+    const templates = createNotificationTemplateRuntime({
+      readSettingsFromDisk,
+      buildOpenCodeUrl: (fetchPath) => `http://opencode.test${fetchPath}`,
+      getOpenCodeAuthHeaders: () => ({}),
+      resolveGitBinaryForSpawn: () => 'git',
+    });
+    const runtime = createNotificationTriggerRuntime({
+      readSettingsFromDisk,
+      readSessionMetadata: async () => ({}),
+      prepareNotificationLastMessage: async ({ message }) => message,
+      buildTemplateVariables: templates.buildTemplateVariables,
+      extractLastMessageText: () => 'done',
+      fetchLastAssistantMessageText: async () => 'done',
+      resolveNotificationTemplate: templates.resolveNotificationTemplate,
+      shouldApplyResolvedTemplateMessage: templates.shouldApplyResolvedTemplateMessage,
+      emitDesktopNotification,
+      broadcastUiNotification: vi.fn(),
+      sendPushToAllUiSessions: vi.fn(async () => undefined),
+      sendApnsToAllUiSessions: vi.fn(async () => undefined),
+      isAnyInteractiveClientVisible: () => true,
+      buildOpenCodeUrl: (fetchPath) => `http://opencode.test${fetchPath}`,
+      getOpenCodeAuthHeaders: () => ({}),
+      openRemoteFetch: (remoteKey) => (remoteKey === 'node:0123456789ab' ? answers('ses_remote', 'Remote work') : null),
+      nameRemoteMachine: async (remoteKey) => (remoteKey === 'node:0123456789ab' ? 'Studio' : 'unexpected'),
+    });
+
+    await runtime.maybeSendPushForTrigger(turnEnded('ses_remote'), { spaceId: 'node:0123456789ab' });
+    await runtime.maybeSendPushForTrigger(turnEnded('ses_local'));
+
+    expect(emitDesktopNotification.mock.calls.map(([notice]) => notice.title)).toEqual(['Remote work [Studio]', 'Local work []']);
   });
 });
 

@@ -109,7 +109,7 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 
 ### Directories and projects
 
-- Directory priority is session, worktree attachment or metadata, draft override, chat root, then the global directory. The hook and the imperative resolver share this one ordering.
+- Directory priority is the live session, the global session record's own `directory`, worktree attachment or metadata, draft override, chat root, the selected session directory, then the global directory. The hook and the imperative resolver share this one ordering. The record covers a session whose folder has no live store yet (#8996). Its `project.worktree` never counts, because it names the project's folder and not the session's, and a selection on another machine wins over a record that still names the old one.
 - `useEffectiveDirectory` follows the chat column it renders in, so a chat pinned beside the view reads its own session's folder, except in the detached panel window, where the folder that window follows wins for every caller. `useChatColumnDirectory` is the column's own folder in any window. `useVisibleDirectory` is the live form of `resolveEffectiveDirectory`: the window's view, which a pinned column does not change. A control that opens something in the view compares these two.
 - A managed chat never falls back to the active project, because that project's files, commands and skills would leak into the chat, and project actions would run inside the chat folder.
 - A concrete directory that resolves to no project owns nothing. Falling back to the active project there shows one project's knowledge under another project's name; the fallback exists only for states with no directory at all.
@@ -124,6 +124,10 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 - An established root keeps its own data and offers its submodules in the picker. Only a root with no repository auto-selects a nested one. That guess is not persisted and yields once the root has its own commit.
 - A worktree whose creation has not finished looks dirty: its setup commands and initial git reset are still running. Surfaces that report uncommitted changes consult the pending state and show nothing instead of reporting bootstrap noise.
 - A worktree whose setup failed never gets a model or agent catalog, because the server refuses its OpenCode requests. `useOpenCodeReadiness` reports it unavailable, so the pickers stop showing a spinner.
+
+### Why auto-selection skips failed probes before picking
+
+The rail can receive a whole batch of failed probes together. Selecting and clearing each failed repository in turn can exceed React's nested update limit (#8674). Auto-selection and the desktop and mobile pickers therefore exclude the same known failures while still allowing a repository with no answer yet. Only a selection actually cleared as stale stays excluded after its probe recovers.
 
 ### Every repository under a project root
 

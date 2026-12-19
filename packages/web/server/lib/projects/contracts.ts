@@ -136,6 +136,7 @@ export type ScheduledTask = {
   targetSessionId?: string;
   runsOn?: string;
   syncEnabled?: boolean;
+  takenOver?: true;
 };
 
 export interface ScheduledTaskStateResult {
@@ -177,7 +178,12 @@ export interface ScheduledTaskInput {
   loopFile?: unknown;
 }
 
-export type ScheduledTaskWriteOptions = { origin?: 'user'; localRunState?: boolean };
+export type ScheduledTaskWriteOptions = {
+  origin?: 'user';
+  localRunState?: boolean;
+  consumedOnce?: boolean;
+  guard?: (existing: ScheduledTask | null) => void | Promise<void>;
+};
 
 export interface ScheduledTaskStore extends ScheduledTaskConfig {
   upsertScheduledTask: (projectID: string, input: ScheduledTaskInput, options?: ScheduledTaskWriteOptions) => Promise<{ task: ScheduledTask; tasks: ScheduledTask[]; created: boolean }>;

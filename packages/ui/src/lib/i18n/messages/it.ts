@@ -36,6 +36,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -279,6 +280,7 @@ export const dict = {
   ...sessionWarmingI18n.it,
   ...sessionCostI18n.it,
   ...connectionHeartbeatI18n.it,
+  ...scheduledTaskProjectsI18n.it,
   ...machineUsageI18n.it,
   ...openCodeProxyI18n.it,
   ...workStatusAccountsI18n.it,
@@ -2597,6 +2599,7 @@ export const dict = {
   'voice.chat.mute': 'Silenzia',
   'voice.chat.resume': 'Riprendi',
   'voice.chat.end': 'Termina',
+  'voice.chat.switchHere': 'Parla qui',
   'chat.dictation.start': "Avvia la dettatura",
   'chat.dictation.overlayAria': "Dettatura",
   'chat.dictation.downloadingModel': "Download del modello vocale...",
@@ -3749,6 +3752,8 @@ export const dict = {
   'walkthrough.export.menuAria': "Esporta walkthrough",
   'walkthrough.blocked.noModel.title': "Nessun modello piccolo disponibile",
   'walkthrough.blocked.noModel.description': "Accedi a un provider di modelli per generare una revisione.",
+  'walkthrough.blocked.trustRequired.title': "Cartella non attendibile",
+  'walkthrough.blocked.trustRequired.description': "OpenChamber non può leggere i modelli in {directory} finché non ne approvi la configurazione. Approva la cartella e riprova.",
   'walkthrough.blocked.emptyDiff.title': "Niente da esaminare",
   'walkthrough.blocked.emptyDiff.description': "Non ci sono ancora modifiche in questo ambito.",
   'walkthrough.blocked.contextTooSmall.title': "Questo diff è troppo grande per il modello corrente",

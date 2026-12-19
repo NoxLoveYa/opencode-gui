@@ -40,7 +40,7 @@ This module is the client half of installed extensions: the catalog and its pars
 - Badge counts live in memory only, are cleared when the guest's panel opens, and reset on a runtime switch, because two servers can host extensions with the same ids.
 - A late `generate` outcome is delivered once, to a frame with the same owner (runtime, installation, surface and project). The store is per window, and only a loaded catalog of the same runtime may revoke a kept outcome; while the catalog loads or after a runtime switch nothing is dropped for that reason.
 - A status section's rows and controls keep their identity while their content is unchanged, so a sample that moves one number redraws one row and leaves the header alone. Polling never asks twice at once, reads nothing while the document is hidden, drops results that arrive after `stop`, and `refresh` resolves only after a read that started after the call has been delivered.
-- A status frame publishes its controls at most 20 times a second, and one extension may show at most five toasts in ten seconds; the rest of a burst is dropped so an extension in a loop cannot bury the app. A toast's buttons own their own data, so they stay usable after the guest frame exits.
+- A status frame publishes its controls and its collapsed-header summary at most 20 times a second each, and one extension may show at most five toasts in ten seconds; the rest of a burst is dropped so an extension in a loop cannot bury the app. A toast's buttons own their own data, so they stay usable after the guest frame exits.
 - A service connection reads as not connected until its status has answered.
 - A guest with `folders` takes part in the rail, pages, phone tabs, Work Status sections, actions, commands and attach rows only while the open directory, its project or its space's project lies inside one of them (`guestsInScope`). Without folders it is everywhere. With no directory open, the active project is the scope. `useGuestScopeSync`, mounted once by `GuestHosts`, publishes the scope; the hooks read it from `useGuestScopeStore`, so a session switch subscribes nothing per row and a switch that keeps the same extensions returns the same array. A surface that acts on something other than the open session passes its own scope instead: a sidebar row's session actions and marks use the row's directory and project, the New worktree dialog its project, `@` mention rows the composer's directory and its project or draft target (`useGuestScopeOf`, `keepGuestItemsInScope`), applied to the rows held while a search is pending as well, so a folder change drops a row from click and keyboard selection at once. File editors follow the open scope, except that an editor that held unsaved changes keeps its file until another file opens (`findScopedGuestFileEditor`): a save clears the dirty flag before the frame reports edits made during the write, so dropping the editor at that moment would lose them. New opens use the host's view. Folder containment uses `isFilePathWithinDirectory`, so Windows drive and UNC paths compare without case. When folders change, a tab is closed only in a directory whose project is known and outside them; one whose worktree owner is not resolved yet stays, hidden by the pane until the scope resolves.
 - An extension tab in the context panel, restored or open, is hidden and its frame unmounted while the catalog is still loading or the extension's folders leave the scope out (`isGuestTabHidden`, `useGuestTabsInScope`). The tab stays stored and returns when the scope covers it, such as a worktree whose project resolves later.
@@ -77,6 +77,14 @@ results can update the selection without asking the user to leave the page.
 Closing the page or switching to a different main surface still requires
 confirmation.
 
+### Why extension options use the account status store
+
+Extension pages and integration cards share `onSettings`. The status response carries the public values from both, even for an extension without an account. The extension detail page saves one field at a time in order per extension. Secret inputs start empty and use `secretsSet` for the saved placeholder. A save answers without the sign-in callback, so it updates only the settings part of the cached status.
+
+Requests always go to the active host. A host switch fails the edits still queued for the previous one and a toast names each, because sending them later would write to the next host.
+
+`useGuestSettings` passes a frame only values its current declaration allows. A file editor keeps its frame when the package reloads, so the hook also reads the status again for it, and a removed option is gone even when that read fails.
+
 ### Why the keyboard guard uses a private press channel
 
 The outer frame's activation stays fresh for seconds after a click, and a short press can end before the outer frame observes `:active`. The script inserted before any guest script sends timestamps of trusted pointer presses over a private port. The outer frame accepts only the first port from its inner frame and briefly waits for delayed press delivery, since Chromium can report the frame's focus before dispatching the pointer event. The press must still fall inside the time covered by the check. Pointer input goes directly to the guest, including the first click back into it.
@@ -110,7 +118,7 @@ A build meets newer servers and broken packages. One unreadable row or one unkno
 
 ### Why the client stores categories and not HTML
 
-Frames are shown through a grant URL or a relay document, so a panel, a page, a status section and a block all arrive as package paths the host resolves with current credentials. That is what lets the relay runtime work at all: a browser-owned iframe request cannot travel through the JS tunnel client, so relay frames are read over authenticated runtime HTTP and drawn from `srcDoc`, which is also why their CSP travels as the document's first `<meta>` element and only approved origins stay reachable. The direct path keeps the grant inside the URL path so the page's own relative scripts, styles and fetches carry it and no sign-in proxy session is needed; a server that predates grants gets the short-lived guest-scoped query token instead.
+Frames are shown through a grant URL or a relay document, so a panel, a page, a status section and a block all arrive as package paths the host resolves with current credentials. That is what lets the relay runtime work at all: a browser-owned iframe request cannot travel through the JS tunnel client, so relay frames are read over authenticated runtime HTTP and drawn from `srcDoc`, which is also why their CSP travels as the document's first `<meta>` element and only approved origins stay reachable. The direct path keeps the grant inside the URL path so the page's own relative scripts, styles and fetches carry it and no sign-in proxy session is needed; a server that predates grants gets the short-lived guest-scoped query token instead. The grant request carries `inline=1`, and a server run with `OPENCHAMBER_GUEST_FRAME_INLINE=1` for a sign-in proxy with no per-path rules answers `{ inline: true }`; the app then builds the same `srcDoc` document as for relay. A frame that cannot read one of its scripts fails with the panel's error.
 
 ### Why relay documents are cached by characters as well as by count
 
@@ -205,6 +213,10 @@ An extension's issue or pull request link opens where the same link in a chat me
 ### Why `host.openCommit` reads the commit itself
 
 The guest only names a hash. The host validates it, reads the commit from the open project, selects it exactly as the Diff view's commit picker would, and opens the view in commit scope, so nothing the frame sends reaches git unchecked. When the open folder is not a git repository itself, the host looks in the selected nested repository first and then in the other repositories found below the folder, the way the Diff view does. It selects the one that holds the commit, so the Diff view shows that repository. The phone's Changes tab reads the same selection in its commit scope, once it shows that repository.
+
+### Why opening a walkthrough reads a failed repository again
+
+In a folder that is no repository, the automatic pick skips repositories whose last probe failed. When every candidate is known as failed, `open-walkthrough.ts` still picks one and reads it: the read either finds that it recovered or reports why it cannot be read, where skipping them all would only say that the folder has no repository.
 
 ### Why a command or resolve mounts a hidden frame
 

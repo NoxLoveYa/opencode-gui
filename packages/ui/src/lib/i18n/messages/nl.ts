@@ -37,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -278,6 +279,7 @@ export const dict: LocaleDictionary = {
   ...sessionWarmingI18n.nl,
   ...sessionCostI18n.nl,
   ...connectionHeartbeatI18n.nl,
+  ...scheduledTaskProjectsI18n.nl,
   ...machineUsageI18n.nl,
   ...openCodeProxyI18n.nl,
   ...workStatusAccountsI18n.nl,
@@ -1677,6 +1679,8 @@ export const dict: LocaleDictionary = {
   'walkthrough.export.menuAria': 'Rondleiding exporteren',
   'walkthrough.blocked.noModel.title': 'Geen klein model beschikbaar',
   'walkthrough.blocked.noModel.description': 'Meld u aan bij een modelprovider om een beoordeling te genereren.',
+  'walkthrough.blocked.trustRequired.title': 'Mapvertrouwen vereist',
+  'walkthrough.blocked.trustRequired.description': 'OpenChamber kan geen modellen lezen in {directory} totdat u de configuratie vertrouwt. Vertrouw de map en probeer het opnieuw.',
   'walkthrough.blocked.emptyDiff.title': 'Niets te beoordelen',
   'walkthrough.blocked.emptyDiff.description': 'Er zijn in dit bereik nog geen wijzigingen.',
   'walkthrough.blocked.contextTooSmall.title': 'Deze diff is te groot voor het huidige model',
@@ -2891,6 +2895,7 @@ export const dict: LocaleDictionary = {
   'voice.chat.mute': 'Dempen',
   'voice.chat.resume': 'Hervatten',
   'voice.chat.end': 'Einde',
+  'voice.chat.switchHere': 'Hier praten',
   'chat.dictation.start': 'Dictaat starten',
   'chat.dictation.overlayAria': 'Dictaat',
   'chat.dictation.downloadingModel': 'Spraakmodel downloaden...',

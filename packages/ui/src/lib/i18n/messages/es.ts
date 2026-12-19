@@ -37,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -288,6 +289,7 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n.es,
   ...sessionCostI18n.es,
   ...connectionHeartbeatI18n.es,
+  ...scheduledTaskProjectsI18n.es,
   ...machineUsageI18n.es,
   ...openCodeProxyI18n.es,
   ...workStatusAccountsI18n.es,
@@ -1672,6 +1674,8 @@ export const dict: Record<I18nKey, string> = {
   "walkthrough.export.menuAria": "Exportar recorrido",
   "walkthrough.blocked.noModel.title": "No hay ningún modelo pequeño disponible",
   "walkthrough.blocked.noModel.description": "Inicia sesión en un proveedor de modelos para generar una revisión.",
+  "walkthrough.blocked.trustRequired.title": "Se requiere confianza en la carpeta",
+  "walkthrough.blocked.trustRequired.description": "OpenChamber no puede leer los modelos en {directory} hasta que confíes en su configuración. Confía en la carpeta y vuelve a comprobarlo.",
   "walkthrough.blocked.emptyDiff.title": "Nada que revisar",
   "walkthrough.blocked.emptyDiff.description": "Todavía no hay cambios en este ámbito.",
   "walkthrough.blocked.contextTooSmall.title": "Este diff es demasiado grande para el modelo actual",
@@ -2100,6 +2104,7 @@ export const dict: Record<I18nKey, string> = {
   'voice.chat.mute': 'Silenciar',
   'voice.chat.resume': 'Reanudar',
   'voice.chat.end': 'Finalizar',
+  'voice.chat.switchHere': 'Hablar aquí',
   'chat.dictation.start': 'Iniciar dictado',
   'chat.dictation.overlayAria': 'Dictado',
   'chat.dictation.downloadingModel': 'Descargando el modelo de voz...',

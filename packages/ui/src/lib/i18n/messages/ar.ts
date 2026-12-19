@@ -37,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -1564,6 +1565,8 @@ export const dict: Record<I18nKey, string> = {
   'walkthrough.export.menuAria': 'تصدير جولة الشرح',
   'walkthrough.blocked.noModel.title': 'لا يتوفر نموذج صغير',
   'walkthrough.blocked.noModel.description': 'سجّل الدخول إلى موفر نماذج لإنشاء مراجعة.',
+  'walkthrough.blocked.trustRequired.title': 'يلزم الوثوق بالمجلد',
+  'walkthrough.blocked.trustRequired.description': 'لا يستطيع OpenChamber قراءة النماذج في {directory} حتى تثق في إعداداته. ثق بالمجلد ثم تحقق مرة أخرى.',
   'walkthrough.blocked.emptyDiff.title': 'لا شيء للمراجعة',
   'walkthrough.blocked.emptyDiff.description': 'لا توجد تغييرات في هذا النطاق بعد.',
   'walkthrough.blocked.contextTooSmall.title': 'هذه الفروقات كبيرة جدًا على النموذج الحالي',
@@ -2751,6 +2754,7 @@ export const dict: Record<I18nKey, string> = {
   'voice.chat.mute': 'كتم',
   'voice.chat.resume': 'استئناف',
   'voice.chat.end': 'إنهاء',
+  'voice.chat.switchHere': 'تحدث هنا',
   'chat.dictation.start': 'بدء الإملاء',
   'chat.dictation.overlayAria': 'الإملاء',
   'chat.dictation.downloadingModel': 'جارٍ تنزيل نموذج الكلام…',
@@ -4125,6 +4129,7 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n.ar,
   ...sessionCostI18n.ar,
   ...connectionHeartbeatI18n.ar,
+  ...scheduledTaskProjectsI18n.ar,
   ...machineUsageI18n.ar,
   ...openCodeProxyI18n.ar,
   ...workStatusAccountsI18n.ar,

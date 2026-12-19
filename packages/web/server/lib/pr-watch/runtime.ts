@@ -412,7 +412,7 @@ export function createPrWatchRuntime({
             watches.set(keyOf(watch), watch);
             readClock.markRead(watch);
           }
-          revision = Math.max(revision, stored.revision);
+          revision = Math.max(revision, stored.revision, now());
         })
         .catch((error) => {
           loadPromise = null;

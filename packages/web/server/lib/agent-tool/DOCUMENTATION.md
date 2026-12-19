@@ -237,10 +237,10 @@ the user can want independently:
   session created with `ownWork` or handed to a lead allows it
   (`OPERATOR_CHILD_RULES`), so no other session carries its declaration.
   A subagent of such a session copies that allow rule with its parent's
-  permissions until the lead runtime strips it, so the plugin's `context`
-  hook (`REPORT_SUBAGENT_HOOK`, and the bridge's gate for an external
-  OpenCode) also removes the tool from any session with a `parentID`: a
-  subagent reports to the session that started it.
+  permissions until the lead runtime strips it, so each plugin's `context`,
+  `compaction` and `generate` hooks (`REPORT_SUBAGENT_HOOK`, and the bridge's
+  gate for an external OpenCode) also remove the tool from any session with a
+  `parentID`: a subagent reports to the session that started it.
   Direct, never behind Code Mode: the session's standing note names it, and
   one call at the end of every turn should not take a script to write. The
   callback takes the session OpenCode reported, never a payload field, so one
@@ -579,6 +579,19 @@ while an external OpenCode went on) answers with the tool's connection-lost
 note in place of the raw fetch error, which an agent read as a reason to ask
 again.
 
+### Why the render callback says accepted before its result
+
+The chat may draw a `ui` page before its call ends, but only one the server
+accepted, and the client cannot tell: it would have to repeat every refusal
+rule. So once `render.page` waits for the draw, the route sends the headers
+early with `x-openchamber-render-accepted: 1`, and the plugin puts
+`accepted: true` in the call's progress metadata, where `renderedPage` reads
+it. The last progress repeats it, so the page does not turn back into a row
+just before the result. An event on the control stream was rejected: it needs
+its own store and its own path to paired machines, and can arrive before the
+call it names. Code Mode drops nested progress, so the bundled OpenCode passes
+a card's progress to its row (`packages/web/opencode-server/DOCUMENTATION.md`).
+
 ## Security invariants
 
 - `pool.*` uses the calling `sessionID` even when a payload supplies another
@@ -713,8 +726,9 @@ own rules. The managed rules deny the workflow answer tool and the report tool
 globally, while a workflow agent's session allows the first and a session
 another agent runs allows the second. A tool left visible to every session
 costs its schema on every request and gets called where the server refuses it.
-An external OpenCode has no managed config, so the bridge plugin's `context`
-hook removes both from a request unless the session's rules allow them
+An external OpenCode has no managed config, so the bridge plugin's `context`,
+`compaction` and `generate` hooks remove both from a request unless the
+session's rules allow them
 (`external-plugin-fragment.ts`). Both plugins also remove the report tool from
 a session with a `parentID`, because OpenCode copies a parent's rules into a
 subagent and the allow rule would otherwise reach it.
