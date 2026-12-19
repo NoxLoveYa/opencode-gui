@@ -44,11 +44,16 @@ const cooldownRemaining = (accessToken: string, at: number) => {
   return cooldown ? cooldown.until - at : 0;
 };
 
-const rememberPayload = (accessToken: string, usage: ProviderUsage, planLabel: string | null, readAt: number, at: number, source: RememberedPayload['source']) => {
-  for (const [key, entry] of payloads) {
-    if (at - entry.readAt > CLAUDE_COOLDOWN.maxMs) payloads.delete(key);
+const MAX_REMEMBERED_PAYLOADS = 16;
+
+const rememberPayload = (accessToken: string, usage: ProviderUsage, planLabel: string | null, readAt: number, source: RememberedPayload['source']) => {
+  const key = tokenKeyOf(accessToken);
+  payloads.delete(key);
+  payloads.set(key, { usage, planLabel, readAt, source });
+  for (const oldest of payloads.keys()) {
+    if (payloads.size <= MAX_REMEMBERED_PAYLOADS) break;
+    payloads.delete(oldest);
   }
-  payloads.set(tokenKeyOf(accessToken), { usage, planLabel, readAt, source });
 };
 
 const freshPayload = (accessToken: string, maxAgeMs: number, at: number, source?: RememberedPayload['source']) => {
@@ -210,16 +215,19 @@ const fetchQuotaUncoalesced = async (context: ClaudeCredentialContext, isCurrent
 
   switch (outcome.kind) {
     case 'ok':
-      rememberPayload(credential.accessToken, outcome.usage, credential.planLabel, outcome.requestedAt, Date.now(), 'page');
-      return buildResult({
-        providerId,
-        providerName,
-        ok: true,
-        configured: true,
-        usage: outcome.usage,
-        planLabel: credential.planLabel,
-        ...accountOf(credential),
-      });
+      rememberPayload(credential.accessToken, outcome.usage, credential.planLabel, outcome.requestedAt, 'page');
+      return {
+        ...buildResult({
+          providerId,
+          providerName,
+          ok: true,
+          configured: true,
+          usage: outcome.usage,
+          planLabel: credential.planLabel,
+          ...accountOf(credential),
+        }),
+        fetchedAt: outcome.requestedAt,
+      };
     case 'rate-limited':
       return cachedResultFor(credential) ?? failure(RATE_LIMITED_ERROR);
     case 'expired':
@@ -293,7 +301,7 @@ export const fetchClaudeUsageForToken = async (
   const outcome = await requestClaudeUsage(accessToken, { fetchImpl, now });
   switch (outcome.kind) {
     case 'ok':
-      rememberPayload(accessToken, outcome.usage, null, outcome.requestedAt, now(), 'guard');
+      rememberPayload(accessToken, outcome.usage, null, outcome.requestedAt, 'guard');
       return { ok: true, usage: outcome.usage };
     case 'rate-limited':
       return { ok: false, errorKind: 'rate-limited', retryAfterMs: outcome.retryAfterMs };

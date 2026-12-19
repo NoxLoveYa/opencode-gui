@@ -309,7 +309,9 @@ describe('Claude quota provider', () => {
   it('keeps the last numbers, with their read time, when the access token expires and the login can renew it', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
     vi.stubGlobal('fetch', fetchMock);
+    const time = clock();
     const read = await fetchQuota();
+    time.advance(1_000);
     credential.mockReturnValue({ ...CREDENTIAL, expiresAt: Date.now() - 1_000 });
 
     const result = await fetchQuota();
@@ -593,14 +595,32 @@ describe('the payload shared by the readers of one access token', () => {
     expect(afterSwitch.usage).toBeNull();
   });
 
-  it('is dropped once it is older than the longest cooldown, when the next one is written', async () => {
+  it('of the live token stays after an hour, however many other accounts the usage guard reads meanwhile', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
+    vi.stubGlobal('fetch', fetchMock);
+    const time = clock();
+    const read = await fetchQuota();
+    time.advance(61 * 60_000);
+    await fetchClaudeUsageForToken({ accessToken: 'access-later', expiresAt: Date.now() + 3_600_000 }, { fetchImpl: vi.fn().mockResolvedValue(jsonResponse(PAYLOAD)) });
+    credential.mockReturnValue({ ...CREDENTIAL, expiresAt: Date.now() - 1_000 });
+
+    const result = await fetchQuota();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ ok: false, fetchedAt: read.fetchedAt, error: 'Claude access token expired. Send a Claude message to renew it.' });
+    expect(result.usage.windows['5h'].usedPercent).toBe(5);
+  });
+
+  it('keeps only the newest 16 tokens', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(PAYLOAD)));
     const time = clock();
     await fetchQuota();
-    time.advance(61 * 60_000);
-    await fetchClaudeUsageForToken({ accessToken: 'access-later', expiresAt: Date.now() + 3_600_000 }, { fetchImpl: vi.fn().mockResolvedValue(jsonResponse(PAYLOAD)) });
-
+    for (let n = 0; n < 16; n += 1) {
+      time.advance(1_000);
+      await fetchClaudeUsageForToken({ accessToken: `access-${n}`, expiresAt: Date.now() + 3_600_000 }, { fetchImpl: vi.fn().mockResolvedValue(jsonResponse(PAYLOAD)) });
+    }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(errorResponse(429)));
+
     expect((await fetchQuota()).ok).toBe(false);
   });
 });
