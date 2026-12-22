@@ -54,6 +54,7 @@ type SessionDisplayStore = {
   showOtherMachinesOwner: string | null;
   setShowOtherMachines: (show: boolean) => void;
   worktreeNameByBranch: boolean;
+  groupWorktreeSessions: boolean;
   sections: SidebarSectionEntry[];
   pinLists: SidebarPinList[];
   hiddenSections: string[];
@@ -74,6 +75,7 @@ type SessionDisplayStore = {
   setShowSubagentSessions: (show: boolean) => void;
   setShowWorkingInCollapsedProjects: (show: boolean) => void;
   setWorktreeNameByBranch: (byBranch: boolean) => void;
+  setGroupWorktreeSessions: (group: boolean) => void;
   setShowArchivedSessions: (show: boolean) => void;
   toggleArchivedSessions: () => void;
   setProjectSortOrder: (order: ProjectSortOrder) => void;
@@ -165,6 +167,7 @@ export const useSessionDisplayStore = create<SessionDisplayStore>()(
         showOtherMachinesOwner: showOtherMachines ? null : getRuntimeKey(),
       }),
       worktreeNameByBranch: false,
+      groupWorktreeSessions: true,
       sections: [...DEFAULT_SIDEBAR_SECTIONS],
       pinLists: [],
       hiddenSections: [],
@@ -185,6 +188,7 @@ export const useSessionDisplayStore = create<SessionDisplayStore>()(
       setShowSubagentSessions: (show) => set({ showSubagentSessions: show }),
       setShowWorkingInCollapsedProjects: (show) => set({ showWorkingInCollapsedProjects: show }),
       setWorktreeNameByBranch: (byBranch) => set({ worktreeNameByBranch: byBranch }),
+      setGroupWorktreeSessions: (group) => set({ groupWorktreeSessions: group }),
       setShowArchivedSessions: (show) => set({ showArchivedSessions: show }),
       toggleArchivedSessions: () => set((state) => ({ showArchivedSessions: !state.showArchivedSessions })),
       setProjectSortOrder: (order) => set({ projectSortOrder: order }),

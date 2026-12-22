@@ -60,8 +60,10 @@ const conflicts = new Set();
 const onHub = new Set();
 const confirmed = new Map();
 
+const bounded = [];
 const requester = {
-  request: (_nodeId, { method, path, headers, body }) => new Promise((resolve, reject) => {
+  request: (_nodeId, { method, path, headers, body, signal }) => new Promise((resolve, reject) => {
+    if (signal) bounded.push(path);
     const request = http.request({ host: '127.0.0.1', port: machineServer.address().port, method, path, headers }, (response) => {
       resolve({ status: response.statusCode, headers: response.headers, body: response });
     });
@@ -119,6 +121,14 @@ const send = async (path, { method = 'GET', headers = {}, body } = {}) => {
 const key = (machinePath, nodeId = NODE) => nodeKeyOf(nodeId, machinePath);
 
 describe('routing', () => {
+  it('bounds the open pages snapshot of a machine and no other read', async () => {
+    bounded.length = 0;
+    const directory = encodeURIComponent(key('/Users/me/project'));
+    await send(`/api/openchamber/render/later?directory=${directory}&sessionId=ses_1`);
+    await send(`/api/file/list?directory=${directory}`);
+    expect(bounded).toEqual([expect.stringMatching(/^\/api\/openchamber\/render\/later\?/)]);
+  });
+
   it('leaves a request that names no machine to the host', async () => {
     const answer = await send('/api/session?directory=/Users/me/project');
     expect(answer.status).toBe(299);
@@ -268,6 +278,8 @@ describe('policy', () => {
     ['PUT', '/api/openchamber/node/satellite/projects', { projects: [] }],
     ['PUT', '/api/openchamber/node/satellite/files', { files: [] }],
     ['POST', '/api/openchamber/node/projects/files', { files: [] }],
+    ['POST', '/api/openchamber/node/secret/answer', { sessionId: 'ses_1', callId: 'call_1', sealed: 'x' }],
+    ['GET', '/api/openchamber/node/secret/fields'],
     ['POST', '/api/openchamber/control', { action: 'session.create', input: { remoteOwner: { sessionId: 'ses_parent' } } }],
     ['POST', '/api/OpenChamber/Control/', { action: 'session.create', input: { requireSlot: false } }],
   ])('reserves %s %s for the internal port', async (method, pathname, payload) => {
@@ -292,6 +304,25 @@ describe('policy', () => {
     expect(JSON.parse(machine.seen[0].body.toString('utf8'))).toEqual(body);
   });
   const directory = `directory=${encodeURIComponent(key('/a'))}`;
+
+  it('checks file policy before asking another machine for a squad attachment', async () => {
+    const open = artifactId => send(`/api/openchamber/control?${directory}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'lead.poolDetails', input: { sessionId: 'lead', poolId: 'pool_1', key: 'build', artifactId } }),
+    });
+    const id = '33e28702-9fb6-4786-b195-e8de67d8b489';
+    vi.stubEnv('OPENCHAMBER_ENTERPRISE_MODE', '1');
+    vi.stubEnv('OPENCHAMBER_ALLOW_REMOTE_MACHINES', '1');
+    try {
+      expect((await open(id)).status).toBe(403);
+      expect(machine.seen).toHaveLength(0);
+      expect((await open()).status).toBe(200);
+      vi.stubEnv('OPENCHAMBER_ALLOW_REMOTE_MACHINE_FILES', '1');
+      expect((await open(id)).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it('opens exactly the machine\'s update check and update start, without usage reporting', async () => {
     const check = await send(`/api/openchamber/node/update-check?appType=web&reportUsage=true&installId=abc&${directory}`);

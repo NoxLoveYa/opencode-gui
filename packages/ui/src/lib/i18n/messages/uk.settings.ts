@@ -13,6 +13,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.openchamber.visual.field.attachmentSaveMode': 'Зберігати вкладення як файли',
   'settings.openchamber.visual.field.attachmentSaveMode.none': 'Не зберігати',
@@ -1496,6 +1497,7 @@ export const settingsDict = {
   "settings.openchamber.keyboardShortcuts.action.toggle_context_panel_expanded.label": "Розгорнути або згорнути панель",
   "settings.openchamber.keyboardShortcuts.action.add_selection_to_chat.label": "Додати виділення в чат",
   "settings.openchamber.keyboardShortcuts.action.toggle_sidebar.label": "Перемкнути бічну панель",
+  "settings.openchamber.keyboardShortcuts.action.toggle_work_status.label": "Перемкнути панель стану роботи",
     "settings.openchamber.keyboardShortcuts.action.switch_session_tab.label": "Перемкнути вкладку сесії",
   "settings.openchamber.keyboardShortcuts.action.switch_session_tab.suffix": " + 1…9",
   "settings.openchamber.keyboardShortcuts.action.switch_context_surface.label": "Перемкнути поверхню панелі контексту",
@@ -2307,6 +2309,8 @@ export const settingsDict = {
   "settings.notifications.page.events.subtaskLabel": "Завершення субагента",
   "settings.notifications.page.events.errorAria": "Помилки агента",
   "settings.notifications.page.events.errorLabel": "Помилки агента",
+  "settings.notifications.page.events.subagentErrorsAria": "Помилки субагентів",
+  "settings.notifications.page.events.subagentErrorsLabel": "Помилки субагентів",
   "settings.notifications.page.events.questionAria": "Питання агента",
   "settings.notifications.page.events.questionLabel": "Питання агента",
   "settings.notifications.page.template.title": "Шаблони сповіщень",
@@ -2534,8 +2538,8 @@ export const settingsDict = {
   "settings.openchamber.visual.section.sessionAssistance": "Допомога із сесією",
   "settings.openchamber.visual.section.reasoning": "Міркування",
   "settings.openchamber.visual.field.animatedActivityIndicators": "Анімовані індикатори активності",
-  "settings.openchamber.visual.field.animatedActivityIndicatorsAria": "Показувати анімований спінер для запущених сесій",
-  "settings.openchamber.visual.field.animatedActivityIndicatorsInfo": "Запущені сесії показують спінер замість статичної іконки стану. Спінер оновлюється 4 рази на секунду й споживає більше енергії, ніж іконка. Ця анімація відтворюється навіть якщо увімкнено Зменшення руху.",
+  "settings.openchamber.visual.field.animatedActivityIndicatorsAria": "Показувати анімовану позначку прогресу для запущених сесій",
+  "settings.openchamber.visual.field.animatedActivityIndicatorsInfo": "Активні сесії та запущені дії проєкту мають анімовані значки стану. Поки агент працює, текст статусу в чаті мерехтить. Ці анімації рухаються безперервно й споживають більше енергії, ніж статичні елементи. Вони відтворюються навіть якщо увімкнено Зменшення руху.",
   "settings.openchamber.visual.section.messageAppearance": "Вигляд повідомлень",
   "settings.openchamber.visual.section.composer": "Поле вводу",
   "settings.openchamber.visual.section.userMessageRendering": "Відображення повідомлень користувача",
@@ -2585,6 +2589,9 @@ export const settingsDict = {
   "settings.openchamber.visual.field.chatFontSize": "Розмір шрифту чату",
   "settings.openchamber.visual.field.chatFontSizePercentageAria": "Розмір шрифту чату у відсотках",
   "settings.openchamber.visual.actions.resetChatFontSizeAria": "Скинути розмір шрифту чату",
+  "settings.openchamber.visual.field.chatLineHeight": "Міжрядковий інтервал чату",
+  "settings.openchamber.visual.field.chatLineHeightPercentageAria": "Міжрядковий інтервал чату у відсотках",
+  "settings.openchamber.visual.actions.resetChatLineHeightAria": "Скинути міжрядковий інтервал чату",
   "settings.openchamber.visual.field.terminalFontSize": "Розмір шрифту терміналу",
   "settings.openchamber.visual.field.terminalShell": "Оболонка терміналу",
   "settings.openchamber.visual.field.terminalShellAria": "Вибрати оболонку терміналу",
@@ -2628,6 +2635,7 @@ export const settingsDict = {
   "settings.openchamber.visual.field.userMessageRenderingAria": "Відображення повідомлень користувача: {option}",
   "settings.openchamber.visual.field.mermaidRenderingAria": "Візуалізація Mermaid: {option}",
   "settings.openchamber.visual.field.diffLayoutAria": "Компонування diff: {option}",
+  "settings.openchamber.visual.field.leadModelApproval": "Погоджувати вибір моделей у режимі ліда",
   "settings.openchamber.visual.field.sessionRecap": "Генерувати підсумок сесії",
   "settings.openchamber.visual.field.sessionRecapAria": "Генерувати підсумок після завершення роботи агента",
   "settings.openchamber.visual.field.sessionSuggestion": "Генерувати пропозицію наступного повідомлення користувача",
@@ -3077,4 +3085,5 @@ export const settingsDict = {
   'settings.agents.sidebar.toast.enableFailed': 'Не вдалося увімкнути агента: не вийшло записати його конфіг',
   'settings.openchamber.keyboardShortcuts.action.search_prompt_history.label': "Пошук в історії запитів",
 
+  ...sessionTitleModelSettingsI18n.uk,
 } as const;

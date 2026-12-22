@@ -13,6 +13,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.openchamber.visual.field.attachmentSaveMode': '添付ファイルを保存',
   'settings.openchamber.visual.field.attachmentSaveMode.none': '保存しない',
@@ -1529,6 +1530,7 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.action.toggle_context_panel_expanded.label': 'パネルの展開を切り替え',
   'settings.openchamber.keyboardShortcuts.action.add_selection_to_chat.label': '選択範囲をチャットに追加',
   'settings.openchamber.keyboardShortcuts.action.toggle_sidebar.label': 'サイドバーの切替',
+  'settings.openchamber.keyboardShortcuts.action.toggle_work_status.label': '作業状況パネルの切替',
     'settings.openchamber.keyboardShortcuts.action.switch_session_tab.label': 'セッションタブを切り替え',
   'settings.openchamber.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.openchamber.keyboardShortcuts.action.switch_context_surface.label': 'コンテキストパネルのサーフェスを切り替え',
@@ -2340,6 +2342,8 @@ export const settingsDict = {
   'settings.notifications.page.events.subtaskLabel': 'Subagent 完了',
   'settings.notifications.page.events.errorAria': 'Agent エラー',
   'settings.notifications.page.events.errorLabel': 'Agent エラー',
+  'settings.notifications.page.events.subagentErrorsAria': 'Subagent エラー',
+  'settings.notifications.page.events.subagentErrorsLabel': 'Subagent エラー',
   'settings.notifications.page.events.questionAria': 'Agent 質問',
   'settings.notifications.page.events.questionLabel': 'Agent 質問',
   'settings.notifications.page.template.title': '通知 Template',
@@ -2567,8 +2571,8 @@ export const settingsDict = {
   'settings.openchamber.visual.section.sessionAssistance': 'セッション支援',
   'settings.openchamber.visual.section.reasoning': '推論',
   'settings.openchamber.visual.field.animatedActivityIndicators': '実行中セッションのアニメーションインジケータ',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': '実行中セッションにアニメーションスピナーを表示',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': '実行中のセッションは静的なステータスアイコンの代わりにスピナーを表示します。スピナーは毎秒4回更新され、アイコンより多くの電力を消費します。このアニメーションは「視差効果を減らす」が有効でも再生されます。',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': '実行中のセッションに動く進行マークを表示',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': '実行中のセッションとプロジェクトアクションには、動くステータスアイコンが表示されます。エージェントの作業中は、チャットのライブステータステキストがきらめきます。これらのアニメーションは常に動き続け、静的な表示より多くの電力を消費します。「視差効果を減らす」が有効でも再生されます。',
   'settings.openchamber.visual.section.messageAppearance': 'メッセージの外観',
   'settings.openchamber.visual.section.composer': '入力欄',
   'settings.openchamber.visual.section.userMessageRendering': 'ユーザーメッセージ表示',
@@ -2618,6 +2622,9 @@ export const settingsDict = {
   'settings.openchamber.visual.field.chatFontSize': 'チャットのフォントサイズ',
   'settings.openchamber.visual.field.chatFontSizePercentageAria': 'チャットのフォントサイズ（パーセント）',
   'settings.openchamber.visual.actions.resetChatFontSizeAria': 'チャットのフォントサイズをリセット',
+  'settings.openchamber.visual.field.chatLineHeight': 'チャットの行間',
+  'settings.openchamber.visual.field.chatLineHeightPercentageAria': 'チャットの行間（パーセント）',
+  'settings.openchamber.visual.actions.resetChatLineHeightAria': 'チャットの行間をリセット',
   'settings.openchamber.visual.field.terminalFontSize': 'ターミナルフォントサイズ',
   'settings.openchamber.visual.field.terminalShell': 'ターミナルシェル',
   'settings.openchamber.visual.field.terminalShellAria': 'ターミナルシェルを選択',
@@ -2661,6 +2668,7 @@ export const settingsDict = {
   'settings.openchamber.visual.field.userMessageRenderingAria': 'ユーザーメッセージ表示: {option}',
   'settings.openchamber.visual.field.mermaidRenderingAria': 'Mermaid 表示: {option}',
   'settings.openchamber.visual.field.diffLayoutAria': 'Diff レイアウト: {option}',
+  'settings.openchamber.visual.field.leadModelApproval': 'リードモードでモデルを選ぶ前に確認する',
   'settings.openchamber.visual.field.sessionRecap': 'セッションの要約を生成',
   'settings.openchamber.visual.field.sessionRecapAria': 'エージェントの完了後に要約を生成します',
   'settings.openchamber.visual.field.sessionSuggestion': '次のユーザーメッセージの提案を生成',
@@ -3077,4 +3085,5 @@ export const settingsDict = {
   'settings.agents.sidebar.toast.enableFailed': 'エージェントを有効にできませんでした。設定ファイルに書き込めませんでした',
   'settings.openchamber.keyboardShortcuts.action.search_prompt_history.label': "プロンプト履歴を検索",
 
+  ...sessionTitleModelSettingsI18n.ja,
 } as const;

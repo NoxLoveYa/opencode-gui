@@ -103,6 +103,7 @@ import { pluginModeFromId } from '@/lib/surfaces/modes';
 import { MobileAppScope, type MobileAppActions } from './MobileAppScope';
 import { autoConnectLastInstance, getAutoConnectTargetLabel, logMobileConnectEvent, reprobeActiveConnection, resumeMobileConnection, suppressAutoConnectUntilManualConnect, type AutoConnectOutcome } from './mobileConnections';
 import { isCapacitorMobileApp, useAndroidParentSessionBack, useMobileBackHandlers, useMobileWebBackButton, useNativeMobileChrome, useNativeMobileLifecycle } from './mobileNativeChrome';
+import { shellColumnClasses } from './mobileWindowTop';
 import { reconnectAppForTransportSwitch, resetAppForRuntimeEndpointChange } from './runtimeEndpointReset';
 import { useAppFontEffects } from './useAppFontEffects';
 import { useFontsReady } from './useFontsReady';
@@ -121,7 +122,8 @@ import {
   useIpadPanelSlide,
   useIpadSidebarResize,
 } from './ipadSidebarResize';
-import { ReceivedPagePanel } from '@/components/chat/sharePages/received/ReceivedPagePanel';
+import { SharedPageView } from '@/components/chat/sharePages/inbox/SharedPageView';
+import { sharedPageTarget, type SharedPageRoute } from '@/components/chat/sharePages/pageRoute';
 import { focusChatInput } from '@/components/chat/composer/editor/dom';
 import { LazyPluginPane } from '@/components/layout/LazyPluginPane';
 
@@ -153,7 +155,7 @@ const MobileShell: React.FC<{
   const [workspaceOpen, setWorkspaceOpen] = React.useState(false);
   const { workspaceTab, setWorkspaceTab, openWorkspace, lead } = useMobileWorkspaceTab(setWorkspaceOpen);
   const [openPlan, setOpenPlan] = React.useState<MobilePlan | null>(null);
-  const [openReceivedPage, setOpenReceivedPage] = React.useState<{ receivedId: string; title: string } | null>(null);
+  const [openReceivedPage, setOpenReceivedPage] = React.useState<{ route: SharedPageRoute; title: string } | null>(null);
 
   const [settingsInitialMobileStage, setSettingsInitialMobileStage] = React.useState<'nav' | 'page-content'>('nav');
   const [changesRequest, setChangesRequest] = React.useState<{ diff: MobileChangesInitialDiff } | { commit: MobileChangesCommitRequest } | null>(null);
@@ -272,7 +274,7 @@ const MobileShell: React.FC<{
     let mounted = true;
     const disconnect = connectMobileWorkspaceOpener((request, revalidate) => runAfterGuestPageLeave(() => {
       if (!mounted) return false;
-      useUIStore.getState().setOpenGuestPage(null);
+      closeGuestPage(); if (request.tab !== 'changes' && request.closeSurface) closeSurface();
       if (request.tab === 'changes' && request.commit) setChangesRequest({ commit: { scope: 'commit', directory: request.commit.directory } });
       setWorkspaceTab(request.tab);
       setWorkspaceOpen(true);
@@ -282,7 +284,7 @@ const MobileShell: React.FC<{
       mounted = false;
       disconnect();
     };
-  }, []);
+  }, [closeGuestPage, closeSurface]);
   const leftResize = useIpadSidebarResize('left', 'openchamber.ipad.leftSidebarWidth', IPAD_LEFT_SIDEBAR_WIDTH);
   const rightResize = useIpadSidebarResize(
     'right',
@@ -328,6 +330,10 @@ const MobileShell: React.FC<{
   const workspaceDisplaced = roomyForOnePanel && sidebarOpen;
   const sidebarDisplaced = roomyForOnePanel && workspaceOpen;
   const workspacePanelWidth = workspaceAsPanel && workspaceSlide.placed && !workspaceDisplaced ? rightResize.width : 0;
+  const columns = shellColumnClasses({
+    sidebar: { open: isTabletLayout && sidebarOpen, isResizing: leftResize.isResizing },
+    workspace: { open: workspacePanelWidth > 0, asPanel: workspaceAsPanel, isResizing: rightResize.isResizing, inPlace: workspaceSlide.inPlace },
+  });
   const sidebarWidth = isTabletLayout && leftSlide.placed && !sidebarDisplaced ? leftResize.width : 0;
   const offStart = direction === 'rtl' ? '100%' : '-100%';
   const offEnd = direction === 'rtl' ? '-100%' : '100%';
@@ -359,7 +365,7 @@ const MobileShell: React.FC<{
     openFiles: () => openFilesSurface(),
     openSourceBoard: () => openSurface('board'),
     openPlan: setOpenPlan,
-    openReceivedPage: setOpenReceivedPage,
+    openSharedPage: (route, title) => setOpenReceivedPage({ route, title }),
   }), [showChat, openChangesSurface, openFilesSurface, openSurface]);
 
   const chatMainRef = React.useRef<HTMLElement>(null);
@@ -483,11 +489,7 @@ const MobileShell: React.FC<{
             data-page-scroll-lock="true"
           >
             <div
-              className={cn(
-                'flex h-full shrink-0 flex-col border-e border-edge bg-background transition-[translate] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-                leftResize.isResizing && 'pointer-events-none',
-                !sidebarOpen && 'pointer-events-none select-none',
-              )}
+              className={columns.sidebar}
               style={{ width: 'var(--oc-ipad-sidebar-width)', overflowX: 'hidden', paddingTop: 'var(--oc-safe-area-top, 0px)', translate: leftSlide.inPlace ? undefined : offStart }}
             >
               <ErrorBoundary>
@@ -513,11 +515,13 @@ const MobileShell: React.FC<{
         ) : null}
 
         <div className="flex h-full min-w-0 flex-1 flex-col" data-page-scroll-lock="true">
-          <MobileHeader
-            onOpenSessions={() => (isTabletLayout ? toggleSidebar() : setSessionsSheetOpen(true))}
-            onOpenWorkspace={openWorkspace}
-            compactTitle={isTabletLayout}
-          />
+          <div className={columns.header}>
+            <MobileHeader
+              onOpenSessions={() => (isTabletLayout ? toggleSidebar() : setSessionsSheetOpen(true))}
+              onOpenWorkspace={openWorkspace}
+              compactTitle={isTabletLayout}
+            />
+          </div>
           <main ref={chatMainRef} className="relative min-h-0 flex-1 overflow-hidden" data-page-scroll-lock="true">
             <div className="h-full w-full">
               <ErrorBoundary>
@@ -554,12 +558,7 @@ const MobileShell: React.FC<{
           data-page-scroll-lock="true"
         >
           <div
-            className={cn(
-              'flex h-full min-h-0 shrink-0 flex-col transition-[translate] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-              workspaceAsPanel && 'border-s border-edge bg-background',
-              rightResize.isResizing && 'pointer-events-none',
-              !workspaceSlide.inPlace && 'pointer-events-none select-none',
-            )}
+            className={columns.workspace}
             style={{ width: 'var(--oc-ipad-sidebar-width)', overflowX: 'hidden', paddingTop: 'var(--oc-safe-area-top, 0px)', translate: workspaceSlide.inPlace ? undefined : offEnd }}
           >
             <ErrorBoundary>
@@ -610,28 +609,26 @@ const MobileShell: React.FC<{
         ) : null}
 
         {openReceivedPage ? (
-          <MobileFullscreenSurface
-            open
+          <SharedPageView
+            key={sharedPageTarget(openReceivedPage.route)}
+            route={openReceivedPage.route}
+            title={openReceivedPage.title}
             variant={surfaceVariant}
             onClose={() => setOpenReceivedPage(null)}
-            ariaLabel={openReceivedPage.title}
-            title={openReceivedPage.title}
-          >
-            <ErrorBoundary>
-              <ReceivedPagePanel
-                receivedId={openReceivedPage.receivedId}
-                onAddedToChat={() => {
-                  flushSync(() => {
-                    setOpenReceivedPage(null);
-                    closeWorkspace();
-                  });
-                  const pill = document.querySelector<HTMLElement>('[data-composer-morph-prompt="true"]');
-                  if (pill) pill.click();
-                  else focusChatInput();
-                }}
-              />
-            </ErrorBoundary>
-          </MobileFullscreenSurface>
+            onAddedToChat={() => {
+              flushSync(() => {
+                setOpenReceivedPage(null);
+                closeWorkspace();
+              });
+              const pill = document.querySelector<HTMLElement>('[data-composer-morph-prompt="true"]');
+              if (pill) pill.click();
+              else focusChatInput();
+            }}
+            onOpenedChat={() => {
+              setOpenReceivedPage(null);
+              closeWorkspace();
+            }}
+          />
         ) : null}
 
         {guestPage ? (

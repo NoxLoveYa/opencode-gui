@@ -22,6 +22,7 @@ import {
 import { createWorktreeBootstrapWaiter } from './worktree-bootstrap-wait.js';
 import { expandSnippets } from '../snippets/snippets.js';
 import { AUTO_MODEL_REF, isAutoModel } from '../routing/defaults.js';
+import { readCommandPosition } from './command-position.js';
 import { parseScheduledCommandPrompt } from '../scheduled-tasks/runtime.js';
 import { CHATS_SCOPE_PUBLIC_ID, readChatsDefaults } from '../scheduled-tasks/chats-scope.js';
 import { buildGoalIntroText, createSessionGoal } from '../session-goal/create.js';
@@ -116,7 +117,7 @@ export interface SessionServiceDependencies {
   getOpenCodeAuthHeaders: Parameters<typeof createOpenCodeSessionMetadata>[0]['getOpenCodeAuthHeaders'];
   waitForOpenCodeReady?: (timeout: number, interval: number) => Promise<void>;
   emitSessionCreatedEvent?: (event: SessionCreatedEvent) => void;
-  broadcastGlobalUiEvent?: (event: { type: string; properties: { sessionID: string; archivedAt?: number | null; metadata?: SessionMetadata | undefined } }) => void;
+  broadcastGlobalUiEvent?: (event: { type: string; properties: { sessionID: string; archivedAt?: number | null; metadata?: SessionMetadata | undefined } }, options?: { directory?: string }) => void;
   onSessionArchived?: ((sessionID: string, archivedAt: number | null) => void) | null;
   createSessionGoal?: typeof createSessionGoal;
   sessionKnowledgeRuntime?: { sync: (sessionID: string, directory: string, responseStyle?: string) => Promise<boolean | void> } | null;
@@ -904,13 +905,10 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
 
     let dispatchedAsCommand = false;
     let landedMessageID = null;
+    const commandPosition = parsedCommand ? await readCommandPosition(client, sessionID) : undefined;
     if (parsedCommand) {
       try {
-        await client.session.command({
-          sessionID,
-          name: parsedCommand.command,
-          text: parsedCommand.arguments || '',
-        });
+        await client.session.command({ sessionID, name: parsedCommand.command, text: parsedCommand.arguments || '' });
         dispatchedAsCommand = true;
       } catch (error) {
         if (!isCommandNotFoundError(error)) throw markGoalPartial(error);
@@ -951,22 +949,18 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
     }
 
     return { model, agent, variant, promptDispatched: true, dispatchedAsCommand,
-      ...(landedMessageID && { assignmentId: landedMessageID }) };
+      ...(landedMessageID ? { assignmentId: landedMessageID } : commandPosition && { commandPosition }) };
   };
 
-  const broadcastMetadata = (sessionID: string, metadata: SessionMetadata | undefined) => {
-    broadcastGlobalUiEvent?.({
-      type: 'openchamber:session-metadata',
-      properties: { sessionID, metadata },
-    });
-  };
+  const broadcastMetadata = (sessionID: string, metadata: SessionMetadata | undefined, directory = '') =>
+    directory ? broadcastGlobalUiEvent?.({ type: 'openchamber:session-metadata', properties: { sessionID, metadata } }, { directory }) : broadcastGlobalUiEvent?.({ type: 'openchamber:session-metadata', properties: { sessionID, metadata } });
 
   const writeMetadata = async (sessionID: string, patch: SessionMetadata, directory = '') => {
     if (persistSessionMetadata) {
       return persistSessionMetadata(sessionID, patch, { directory });
     }
     const metadata = await sessionMetadataStore.setSessionMetadata(sessionID, patch, { directory });
-    broadcastMetadata(sessionID, metadata);
+    broadcastMetadata(sessionID, metadata, directory);
     return metadata;
   };
 
@@ -986,7 +980,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
       return updateSessionMetadata(sessionID, decide, { directory });
     }
     const result = await sessionMetadataStore.updateSessionMetadata(sessionID, decide, { directory });
-    if (result.changed) broadcastMetadata(sessionID, result.metadata);
+    if (result.changed) broadcastMetadata(sessionID, result.metadata, directory);
     return result;
   };
 
@@ -1345,6 +1339,7 @@ export const createOpenChamberSessionService = (dependencies: SessionServiceDepe
       if (action === 'send' && dispatch.promptDispatched && await restoreAfterSend(client, sessionArchive, targetSessionID, senderSessionId)) {
         result.resumedOwnWork = true;
       }
+      if (action === 'send' && dispatch.commandPosition) result.commandPosition = dispatch.commandPosition;
       if (action === 'fork') result.sourceSessionId = sourceSessionID;
       const title = action === 'fork' ? asNonEmptyString(targetSession?.title) : await readSessionTitle(client, targetSessionID);
       if (title) result.title = title;

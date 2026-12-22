@@ -81,7 +81,7 @@ export const ProviderAuthMethodCards: React.FC<ProviderAuthMethodCardsProps> = (
   onSignedIn,
 }) => {
   const { t } = useI18n();
-  const credentials = useClaudeAgentLogin(storedCredentials, signInIntegrationId, directory);
+  const { credentials, terminalSignIn } = useClaudeAgentLogin(storedCredentials, signInIntegrationId, directory);
   const oauthMethods = signInMethods.filter((method) => method.type === 'oauth');
   const externalMethods = signInMethods.filter((method) => method.type === 'external');
   const kinds = ([
@@ -279,6 +279,7 @@ export const ProviderAuthMethodCards: React.FC<ProviderAuthMethodCardsProps> = (
                   onRemove={accounts.onRemove}
                   claude={kind === 'external' ? claude?.rows : undefined}
                   onRenew={kind === 'oauth' && canAdd ? accounts.onRenew : undefined}
+                  terminalSignIn={canAdd ? terminalSignIn : null}
                   onReauthenticate={kind === 'oauth' && canAdd && oauthMethods.length > 0
                     ? (account, methodID) => {
                       stopAdding('oauth');

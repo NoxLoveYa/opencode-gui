@@ -1,3 +1,4 @@
+import { tourI18n } from './tour.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './uk.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { soundsI18n } from './sounds.i18n';
 import { usageAccountSourceI18n } from './usage-account-source.i18n';
@@ -72,6 +74,7 @@ import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { squadI18n } from './squad.i18n';
 import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
 import { overviewI18n } from './overview.i18n';
@@ -97,6 +100,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -253,6 +257,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.publish.cancelled': 'Push скасовано. Нічого не надіслано.',
   'gitView.publish.succeeded': 'Запушено',
   ...linearIssuePickerI18n.uk,
+  ...tourI18n.uk,
   ...machineWorkI18n.uk,
   ...referencePickerI18n.uk,
   ...repositoryDiscussionsI18n.uk,
@@ -293,6 +298,7 @@ export const dict: Record<I18nKey, string> = {
   ...machineUsageI18n.uk,
   ...openCodeProxyI18n.uk,
   ...workStatusAccountsI18n.uk,
+  ...workStatusLayoutI18n.uk,
   ...compactionSettingsI18n.uk,
   ...soundsI18n.uk,
   ...usageAccountSourceI18n.uk,
@@ -322,6 +328,7 @@ export const dict: Record<I18nKey, string> = {
   ...worktreeArchiveI18n.uk,
   ...operatorChildrenI18n.uk,
   ...leadI18n.uk,
+  ...squadI18n.uk,
   ...syncedItemsI18n.uk,
   ...omniSearchI18n.uk,
   ...overviewI18n.uk,
@@ -347,6 +354,7 @@ export const dict: Record<I18nKey, string> = {
   ...markdownGithubI18n['uk'],
   ...autocompleteScopeI18n['uk'],
   ...chatExchangeI18n['uk'],
+  ...pinnedRowI18n['uk'],
   ...integrateConflictI18n['uk'],
   ...workflowsI18n['uk'],
   ...workflowsPanelI18n['uk'],
@@ -378,6 +386,7 @@ export const dict: Record<I18nKey, string> = {
   "chat.message.context.codeCommentFile": "Коментар до {file}",
   'chat.message.context.chatQuote': 'Цитата з попереднього повідомлення',
   'chat.message.context.showQuoteSource': 'Показати в оригінальному повідомленні',
+  'chat.message.context.jumpToUserMessage': 'Перейти до повідомлення користувача',
   'chat.message.context.fileQuote': 'Виділене з {file}',
   'chat.chatInput.chatQuoteContextRemove': 'Прибрати цитати з чату',
   'chat.chatInput.contextPreview.edit': 'Редагувати коментар',
@@ -687,6 +696,8 @@ export const dict: Record<I18nKey, string> = {
   "sessions.scheduledTasks.editor.targetHint": "Очікує в черзі повідомлень, доки сесія стане неактивною. Типові налаштування зберігають вибір цільової сесії.",
   "sessions.scheduledTasks.editor.targetLoadFailed": "Не вдалося завантажити сесії цього проєкту.",
   "sessions.scheduledTasks.editor.targetRetry": "Спробувати ще раз",
+  "sessions.scheduledTasks.editor.chatsCatalogFailed": "Не вдалося завантажити моделі й агентів для Чатів.",
+  "sessions.scheduledTasks.editor.projectRemoved": "Цей проєкт видалено, тому його моделі й агентів не можна завантажити.",
   "sessions.scheduledTasks.editor.targetRequired": "Виберіть цільову сесію.",
   "sessions.scheduledTasks.editor.target.search": "Пошук сесій",
   "sessions.scheduledTasks.editor.target.empty": "У цьому проєкті немає сесій.",
@@ -1284,6 +1295,7 @@ export const dict: Record<I18nKey, string> = {
   "gitView.history.renderDiffAnyway": "Показати все одно",
   "gitView.history.title": "Історія",
   "gitView.history.refresh": "Оновити",
+  "gitView.list.title": "Список",
   "gitView.graph.title": "Граф",
   "gitView.integrate.checking": "Перевірка…",
   "gitView.integrate.cherryPickAbortedToast": "Cherry-pick перервано",
@@ -3039,6 +3051,8 @@ export const dict: Record<I18nKey, string> = {
   "chat.modelControls.customPrompt": "Власний промпт",
   "chat.modelControls.selectModel": "Вибрати модель",
   "chat.modelControls.thinking": "Мислення",
+  "chat.modelControls.copyId": "Скопіювати ID моделі",
+  "chat.modelControls.idCopied": "ID моделі скопійовано",
   "chat.modelControls.inheritedVariantTooltip": "Мислення: {variant}, типовий рівень цієї моделі",
   "chat.modelControls.rememberedVariantTooltip": "Мислення: {variant}, останнє використане з цією моделлю",
   "chat.modelControls.default": "За замовчуванням",
@@ -3849,14 +3863,11 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.needsPermission': 'потребує дозволу',
   'chat.workStatus.subagent.askedQuestion': 'поставив питання',
   'chat.workStatus.section.contextBreakdown': 'Джерела контексту',
-  'chat.workStatus.breakdown.skills': 'Скіли',
   'chat.workStatus.breakdown.pinnedNote': 'нотатка',
   'chat.workStatus.breakdown.unpin': 'Відкріпити від контексту',
   'chat.workStatus.breakdown.pinnedPlan': 'план',
-  'chat.workStatus.breakdown.memory': 'Памʼять агента',
   'chat.workStatus.breakdown.pinnedKnowledgeSingle': '{count} закріплено',
   'chat.workStatus.breakdown.pinnedKnowledgePlural': '{count} закріплено',
-  'chat.workStatus.breakdown.mcp': 'Сервери MCP',
   'chat.workStatus.action.openChanges': 'Відкрити зміни',
   'chat.workStatus.action.openGit': 'Відкрити панель Git',
   'chat.workStatus.action.openPr': 'Відкрити pull request',
@@ -4202,6 +4213,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.worktree.hint': 'Кожен запуск отримує власні worktree й гілку.',
   'sessions.scheduledTasks.editor.check.label': 'Запускати, лише якщо',
   'sessions.scheduledTasks.editor.check.hint': 'Перед кожним запуском виконує цю команду в папці проєкту. Якщо вона нічого не виводить або завершується з кодом 1, запуск пропускається. Інакше її вивід додається до промпту.',
+  'sessions.scheduledTasks.editor.checkOnChange.label': 'Пропускати, якщо вивід не змінився від останнього надісланого промпту',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'Вихідна гілка',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': 'Прибирати worktree після запуску',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': 'Worktree та його гілка видаляються після завершення запуску.',

@@ -163,7 +163,7 @@ test('native tool rows match React markup and keep tool interactions on their or
         const directory = useEffectiveDirectory();
         const device = useDeviceInfo();
         const runtime = React.useContext(RuntimeAPIContext);
-        const toolRows = useNativeToolRowsEnvironment(directory);
+        const toolRows = useNativeToolRowsEnvironment('session-parity', directory);
         const showToolFileIcons = useUIStore((state) => state.showToolFileIcons);
         collected = {
             islands: hub, i18n, directory, device, sessionId: 'session-parity',
@@ -226,6 +226,9 @@ test('native tool rows match React markup and keep tool interactions on their or
             toolPart('shell', { command: 'pwd' }, 'running', { shellID: 'sh_foreground_parity', output: 'live output' }),
             toolPart('shell', { command: 'pwd' }, 'completed', { status: 'running', shellID: 'sh_parity' }, 'Background'),
             toolPart('shell', { command: 'pwd' }, 'error', { interrupted: true }),
+            toolPart('shell', { command: 'bun test packages/web', description: 'Run the web package tests' }, 'completed', {}, 'ok'),
+            toolPart('shell', { command: 'bun run dev', description: 'Start the dev server' }, 'completed', { status: 'running', shellID: 'sh_described_parity' }, 'Background'),
+            toolPart('shell', { command: 'exit 1', description: 'Fail on purpose' }, 'error'),
             toolPart('subagent', { agent: 'explore', description: 'Find references', prompt: 'Find usage examples.' }, 'completed', { sessionID: 'ses_child_parity' }, 'Found two references.'),
             toolPart('subagent', { sessionID: 'ses_child_parity', agent: 'explore', description: 'Check changes', prompt: 'Check again.' }, 'completed', { sessionID: 'ses_child_parity', status: 'running' }, 'Launch notice'),
             toolPart('task', { subagent_type: 'explore', description: 'Find references' }),
@@ -240,7 +243,7 @@ test('native tool rows match React markup and keep tool interactions on their or
             toolPart('glob', { pattern: '**/*.ts' }, 'running'),
             toolPart('grep', { pattern: 'function' }),
             toolPart('list', { path: 'src' }),
-            toolPart('webfetch', { url: 'https://example.org/guide' }),
+            toolPart('webfetch', { url: 'https://github.com/example/guide' }),
             toolPart('skill', { id: 'review' }, 'completed', { name: 'review', directory: '/repo/.agents/skills/review' }),
         ];
         let now = startedAt + 10_000;
@@ -310,10 +313,7 @@ test('native tool rows match React markup and keep tool interactions on their or
                                 expect(hub.getSnapshot()).toHaveLength(0);
                             }
                             if (part.tool === 'webfetch') {
-                                await act(async () => {
-                                    reactHost.querySelector('img')?.dispatchEvent(new Event('error'));
-                                    view.element.querySelector('img')?.dispatchEvent(new Event('error'));
-                                });
+                                expect(view.element.querySelector('a use')?.getAttribute('href')).toBe('#oc-github-fill');
                                 view.update(input, context);
                                 expect(normalized(view.element)).toBe(normalized(reactHost.firstElementChild));
                                 expect(hub.getSnapshot()).toHaveLength(0);

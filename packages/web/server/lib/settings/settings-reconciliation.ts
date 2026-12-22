@@ -13,7 +13,7 @@ import {
 } from './settings-files.js';
 
 const MANAGED_PLUGIN_SETTING = /^agent[A-Z]\w*ToolEnabled$/;
-const MANAGED_PLUGIN_SETTINGS_KEYS = new Set(['fallbackModel', 'accountSwitchProviders']);
+const MANAGED_PLUGIN_SETTINGS_KEYS = new Set(['fallbackModel', 'accountSwitchProviders', 'titleModelOverride', 'titleModelVariant']);
 const CLAUDE_USAGE_GUARD_KEYS = new Set(['claudeUsageGuardEnabled', 'claudeUsageGuardFiveHour', 'claudeUsageGuardWeekly']);
 
 export interface SettingsChangeHandlers {

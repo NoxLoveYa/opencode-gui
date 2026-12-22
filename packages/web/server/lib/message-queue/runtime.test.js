@@ -4,7 +4,7 @@ import path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMessageQueueRuntime, parseQueuedItemInput } from './runtime.js';
 import { createRoutingRuntime } from '../routing/runtime.js';
-import { resolveEffectiveConfig } from '../routing/store.js';
+import { createRoutingStore, resolveEffectiveConfig } from '../routing/store.js';
 
 const SESSION = 'ses_queue_test_1';
 const DIRECTORY = '/repo';
@@ -237,7 +237,9 @@ describe('scheduled task items', () => {
     await vi.waitFor(() => {
       expect(openCode.state.switched).toEqual([]);
       expect(openCode.state.sent).toHaveLength(1);
-      expect(openCode.state.sent[0].body).toEqual({ text: 'follow up' });
+      expect(openCode.state.sent[0].body).toEqual({
+        text: 'follow up', metadata: { source: 'openchamber-schedule', schedule: { id: 'task-1' } },
+      });
       expect(runtime.sessionSnapshot(SESSION).items).toEqual([]);
       expect(results).toEqual([{ task: { projectId: 'project-1', taskId: 'task-1' }, status: 'sent' }]);
     });
@@ -361,7 +363,7 @@ describe('scheduled task items', () => {
     config.enabled = true;
     config.fallback = { model: { providerID: 'anthropic', modelID: 'claude-sonnet-5' } };
     config.categories = config.categories.map((c) => (c.id === 'hard' ? { ...c, model: { providerID: 'openai', modelID: 'gpt-6-astra' }, agent: 'plan' } : c));
-    const store = { readConfig: async () => config, readToken: async () => 'key', readClassifierSource: async () => null, readCustomEndpoint: async () => null, readGeminiKey: async () => null };
+    const store = { ...createRoutingStore({ dataDir: '/unused' }), readConfig: async () => config, readToken: async () => 'key' };
     return createRoutingRuntime({
       dataDir: '/unused', buildOpenCodeUrl: () => 'http://opencode.test/', getOpenCodeAuthHeaders: () => ({}), broadcastGlobalUiEvent: () => undefined, store,
       jev: { ask: async () => {

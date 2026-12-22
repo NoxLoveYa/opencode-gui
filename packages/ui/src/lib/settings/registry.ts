@@ -68,6 +68,7 @@ import {
   type SkillCatalogConfig,
   type UsageModelGroups,
 } from './parsers';
+import { CHANGES_VIEW_FIELDS } from './changesViewFields';
 import { REFERENCE_PREVIEW_DISPLAY_FIELDS } from './referencePreviewDisplayFields';
 import { SESSION_COST_FIELDS } from './sessionCostFields';
 import { createSidebarFields } from './sidebarFields';
@@ -78,6 +79,7 @@ export type SettingsSurface = 'web' | 'desktop' | 'vscode' | 'mobile';
 type SettingsSiblingView = {
   readonly draftStartersCraftGoalAdded?: boolean;
   readonly draftStartersScheduleTaskAdded?: boolean;
+  readonly gitChangesViewModeExplicit?: boolean;
   readonly workStatusHiddenSectionsExplicit?: boolean;
   readonly workStatusSectionOrderExplicit?: boolean;
 };
@@ -405,7 +407,7 @@ export const SETTINGS_REGISTRY = {
   diffWrapLines: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('diffWrapLines', (v) => useUIStore.getState().setDiffWrapLines(v)) }),
   diffHideWhitespace: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('diffHideWhitespace', (v) => useUIStore.getState().setDiffHideWhitespace(v)) }),
   ...REFERENCE_PREVIEW_DISPLAY_FIELDS,
-  gitChangesViewMode: field({ scope: 'profile', parse: parseOneOf(['flat', 'tree']), ui: uiStore('gitChangesViewMode', (v) => useUIStore.getState().setGitChangesViewMode(v)) }),
+  ...CHANGES_VIEW_FIELDS,
   gitmojiEnabled: field({ scope: 'profile', parse: parseBoolean }),
   defaultFileViewerPreview: field({ scope: 'profile', parse: parseBoolean }),
   directoryShowHidden: field({
@@ -481,6 +483,7 @@ export const SETTINGS_REGISTRY = {
 
   fontSize: field({ scope: 'profile', perSurface: true, parse: parseFiniteNumber, ui: uiStore('fontSize', (v) => useUIStore.getState().setFontSize(v)) }),
   chatFontSize: field({ scope: 'profile', perSurface: true, parse: parseFiniteNumber, ui: uiStore('chatFontSize', (v) => useUIStore.getState().setChatFontSize(v)) }),
+  chatLineHeight: field({ scope: 'profile', perSurface: true, parse: parseFiniteNumber, ui: uiStore('chatLineHeight', (v) => useUIStore.getState().setChatLineHeight(v)) }),
   terminalFontSize: field({ scope: 'profile', perSurface: true, parse: parseFiniteNumber, ui: uiStore('terminalFontSize', (v) => useUIStore.getState().setTerminalFontSize(v)) }),
   editorFontSize: field({ scope: 'profile', perSurface: true, parse: parseFiniteNumber, ui: uiStore('editorFontSize', (v) => useUIStore.getState().setEditorFontSize(v)) }),
   uiFont: field({ scope: 'profile', parse: parseUiFont, ui: uiStore('uiFont', (v) => useUIStore.getState().setUiFont(v)) }),
@@ -508,6 +511,8 @@ export const SETTINGS_REGISTRY = {
   smallModelVariant: field({ scope: 'profile', parse: parseNonEmptyString }),
   walkthroughModelOverride: field({ scope: 'profile', parse: parseNonEmptyString }),
   walkthroughModelVariant: field({ scope: 'profile', parse: parseNonEmptyString }),
+  titleModelOverride: field({ scope: 'profile', parse: parseNonEmptyString }),
+  titleModelVariant: field({ scope: 'profile', parse: parseNonEmptyString }),
   fallbackModel: field({ scope: 'profile', parse: parseNonEmptyString }),
   fallbackVariant: field({ scope: 'profile', parse: parseNonEmptyString }),
   accountSwitchProviders: field({ scope: 'profile', parse: parseStringSet }),
@@ -530,8 +535,9 @@ export const SETTINGS_REGISTRY = {
   lastUsedEfforts: field({ scope: 'profile', parse: parseLastUsedEfforts, ui: uiStore('lastUsedEfforts', setUi('lastUsedEfforts'), { autoSave: false }) }),
   providerOrder: field({ scope: 'profile', parse: parseStringSet, ui: uiStore('providerOrder', (v) => useUIStore.getState().setProviderOrder(v)) }),
 
-  sessionRecapEnabled: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('sessionRecapEnabled', (v) => useUIStore.getState().setSessionRecapEnabled(v)) }),
-  sessionSuggestionEnabled: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('sessionSuggestionEnabled', (v) => useUIStore.getState().setSessionSuggestionEnabled(v)) }),
+  leadModelApprovalEnabled: field({ scope: 'profile', surfaces: ['web', 'desktop', 'mobile'], defaultOnRead: true, parse: parseBoolean, ui: uiStore('leadModelApprovalEnabled', setUi('leadModelApprovalEnabled')) }),
+  sessionRecapEnabled: field({ scope: 'profile', surfaces: ['web', 'desktop', 'mobile'], parse: parseBoolean, ui: uiStore('sessionRecapEnabled', (v) => useUIStore.getState().setSessionRecapEnabled(v)) }),
+  sessionSuggestionEnabled: field({ scope: 'profile', surfaces: ['web', 'desktop', 'mobile'], parse: parseBoolean, ui: uiStore('sessionSuggestionEnabled', (v) => useUIStore.getState().setSessionSuggestionEnabled(v)) }),
   sessionWorkEnabled: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('sessionWorkEnabled', (v) => useUIStore.getState().setSessionWorkEnabled(v)) }),
   sessionDoneHintEnabled: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('sessionDoneHintEnabled', (v) => useUIStore.getState().setSessionDoneHintEnabled(v)) }),
   sessionWorkAutoDoneDays: field({ scope: 'profile', parse: fromSchema(z.number().int().min(0).max(365)), ui: uiStore('sessionWorkAutoDoneDays', (v) => useUIStore.getState().setSessionWorkAutoDoneDays(v)) }),
@@ -569,6 +575,7 @@ export const SETTINGS_REGISTRY = {
   notifyOnWorkDone: field({ scope: 'profile', surfaces: ['web', 'desktop', 'mobile'], parse: parseBoolean, ui: uiStore('notifyOnWorkDone', (v) => useUIStore.getState().setNotifyOnWorkDone(v)) }),
   notifyOnWaitingOnYou: field({ scope: 'profile', surfaces: ['web', 'desktop', 'mobile'], parse: parseBoolean, ui: uiStore('notifyOnWaitingOnYou', (v) => useUIStore.getState().setNotifyOnWaitingOnYou(v)) }),
   notifyOnError: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('notifyOnError', (v) => useUIStore.getState().setNotifyOnError(v)) }),
+  notifyOnSubagentErrors: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('notifyOnSubagentErrors', (v) => useUIStore.getState().setNotifyOnSubagentErrors(v)) }),
   notifyOnQuestion: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('notifyOnQuestion', (v) => useUIStore.getState().setNotifyOnQuestion(v)) }),
   notificationTemplates: field<NotificationTemplates>({
     scope: 'profile',

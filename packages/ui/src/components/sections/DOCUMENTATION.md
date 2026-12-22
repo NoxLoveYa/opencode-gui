@@ -658,8 +658,9 @@ its login check ran, so the Settings read (another location) can list it as
 fine while Anthropic refuses the login. `providers/claudeAgentLogin.ts` adds the
 local Claude usage verdict: when that read says `loginExpired: 'claude-code'`
 and OpenCode gave the row no status, the row reads "Not signed in to Claude
-Code" and the card shows its "Sign in again" status. The card's name, "Claude
-Code login (claude auth login)", is the command to run. A refused OpenCode
+Code", names the command to run, and the card shows its "Sign in again"
+status. The hook also reads OpenCode's own status from the open chat's folder,
+where the check does run. A refused OpenCode
 Anthropic login (`'opencode'`) says nothing about this row, and neither does
 the verdict on the default Claude home when the provider sets its own
 `settings.configDir`; OpenCode's status there names the command for that home.
@@ -667,11 +668,29 @@ The verdict is the Claude reading the app already holds (Work Status Usage
 keeps it fresh); when it holds none, opening the page reads Claude usage once
 (`hooks/useQuotaReading.ts`).
 
-#### Why the row has no button that runs the command
+A signed-out row has a "Sign in again" button
+(`providers/ClaudeTerminalSignInButton.tsx`) that runs the command in a terminal
+in the open chat's folder. `GET /api/environment/claude-sign-in` writes the
+command, because only the server knows which Claude home the failed login used:
 
-The login belongs to the machine OpenCode runs on. With a remote or paired
-machine it is unclear which terminal a button would open, so the page names the
-command and the user runs it where OpenCode runs.
+- A home OpenCode names in its message (`settings.configDir`) is passed to the
+  server. Without one the server uses the `CLAUDE_CONFIG_DIR` it starts OpenCode
+  with.
+- The command sets or unsets `CLAUDE_CONFIG_DIR` itself, so user and project
+  variables of the terminal cannot send the sign-in to another home.
+- The server answers no command when OpenCode runs on another machine, when the
+  default home belongs to an OpenCode it did not start, or when the path cannot
+  be quoted. VS Code, paired machines and isolated spaces get no button either.
+  The row then keeps the written command.
+
+`claude auth login` needs no browser on the server. It prints a link and waits
+for a pasted code, so the browser can be on another device.
+
+When the command exits with 0, `recheckClaudeLogin` re-reads Claude usage. If
+OpenCode reported the status, it also connects the account anew and removes the
+old credential: OpenCode checks the login only then or when a chat fails, and
+the row would stay signed out. Connecting makes an account the active one, so
+the account that was in use is activated again afterwards.
 
 ### Claude Agent accounts
 
@@ -1301,11 +1320,13 @@ that deletes the tunnels the page never read.
 - Unavailable classification shows the server's effective safety-mode and goal-checker fallback without erasing the saved choice. Administrator-pinned endpoints remain read-only; empty custom-endpoint keys keep the saved key, including draft tests.
 - Server-persisted language survives lost browser storage and reaches other clients. Enterprise font previews show the effective system font where a stored font needs a CDN.
 - Session defaults preserve a chat's manual model and an explicitly selected agent's pinned model. Offered choices require verified credentials and the live catalog.
+- The Session title model is an OpenChamber setting (`titleModelOverride`, `titleModelVariant`), never a write to the user's OpenCode config. New sessions get it only from an OpenCode that reads OpenChamber's managed config, so with any other plugin delivery the row says the choice covers Rename with AI alone. VS Code has neither, so the row and its search entry are absent there.
 - Thinking levels belong to their model and reset on model change. Clearing the goal-model picker explicitly returns to the small model.
 - Walkthrough models exclude only an explicit lack of structured output; missing metadata keeps a model eligible because the catalog omits capabilities for working models.
 - A memory-organizing model missing from the catalog stays named. A removed browser-provider extension shows the built-in provider because the server already falls back to it.
 - Memory refresh follows the persisted setting write; refreshing on the optimistic toggle can read the earlier disabled state and leave the tab hidden.
-- Compaction rollback restores only fields untouched by newer writes. Hand-written values outside the offered steps stay selectable so the saved choice remains visible.
+- Compaction rollback restores only fields untouched by newer writes. Hand-written values outside the offered steps stay selectable so the saved choice remains visible, and stay listed after another pick: Base UI Select answers a vanished selected item by reselecting its initial value, which wrote Default over the new choice.
+- The compaction threshold shows the share of the window used, matching the context meter, while OpenCode stores the share kept free, so the field converts and keeps the stored precision. Default carries no percentage: OpenCode keeps 15% free but at least 16K tokens, so the point depends on the model's window. Other value… swaps the dropdown for a number field in the same place, which leaves no second control with a pending draft and keeps the dropdown showing only the value in force. The dropdown stays mounted and hidden meanwhile: a menu unmounted as it closes returns focus outside the dialog, which closed the field at once. The field compares edits with the value it opened with, so a save that fails while it is open never makes an untouched field write.
 - Retention fields remain editable with automatic cleanup off because manual cleanup uses them too. The In work block never includes archived sessions.
 - Message-search status reads continue beyond an initially settled answer after a switch because the debounced save can start indexing later.
 - Voice keys stay on the server. Dictation cleanup starts off because it sends text to the small-model provider, and without that model the server retains the transcription. Voice pickers share install state and list installed models plus the default; dictation displays the server's choice when no saved model is available.

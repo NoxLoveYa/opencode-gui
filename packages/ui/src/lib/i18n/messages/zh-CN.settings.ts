@@ -13,6 +13,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.openchamber.visual.field.attachmentSaveMode': '将附件保存为文件',
   'settings.openchamber.visual.field.attachmentSaveMode.none': '不保存',
@@ -1496,6 +1497,7 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.action.toggle_context_panel_expanded.label': '展开或收起面板',
   'settings.openchamber.keyboardShortcuts.action.add_selection_to_chat.label': '将选中内容添加到聊天',
   'settings.openchamber.keyboardShortcuts.action.toggle_sidebar.label': '切换侧边栏',
+  'settings.openchamber.keyboardShortcuts.action.toggle_work_status.label': '切换工作状态面板',
     'settings.openchamber.keyboardShortcuts.action.switch_session_tab.label': '切换会话标签页',
   'settings.openchamber.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.openchamber.keyboardShortcuts.action.switch_context_surface.label': '切换上下文面板界面',
@@ -2307,6 +2309,8 @@ export const settingsDict = {
   'settings.notifications.page.events.subtaskLabel': '子智能体完成',
   'settings.notifications.page.events.errorAria': '智能体错误',
   'settings.notifications.page.events.errorLabel': '智能体错误',
+  'settings.notifications.page.events.subagentErrorsAria': '子智能体错误',
+  'settings.notifications.page.events.subagentErrorsLabel': '子智能体错误',
   'settings.notifications.page.events.questionAria': '智能体提问',
   'settings.notifications.page.events.questionLabel': '智能体提问',
   'settings.notifications.page.template.title': '通知模板',
@@ -2534,8 +2538,8 @@ export const settingsDict = {
   'settings.openchamber.visual.section.sessionAssistance': '会话辅助',
   'settings.openchamber.visual.section.reasoning': '推理',
   'settings.openchamber.visual.field.animatedActivityIndicators': '运行中会话的动画指示器',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': '在运行中的会话上显示动画加载器',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': '运行中的会话显示旋转指示器，而不是静态状态图标。旋转指示器每秒更新 4 次，比图标更耗电。即使启用了“减少动态效果”，此动画也会播放。',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': '在运行中的会话上显示动态进度标记',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': '运行中的会话和项目操作会显示动态状态图标。智能体工作时，聊天中的实时状态文字会呈现流光效果。这些动画会持续运动，比静态显示更耗电。即使启用了“减少动态效果”，这些动画也会播放。',
   'settings.openchamber.visual.section.messageAppearance': '消息外观',
   'settings.openchamber.visual.section.composer': '输入框',
   'settings.openchamber.visual.section.userMessageRendering': '用户消息渲染',
@@ -2585,6 +2589,9 @@ export const settingsDict = {
   'settings.openchamber.visual.field.chatFontSize': '聊天字体大小',
   'settings.openchamber.visual.field.chatFontSizePercentageAria': '聊天字体大小百分比',
   'settings.openchamber.visual.actions.resetChatFontSizeAria': '重置聊天字体大小',
+  'settings.openchamber.visual.field.chatLineHeight': '聊天行高',
+  'settings.openchamber.visual.field.chatLineHeightPercentageAria': '聊天行高百分比',
+  'settings.openchamber.visual.actions.resetChatLineHeightAria': '重置聊天行高',
   'settings.openchamber.visual.field.terminalFontSize': '终端字体大小',
   'settings.openchamber.visual.field.terminalShell': '终端 Shell',
   'settings.openchamber.visual.field.terminalShellAria': '选择终端 Shell',
@@ -2628,6 +2635,7 @@ export const settingsDict = {
   'settings.openchamber.visual.field.userMessageRenderingAria': '用户消息渲染：{option}',
   'settings.openchamber.visual.field.mermaidRenderingAria': 'Mermaid 渲染：{option}',
   'settings.openchamber.visual.field.diffLayoutAria': '差异布局：{option}',
+  'settings.openchamber.visual.field.leadModelApproval': '在主导模式下选择模型前询问',
   'settings.openchamber.visual.field.sessionRecap': '生成会话回顾',
   'settings.openchamber.visual.field.sessionRecapAria': '智能体完成后生成回顾',
   'settings.openchamber.visual.field.sessionSuggestion': '生成下一条用户消息建议',
@@ -3077,4 +3085,5 @@ export const settingsDict = {
   'settings.agents.sidebar.toast.enableFailed': '无法启用代理：无法写入其配置文件',
   'settings.openchamber.keyboardShortcuts.action.search_prompt_history.label': "搜索提示历史记录",
 
+  ...sessionTitleModelSettingsI18n['zh-CN'],
 } as const;

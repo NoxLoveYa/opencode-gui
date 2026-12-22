@@ -98,7 +98,10 @@ constructor retains its existing `Object.assign` behavior.
   `parentID`), across every project unless scoped, each with its status and,
   when it stated one, its `report` (`state`, `summary`, `waitingFor`,
   `minutes`, `question`, `at`; the stored `afterIdleId` is left out), so a lead reads its children's states in one
-  call; a call without a calling session is a `400`. The same module hands
+  call; a call without a calling session is a `400`. `peers` is the same
+  list seen from a child: the other sessions of the session that runs the
+  caller, so siblings reach each other with `session.send`; children used to
+  relay through the lead because the plain list hides owned sessions. The same module hands
   `report.send` to `session-report.js`: the `openchamber_report` tool of a
   session another agent runs. It checks the input (`state` with non-empty
   `summary`; `waiting` needs `waitingFor` and whole `minutes`
@@ -113,7 +116,8 @@ constructor retains its existing `Object.assign` behavior.
   child's link and permissions, but reports to that child, not to its parent.
   An accepted report replaces `metadata.openchamber.report` on the calling
   session through the metadata store, keeping only the fields of the state
-  reported plus `afterIdleId`, the session's newest idle record at the call
+  reported plus `episode` (the wait's first report time, first estimate and
+  count, `../dispatch-results/`, *What a wait episode is*) and `afterIdleId`, the session's newest idle record at the call
   (`''` when it has none, since a `null` deletes a key in a metadata patch;
   absent when the records could not be read), which ties the report to the
   turn it was made in. The metadata broadcast takes it to every client. Dispatch
@@ -123,7 +127,7 @@ constructor retains its existing `Object.assign` behavior.
   archives the user's sessions. Its description states what it can do and
   sets no workflow; when to clean up is the lead rules' call
   (`../session-lead/guidance.ts`). `lead.brief` and
-  `lead.digest` and `lead.decisions` go to `../session-lead/` (`leadActions`).
+  `lead.digest`, `lead.decisions` and `lead.team` go to `../session-lead/` (`leadActions`).
   The user reads `lead.overview` and `lead.readBrief`, requests `lead.refreshOverview` while viewing
   it and opts into independent review through `lead.strategy`.
 - `session-folders.ts` runs `folder.list`, `folder.create` and `folder.move`
@@ -318,7 +322,12 @@ constructor retains its existing `Object.assign` behavior.
   agent's context; the agent reads the file inside its own command, so the
   card says the agent's commands can read it. `createSecretFiles().sweep()`
   deletes files 24 hours after they were written, on server start and
-  hourly. Answers `403` while `agentSecretToolEnabled` is `false`.
+  hourly. Answers `403` while `agentSecretToolEnabled` is `false`. The
+  `secret/*` routes refuse a hub (`isHubRequest`); a hub's window answers a
+  machine's card through `../machine-work/secret-answer.ts`, which seals the
+  answer to this machine and calls the same `answer`, `fields` and
+  `forgetSaved` here. `fields` names only run and forget cards, so that route
+  asks `isWaiting` to tell a waiting `secret.request` from a settled call.
 - `secret-run.js` runs `secret.run` (and `secret.forget`) for the same tool,
   through `createSecretRequests`, so one answer route and one wait registry
   serve both kinds of card. The call names a `program`, its `args`, a `reason`
@@ -402,9 +411,17 @@ constructor retains its existing `Object.assign` behavior.
 
 ## Invariants
 
-- `pool.*` uses the calling tool session only. The pool runtime resolves its
+- `squad.*` uses the calling tool session only. The squad runtime resolves its
   directory from OpenCode and checks ownership before reading or mutating a
-  team. See `../pools/DOCUMENTATION.md` for the durable execution contract.
+  squad. See `../pools/DOCUMENTATION.md` for the durable execution contract.
+- A worker's `report.send` must match the calling session's workflow link
+  and current fence. Control takes the squad id from that link and passes the
+  message and call ids as one retry key. The queue checks the active claim
+  again when writing. Ordinary `report.send` stays with `session-report.ts`.
+- Before routing a tool call to another machine or starting an assignment,
+  check the calling session. Squad workers have five Squad actions and the
+  report tool. Their other work tools follow session permissions. Project
+  actions run outside control and use the same check before dispatch.
 
 - A directory whose OpenCode configuration runs untrusted code requires the
   user's approval in the app before the control service opens it. Agent-selected
@@ -510,6 +527,9 @@ constructor retains its existing `Object.assign` behavior.
   result carries `resultDelivery`: `pending` with a note for the agent, or
   `not-scheduled` with the reason (the prompt never landed, or registering
   failed); the session keeps running either way, so neither is thrown.
+  `result-returns.ts` holds this registration. A later `session.send` from the
+  parent without `returnResult` is only noted there, so the child's next answer
+  still reaches the parent at once.
 - `session.create` with `ownWork: true` makes a session that is part of the
   calling agent's own work (an operator's child), not one the user asked for.
   It needs a calling session (400 without one) and applies to create only.

@@ -1,3 +1,4 @@
+import { tourI18n } from './tour.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './ko.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { soundsI18n } from './sounds.i18n';
 import { usageAccountSourceI18n } from './usage-account-source.i18n';
@@ -72,6 +74,7 @@ import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { squadI18n } from './squad.i18n';
 import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
 import { overviewI18n } from './overview.i18n';
@@ -97,6 +100,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -243,6 +247,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.publish.cancelled': 'push를 취소했습니다. 아무것도 보내지 않았습니다.',
   'gitView.publish.succeeded': 'push 완료',
   ...linearIssuePickerI18n.ko,
+  ...tourI18n.ko,
   ...machineWorkI18n.ko,
   ...referencePickerI18n.ko,
   ...repositoryDiscussionsI18n.ko,
@@ -283,6 +288,7 @@ export const dict: Record<I18nKey, string> = {
   ...machineUsageI18n.ko,
   ...openCodeProxyI18n.ko,
   ...workStatusAccountsI18n.ko,
+  ...workStatusLayoutI18n.ko,
   ...compactionSettingsI18n.ko,
   ...soundsI18n.ko,
   ...usageAccountSourceI18n.ko,
@@ -312,6 +318,7 @@ export const dict: Record<I18nKey, string> = {
   ...worktreeArchiveI18n.ko,
   ...operatorChildrenI18n.ko,
   ...leadI18n.ko,
+  ...squadI18n.ko,
   ...syncedItemsI18n.ko,
   ...omniSearchI18n.ko,
   ...overviewI18n.ko,
@@ -337,6 +344,7 @@ export const dict: Record<I18nKey, string> = {
   ...markdownGithubI18n['ko'],
   ...autocompleteScopeI18n['ko'],
   ...chatExchangeI18n['ko'],
+  ...pinnedRowI18n['ko'],
   ...integrateConflictI18n['ko'],
   ...workflowsI18n['ko'],
   ...workflowsPanelI18n['ko'],
@@ -368,6 +376,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': '{file}에 대한 댓글',
   'chat.message.context.chatQuote': '이전 메시지에서 인용',
   'chat.message.context.showQuoteSource': '원본 메시지에서 보기',
+  'chat.message.context.jumpToUserMessage': '사용자 메시지로 이동',
   'chat.message.context.fileQuote': '{file}에서 선택한 부분',
   'chat.chatInput.chatQuoteContextRemove': '채팅 인용 제거',
   'chat.chatInput.contextPreview.edit': '댓글 편집',
@@ -678,6 +687,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetHint': '세션이 유휴 상태가 될 때까지 메시지 대기열에서 기다립니다. 기본값을 사용하면 대상 세션의 선택을 유지합니다.',
   'sessions.scheduledTasks.editor.targetLoadFailed': '이 프로젝트의 세션을 불러오지 못했습니다.',
   'sessions.scheduledTasks.editor.targetRetry': '다시 시도',
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': '채팅의 모델과 에이전트를 불러오지 못했습니다.',
+  'sessions.scheduledTasks.editor.projectRemoved': '이 프로젝트가 제거되어 모델과 에이전트를 불러올 수 없습니다.',
   'sessions.scheduledTasks.editor.targetRequired': '대상 세션을 선택하세요.',
   'sessions.scheduledTasks.editor.target.search': '세션 검색',
   'sessions.scheduledTasks.editor.target.empty': '이 프로젝트에 세션이 없습니다.',
@@ -1290,6 +1301,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.history.renderDiffAnyway': '그래도 렌더링',
   'gitView.history.title': '히스토리',
   'gitView.history.refresh': '새로고침',
+  'gitView.list.title': '목록',
   'gitView.graph.title': '그래프',
   'gitView.integrate.checking': '확인 중…',
   'gitView.integrate.cherryPickAbortedToast': 'Cherry-pick이 중단되었습니다',
@@ -3083,6 +3095,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.customPrompt': '사용자 지정 프롬프트',
   'chat.modelControls.selectModel': '모델 선택',
   'chat.modelControls.thinking': '추론',
+  'chat.modelControls.copyId': '모델 ID 복사',
+  'chat.modelControls.idCopied': '모델 ID를 복사했습니다',
   'chat.modelControls.inheritedVariantTooltip': '추론: {variant}, 이 모델의 기본값',
   'chat.modelControls.rememberedVariantTooltip': '추론: {variant}, 이 모델에서 마지막으로 사용함',
   'chat.modelControls.default': '기본값',
@@ -3858,14 +3872,11 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.needsPermission': '권한 필요',
   'chat.workStatus.subagent.askedQuestion': '질문함',
   'chat.workStatus.section.contextBreakdown': '컨텍스트 소스',
-  'chat.workStatus.breakdown.skills': '스킬',
   'chat.workStatus.breakdown.pinnedNote': '노트',
   'chat.workStatus.breakdown.unpin': '컨텍스트에서 고정 해제',
   'chat.workStatus.breakdown.pinnedPlan': '계획',
-  'chat.workStatus.breakdown.memory': '에이전트 메모리',
   'chat.workStatus.breakdown.pinnedKnowledgeSingle': '{count}개 고정',
   'chat.workStatus.breakdown.pinnedKnowledgePlural': '{count}개 고정',
-  'chat.workStatus.breakdown.mcp': 'MCP 서버',
   'chat.workStatus.action.openChanges': '변경 사항 열기',
   'chat.workStatus.action.openGit': 'Git 패널 열기',
   'chat.workStatus.action.openPr': '풀 리퀘스트 열기',
@@ -4201,6 +4212,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.worktree.hint': '각 실행은 자체 워크트리와 브랜치를 만듭니다.',
   'sessions.scheduledTasks.editor.check.label': '실행 조건',
   'sessions.scheduledTasks.editor.check.hint': '실행할 때마다 먼저 프로젝트 폴더에서 이 명령을 실행합니다. 아무것도 출력하지 않거나 종료 코드 1로 끝나면 실행을 건너뜁니다. 그렇지 않으면 출력이 프롬프트에 추가됩니다.',
+  'sessions.scheduledTasks.editor.checkOnChange.label': '마지막으로 프롬프트를 보낸 뒤 출력이 바뀌지 않았으면 건너뛰기',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': '소스 브랜치',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': '실행 후 워크트리 정리',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': '실행이 끝나면 워크트리와 브랜치가 제거됩니다.',

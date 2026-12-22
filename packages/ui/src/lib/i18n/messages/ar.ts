@@ -1,3 +1,4 @@
+import { tourI18n } from './tour.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './ar.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { soundsI18n } from './sounds.i18n';
 import { usageAccountSourceI18n } from './usage-account-source.i18n';
@@ -72,6 +74,7 @@ import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { squadI18n } from './squad.i18n';
 import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
 import { overviewI18n } from './overview.i18n';
@@ -97,6 +100,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -252,6 +256,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': 'تعليق على {file}',
   'chat.message.context.chatQuote': 'مقتبس من رسالة سابقة',
   'chat.message.context.showQuoteSource': 'إظهار في الرسالة الأصلية',
+  'chat.message.context.jumpToUserMessage': 'الانتقال إلى رسالة المستخدم',
   'chat.message.context.fileQuote': 'تحديد من {file}',
   'chat.chatInput.chatQuoteContextRemove': 'إزالة اقتباسات المحادثة',
   'chat.chatInput.contextPreview.edit': 'تعديل التعليق',
@@ -560,6 +565,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetHint': 'ينتظر في قائمة انتظار الرسائل حتى تصبح الجلسة خاملة. خيار استخدام الإعدادات الافتراضية يبقي على اختيارات الجلسة المستهدفة.',
   'sessions.scheduledTasks.editor.targetLoadFailed': 'تعذّر تحميل جلسات هذا المشروع.',
   'sessions.scheduledTasks.editor.targetRetry': 'حاول مرة أخرى',
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': 'تعذّر تحميل النماذج والوكلاء الخاصة بالمحادثات.',
+  'sessions.scheduledTasks.editor.projectRemoved': 'تمت إزالة هذا المشروع، لذا لا يمكن تحميل نماذجه ووكلائه.',
   'sessions.scheduledTasks.editor.targetRequired': 'اختر الجلسة المستهدفة.',
   'sessions.scheduledTasks.editor.target.search': 'البحث في الجلسات',
   'sessions.scheduledTasks.editor.target.empty': 'لا توجد جلسات في هذا المشروع.',
@@ -1171,6 +1178,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.history.renderDiffAnyway': 'العرض على أي حال',
   'gitView.history.title': 'السجل',
   'gitView.history.refresh': 'تحديث',
+  'gitView.list.title': 'قائمة',
   'gitView.graph.title': 'الرسم البياني',
   'gitView.integrate.checking': 'جارٍ التحقق…',
   'gitView.integrate.cherryPickAbortedToast': 'أُلغي الانتقاء (cherry-pick)',
@@ -2943,6 +2951,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.customPrompt': 'موجّه مخصص',
   'chat.modelControls.selectModel': 'اختيار نموذج',
   'chat.modelControls.thinking': 'التفكير',
+  'chat.modelControls.copyId': 'نسخ معرّف النموذج',
+  'chat.modelControls.idCopied': 'تم نسخ معرّف النموذج',
   'chat.modelControls.inheritedVariantTooltip': 'التفكير: {variant}، الافتراضي لهذا النموذج',
   'chat.modelControls.rememberedVariantTooltip': 'التفكير: {variant}، آخر مستوى استخدم مع هذا النموذج',
   'chat.modelControls.default': 'الافتراضي',
@@ -3721,14 +3731,11 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.needsPermission': 'يحتاج إلى إذن',
   'chat.workStatus.subagent.askedQuestion': 'طرح سؤالًا',
   'chat.workStatus.section.contextBreakdown': 'مصادر السياق',
-  'chat.workStatus.breakdown.skills': 'المهارات',
   'chat.workStatus.breakdown.pinnedNote': 'ملاحظة',
   'chat.workStatus.breakdown.unpin': 'إلغاء التثبيت من السياق',
   'chat.workStatus.breakdown.pinnedPlan': 'خطة',
-  'chat.workStatus.breakdown.memory': 'ذاكرة الوكيل',
   'chat.workStatus.breakdown.pinnedKnowledgeSingle': '{count} مثبّت',
   'chat.workStatus.breakdown.pinnedKnowledgePlural': '{count} مثبّتة',
-  'chat.workStatus.breakdown.mcp': 'خوادم MCP',
   'chat.workStatus.action.openChanges': 'فتح التغييرات',
   'chat.workStatus.action.openGit': 'فتح لوحة Git',
   'chat.workStatus.action.openPr': 'فتح طلب السحب',
@@ -4059,6 +4066,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.worktree.hint': 'يحصل كل تشغيل على شجرة عمل وفرع خاصين به.',
   'sessions.scheduledTasks.editor.check.label': 'التشغيل فقط إذا',
   'sessions.scheduledTasks.editor.check.hint': 'يشغّل هذا الأمر في مجلد المشروع قبل كل تشغيل. إذا لم يطبع شيئًا أو انتهى برمز الخروج 1، يتم تخطي التشغيل. وإلا تُضاف مخرجاته إلى الطلب.',
+  'sessions.scheduledTasks.editor.checkOnChange.label': 'التخطي إذا لم تتغير المخرجات منذ آخر طلب أُرسل',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'الفرع المصدر',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': 'تنظيف شجرة العمل بعد التشغيل',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': 'تُحذف شجرة العمل وفرعها عند انتهاء التشغيل.',
@@ -4093,6 +4101,7 @@ export const dict: Record<I18nKey, string> = {
   ...selectionApprovalI18n.ar,
   ...pendingSteerI18n.ar,
   ...linearIssuePickerI18n.ar,
+  ...tourI18n.ar,
   ...machineWorkI18n.ar,
   ...referencePickerI18n.ar,
   ...repositoryDiscussionsI18n.ar,
@@ -4133,6 +4142,7 @@ export const dict: Record<I18nKey, string> = {
   ...machineUsageI18n.ar,
   ...openCodeProxyI18n.ar,
   ...workStatusAccountsI18n.ar,
+  ...workStatusLayoutI18n.ar,
   ...compactionSettingsI18n.ar,
   ...soundsI18n.ar,
   ...usageAccountSourceI18n.ar,
@@ -4162,6 +4172,7 @@ export const dict: Record<I18nKey, string> = {
   ...worktreeArchiveI18n.ar,
   ...operatorChildrenI18n.ar,
   ...leadI18n.ar,
+  ...squadI18n.ar,
   ...syncedItemsI18n.ar,
   ...omniSearchI18n.ar,
   ...overviewI18n.ar,
@@ -4187,6 +4198,7 @@ export const dict: Record<I18nKey, string> = {
   ...markdownGithubI18n['ar'],
   ...autocompleteScopeI18n['ar'],
   ...chatExchangeI18n['ar'],
+  ...pinnedRowI18n['ar'],
   ...integrateConflictI18n['ar'],
   ...workflowsI18n['ar'],
   ...workflowsPanelI18n['ar'],

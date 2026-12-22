@@ -137,7 +137,12 @@ operation contracts belong to the runtime APIs and source-control modules.
   already there, and the tab is rewritten only when its scope changes, so a
   pending changed-file chip cannot loop through tab updates.
 - A changed-file chip settles once the turn snapshot does: a listed file is
-  revealed and scrolled to. On a miss, a fresh Git status in the file's
+  revealed and scrolled to, even while the search for repositories is out. A
+  miss inside the project keeps the request pending until that search ends;
+  when it finds no repository for the file, the file opens in the editor and
+  the panel stays on the turn. The turn view renders in a folder that is no
+  repository, since its diff comes from the session, and a repository becoming
+  active leaves its open and selected files alone. Otherwise a fresh Git status in the file's
   repository decides whether to reveal a working change or open the file in
   the editor. A chip with a renamed file's previous path reveals its current
   row. Staged entries and collapsed untracked folders count as working
@@ -155,8 +160,11 @@ operation contracts belong to the runtime APIs and source-control modules.
   the match, so neither the match nor a later narrowing is pulled to a header.
 - The wide layout fetches only the selected file, even when no row is
   expanded; the narrow expansion set waits until the panel narrows again.
-- The wide layout's sidebar always shows files as a tree, folders expanded
-  until the user collapses one; the flat list is only the narrow layout's.
+- The wide layout's sidebar follows the Changes view setting: Tree view, the
+  default, shows the tree, folders expanded until the user collapses one, and Flat list shows
+  flat rows. The narrow layout shows its file accordions in both modes. The
+  phone's Changes list is flat until the user picks a view
+  (`stores/ui/changesViewMode.ts`), then follows the same pick.
   A newly selected file opens its collapsed group and folders, so the selected
   row is never hidden; the user can collapse them again afterwards.
   Every wide scope (working changes, commits, turn, branch, PR) shares one
@@ -175,7 +183,10 @@ operation contracts belong to the runtime APIs and source-control modules.
   stage and review buttons in an end lane that takes no width and fades in on
   hover. A reviewed file shows its check at rest at the row's very end, where
   the review button sits on hover. It shows no line counts; the open diff's
-  header has them.
+  header has them. With the Changes view setting on Flat list the wide
+  sidebar uses the flat change rows instead: full paths with line counts,
+  no directory rows, and no sideways scroll. The review button closes the row
+  there too, with the same review-and-advance action.
 - A diff header's stage button is its last control, after the "Reviewed" mark.
   In the sidebar tree the review button is last, so the reviewed check needs no
   empty column after it to stay where the button appears. The expand chevron and the click area that opens a diff
@@ -248,8 +259,10 @@ operation contracts belong to the runtime APIs and source-control modules.
   size was an inherited custom property) and 584 after, the same as a small
   surface; no main-thread task over 8 ms runs during the animation. The click
   itself costs 45 to 50 ms, the price of rendering the new layout up front.
-- Commits pages through the branch-scoped history (`useCommitComparison`'s
-  `maxCount`), the same source the list and its loading state read.
+- Commits pages through the current branch in List and Git's topological
+  history across all refs in Graph. Both use the same selection and actions.
+  The view mode is a local preference. The header collapses both labels with
+  the review labels and keeps the two icons visible.
 - Find in changes and Alt+Up/Down file stepping run on the standalone diff
   view's hooks (`useDiffViewFind`, `useDiffFindSurface`, `useChangedFileStepping`)
   in both bodies: working changes (`useWorkingDiffNavigation`) and the review
@@ -488,9 +501,14 @@ old folder reaches the new server.
 
 Git operations and inline diffs share the same working-tree loop: staging files or hunks, reviewing edits, and committing. Merging them into the retained `git` surface removes the tab-switch ping-pong, adapts automatically between narrow inline accordions and wide master-detail without a manual tree toggle, and keeps `DiffViewOptionsMenu` (`equalizer-2`) separate from repository operations in `···`.
 
-### Why inline Commits scope with right-click actions and not History/Graph dialogs
+### Why the graph shares the commit list
 
-The History modal duplicated the `commit` comparison scope, and the commit-graph canvas added maintenance without matching how people inspect history in the panel. Moving commit list browsing directly into the `commit` scope (with right-click context menu and header `···` actions for checkout, branch creation, cherry-pick, revert, and reset) removes both modals and the lane-assignment canvas.
+Each commit owns its section of the graph so wrapped refs and changes in row
+height keep the links aligned. A track has its own identity because unrelated
+branches can reuse a column. Hovering anywhere on a commit emphasizes its
+track and labels, even on a single branch. A line passing through the row
+takes precedence under the pointer. Graph search dims misses in place: sorting or
+removing rows would change the ancestry shown by the lines.
 
 ### Why a collapsible desktop commit dock
 

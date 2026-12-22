@@ -1,5 +1,6 @@
 import React from 'react';
-import { SharedPagesList } from '@/components/chat/sharePages/SharedPagesList';
+import { PagesInbox } from '@/components/chat/sharePages/inbox/PagesInbox';
+import type { SharedPageRoute } from '@/components/chat/sharePages/pageRoute';
 import { useSharedPagesSurfaceShown } from '@/components/chat/sharePages/sharedPagesShown';
 import { countWaitingReceivedPages, useReceivedPagesStore } from '@/components/chat/sharePages/received/receivedPagesStore';
 import { WaitingReceivedPagesBadge } from '@/components/chat/sharePages/received/WaitingReceivedPagesBadge';
@@ -12,7 +13,6 @@ import { ProjectContextPanel } from '@/components/layout/RightSidebarTabs';
 import { knowledgePanelKey } from '@/hooks/useKnowledgeDraft';
 import { useProjectContextOwner } from '@/hooks/useProjectContextOwner';
 import { useFieldPanelOpen } from '@/lib/dictation/fieldDictation';
-import { openSession } from '@/lib/router/openSessionFromRoute';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { PauseClock } from '@/components/ui/pause-clock';
@@ -68,7 +68,7 @@ export const MobileWorkspaceDrawer: React.FC<{
   pendingChangesDiff: MobileChangesInitialDiff | null;
   pendingChangesCommit: MobileChangesCommitRequest | null;
   onOpenPlan: (plan: { id: string; title: string; projectRef: ProjectRef }) => void;
-  onOpenReceivedPage: (page: { receivedId: string; title: string }) => void;
+  onOpenReceivedPage: (page: { route: SharedPageRoute; title: string }) => void;
   variant?: 'drawer' | 'panel';
   covered?: boolean;
 }> = ({ open, closing, onClose, tab, lead, onTabChange, registerPreviewBackHandler, pendingChangesDiff, pendingChangesCommit, onOpenPlan, onOpenReceivedPage, variant = 'drawer', covered = false }) => {
@@ -299,7 +299,7 @@ export const MobileWorkspaceDrawer: React.FC<{
           </p>
         ) : null}
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="oc-below-window-top min-h-0 flex-1 overflow-hidden">
         {visitedTabs.has('status') ? (
           <div className={cn('h-full', tab !== 'status' && 'hidden')}>
             <ErrorBoundary>
@@ -356,17 +356,19 @@ export const MobileWorkspaceDrawer: React.FC<{
         {visitedTabs.has('notes') ? (
           <div className={cn('h-full', tab !== 'notes' && 'hidden')}>
             <ErrorBoundary>
-              <ProjectContextPanel visible={open && tab === 'notes'} onActionComplete={onClose} onOpenPlan={onOpenPlan} />
+              <ProjectContextPanel
+                visible={open && tab === 'notes'}
+                onActionComplete={onClose}
+                onNavigatedToChat={variant === 'drawer' ? onClose : undefined}
+                onOpenPlan={onOpenPlan}
+              />
             </ErrorBoundary>
           </div>
         ) : null}
         {visitedTabs.has('pages') ? (
           <div className={cn('h-full overflow-y-auto', tab !== 'pages' && 'hidden')}>
             <ErrorBoundary>
-              <SharedPagesList
-                onOpenReceived={(page, title) => onOpenReceivedPage({ receivedId: page.receivedId, title })}
-                onOpenSession={(sessionId) => { onClose(); void openSession(sessionId); }}
-              />
+              <PagesInbox onOpen={(route, title) => onOpenReceivedPage({ route, title })} />
             </ErrorBoundary>
           </div>
         ) : null}
@@ -414,7 +416,7 @@ export const MobileWorkspaceDrawer: React.FC<{
       aria-modal="true"
       aria-label={t('mobile.header.openWorkspaceAria')}
       aria-hidden={!open}
-      className="oc-keyboard-inset-surface oc-bottom-safe-surface oc-side-safe-area fixed inset-0 z-50 flex flex-col bg-background text-foreground"
+      className="oc-keyboard-inset-surface oc-bottom-safe-surface oc-side-safe-area oc-window-top fixed inset-0 z-50 flex flex-col bg-background text-foreground"
       style={{
         paddingTop: 'var(--oc-safe-area-top, 0px)',
         transform: entered ? 'none' : direction === 'rtl' ? 'translateX(-100%)' : 'translateX(100%)',

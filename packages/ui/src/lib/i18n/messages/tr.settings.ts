@@ -13,6 +13,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.openchamber.visual.field.attachmentSaveMode': 'Ekleri dosya olarak kaydet',
   'settings.openchamber.visual.field.attachmentSaveMode.none': 'Kaydetme',
@@ -1501,6 +1502,7 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.action.toggle_context_panel_expanded.label': 'Paneli genişlet/daralt',
   'settings.openchamber.keyboardShortcuts.action.add_selection_to_chat.label': 'Seçimi sohbete ekle',
   'settings.openchamber.keyboardShortcuts.action.toggle_sidebar.label': 'Kenar çubuğunu aç/kapat',
+  'settings.openchamber.keyboardShortcuts.action.toggle_work_status.label': 'Çalışma durumu panelini aç/kapat',
   'settings.openchamber.keyboardShortcuts.action.switch_context_surface.label': 'Bağlam paneli yüzeyini değiştir',
   'settings.openchamber.keyboardShortcuts.action.switch_context_surface.suffix': ' + 1…0',
   'settings.openchamber.keyboardShortcuts.action.new_chat.label': 'Yeni session',
@@ -2190,6 +2192,8 @@ export const settingsDict = {
   'settings.notifications.page.events.subtaskLabel': 'Alt Agent Tamamlama',
   'settings.notifications.page.events.errorAria': 'Agent hataları',
   'settings.notifications.page.events.errorLabel': 'Agent Hataları',
+  'settings.notifications.page.events.subagentErrorsAria': 'Alt Agent Hataları',
+  'settings.notifications.page.events.subagentErrorsLabel': 'Alt Agent Hataları',
   'settings.notifications.page.events.questionAria': 'Agent soruları',
   'settings.notifications.page.events.questionLabel': 'Agent Soruları',
   'settings.notifications.page.template.title': 'Bildirim Şablonları',
@@ -2465,6 +2469,9 @@ export const settingsDict = {
   'settings.openchamber.visual.field.chatFontSize': 'Sohbet Yazı Boyutu',
   'settings.openchamber.visual.field.chatFontSizePercentageAria': 'Sohbet yazı boyutu yüzdesi',
   'settings.openchamber.visual.actions.resetChatFontSizeAria': 'Sohbet yazı boyutunu sıfırla',
+  'settings.openchamber.visual.field.chatLineHeight': 'Sohbet satır yüksekliği',
+  'settings.openchamber.visual.field.chatLineHeightPercentageAria': 'Sohbet satır yüksekliği yüzdesi',
+  'settings.openchamber.visual.actions.resetChatLineHeightAria': 'Sohbet satır yüksekliğini sıfırla',
   'settings.openchamber.visual.field.terminalFontSize': 'Terminal Yazı Boyutu',
   'settings.openchamber.visual.field.terminalShell': 'Terminal Shell',
   'settings.openchamber.visual.field.terminalShellAria': 'Terminal shell seç',
@@ -2517,6 +2524,7 @@ export const settingsDict = {
   'settings.openchamber.visual.field.userMessageRenderingAria': 'Kullanıcı mesajı görüntüleme: {option}',
   'settings.openchamber.visual.field.mermaidRenderingAria': 'Mermaid görüntüleme: {option}',
   'settings.openchamber.visual.field.diffLayoutAria': 'Diff yerleşimi: {option}',
+  'settings.openchamber.visual.field.leadModelApproval': 'Lider modunda model seçmeden önce sor',
   'settings.openchamber.visual.field.sessionRecap': 'Session Özeti Oluştur',
   'settings.openchamber.visual.field.sessionRecapAria': 'Agent işini bitirdikten sonra özet oluşturur',
   'settings.openchamber.visual.field.sessionSuggestion': 'Sonraki Kullanıcı Mesajı Önerisi Oluştur',
@@ -2895,8 +2903,8 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.action.toggle_session_goal.label': 'Hedef modunu etkinleştir veya devre dışı bırak',
   'settings.openchamber.keyboardShortcuts.action.open_multi_run.label': 'Paralel çalıştır',
   'settings.openchamber.visual.field.animatedActivityIndicators': 'Animasyonlu çalıştırma göstergeleri',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': 'Çalışan oturumların üzerinde animasyonlu döner göster',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': 'Çalışan oturumlar sabit durum simgesi yerine dönen bir gösterge gösterir. Gösterge saniyede 4 kez güncellenir ve simgeden daha fazla enerji tüketir. Bu animasyon Hareketi Azalt açıkken bile oynatılır.',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': 'Çalışan oturumlarda animasyonlu ilerleme işareti göster',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': 'Etkin oturumlarda ve çalışan proje eylemlerinde hareketli durum simgeleri gösterilir. Ajan çalışırken sohbetteki canlı durum metni parıldar. Bu animasyonlar sürekli hareket eder ve sabit olanlardan daha fazla enerji tüketir. Hareketi Azalt açıkken bile oynatılır.',
   'settings.openchamber.visual.field.sessionTabsGroup': 'Session sekmeleri',
   'settings.openchamber.visual.field.sessionTabs': 'Session\'ları başlıkta sekme olarak göster',
   'settings.openchamber.visual.field.sessionTabsAria': 'Başlıktaki session sekmelerini aç/kapat',
@@ -3068,4 +3076,5 @@ export const settingsDict = {
   'settings.agents.sidebar.toast.enableFailed': 'Ajan etkinleştirilemedi: yapılandırma dosyası yazılamadı',
   'settings.openchamber.keyboardShortcuts.action.search_prompt_history.label': "İstem geçmişinde ara",
 
+  ...sessionTitleModelSettingsI18n.tr,
 };

@@ -1,3 +1,4 @@
+import { tourI18n } from './tour.i18n';
 import type { LocaleDictionary } from './en';
 import { settingsDict } from './nl.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { soundsI18n } from './sounds.i18n';
 import { usageAccountSourceI18n } from './usage-account-source.i18n';
@@ -72,6 +74,7 @@ import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { squadI18n } from './squad.i18n';
 import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
 import { overviewI18n } from './overview.i18n';
@@ -97,6 +100,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -243,6 +247,7 @@ export const dict: LocaleDictionary = {
   ...selectionApprovalI18n.nl,
   ...pendingSteerI18n.nl,
   ...linearIssuePickerI18n.nl,
+  ...tourI18n.nl,
   ...machineWorkI18n.nl,
   ...referencePickerI18n.nl,
   ...repositoryDiscussionsI18n.nl,
@@ -283,6 +288,7 @@ export const dict: LocaleDictionary = {
   ...machineUsageI18n.nl,
   ...openCodeProxyI18n.nl,
   ...workStatusAccountsI18n.nl,
+  ...workStatusLayoutI18n.nl,
   ...compactionSettingsI18n.nl,
   ...soundsI18n.nl,
   ...usageAccountSourceI18n.nl,
@@ -312,6 +318,7 @@ export const dict: LocaleDictionary = {
   ...worktreeArchiveI18n.nl,
   ...operatorChildrenI18n.nl,
   ...leadI18n.nl,
+  ...squadI18n.nl,
   ...syncedItemsI18n.nl,
   ...omniSearchI18n.nl,
   ...overviewI18n.nl,
@@ -337,6 +344,7 @@ export const dict: LocaleDictionary = {
   ...markdownGithubI18n['nl'],
   ...autocompleteScopeI18n['nl'],
   ...chatExchangeI18n['nl'],
+  ...pinnedRowI18n['nl'],
   ...integrateConflictI18n['nl'],
   ...workflowsI18n['nl'],
   ...workflowsPanelI18n['nl'],
@@ -368,6 +376,7 @@ export const dict: LocaleDictionary = {
   'chat.message.context.codeCommentFile': 'Opmerking bij {file}',
   'chat.message.context.chatQuote': 'Geciteerd uit een eerder bericht',
   'chat.message.context.showQuoteSource': 'Tonen in het oorspronkelijke bericht',
+  'chat.message.context.jumpToUserMessage': 'Ga naar het bericht van de gebruiker',
   'chat.message.context.fileQuote': 'Selectie uit {file}',
   'chat.chatInput.chatQuoteContextRemove': 'Chatcitaties verwijderen',
   'chat.chatInput.contextPreview.edit': 'Reactie bewerken',
@@ -678,6 +687,8 @@ export const dict: LocaleDictionary = {
   'sessions.scheduledTasks.editor.targetHint': 'Wacht in de berichtenwachtrij tot de sessie niet actief is. Standaardwaarden behouden de selectie van de doelsessie.',
   'sessions.scheduledTasks.editor.targetLoadFailed': 'Kan de sessies van dit project niet laden.',
   'sessions.scheduledTasks.editor.targetRetry': 'Opnieuw proberen',
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': 'Kan de modellen en agents voor Gesprekken niet laden.',
+  'sessions.scheduledTasks.editor.projectRemoved': 'Dit project is verwijderd, dus de modellen en agents ervan kunnen niet worden geladen.',
   'sessions.scheduledTasks.editor.targetRequired': 'Selecteer een doelsessie.',
   'sessions.scheduledTasks.editor.target.search': 'Sessies zoeken',
   'sessions.scheduledTasks.editor.target.empty': 'Dit project heeft geen sessies.',
@@ -1285,6 +1296,7 @@ export const dict: LocaleDictionary = {
   'gitView.history.renderDiffAnyway': 'Toch weergeven',
   'gitView.history.title': 'Geschiedenis',
   'gitView.history.refresh': 'Vernieuwen',
+  'gitView.list.title': 'Lijst',
   'gitView.graph.title': 'Grafiek',
   'gitView.integrate.checking': 'Controleren…',
   'gitView.integrate.cherryPickAbortedToast': 'Cherry-pick afgebroken',
@@ -3084,6 +3096,8 @@ export const dict: LocaleDictionary = {
   'chat.modelControls.customPrompt': 'Aangepaste prompt',
   'chat.modelControls.selectModel': 'Model kiezen',
   'chat.modelControls.thinking': 'Denken',
+  'chat.modelControls.copyId': 'Model-ID kopiëren',
+  'chat.modelControls.idCopied': 'Model-ID gekopieerd',
   'chat.modelControls.inheritedVariantTooltip': 'Denken: {variant}, standaard voor dit model',
   'chat.modelControls.rememberedVariantTooltip': 'Denken: {variant}, laatst gebruikt met dit model',
   'chat.modelControls.default': 'Standaard',
@@ -3859,14 +3873,11 @@ export const dict: LocaleDictionary = {
   'chat.workStatus.subagent.needsPermission': 'heeft toestemming nodig',
   'chat.workStatus.subagent.askedQuestion': 'heeft een vraag gesteld',
   'chat.workStatus.section.contextBreakdown': 'Contextbronnen',
-  'chat.workStatus.breakdown.skills': 'Skills',
   'chat.workStatus.breakdown.pinnedNote': 'notitie',
   'chat.workStatus.breakdown.unpin': 'Uit context halen',
   'chat.workStatus.breakdown.pinnedPlan': 'plan',
-  'chat.workStatus.breakdown.memory': 'Agentgeheugen',
   'chat.workStatus.breakdown.pinnedKnowledgeSingle': '{count} vastgezet',
   'chat.workStatus.breakdown.pinnedKnowledgePlural': '{count} vastgezet',
-  'chat.workStatus.breakdown.mcp': 'MCP-servers',
   'chat.workStatus.action.openChanges': 'Wijzigingen openen',
   'chat.workStatus.action.openGit': 'Git-paneel openen',
   'chat.workStatus.action.openPr': 'Pull request openen',
@@ -4202,6 +4213,7 @@ export const dict: LocaleDictionary = {
   'sessions.scheduledTasks.editor.worktree.hint': 'Elke uitvoering krijgt een eigen worktree en branch.',
   'sessions.scheduledTasks.editor.check.label': 'Alleen uitvoeren als',
   'sessions.scheduledTasks.editor.check.hint': 'Voert deze opdracht vóór elke uitvoering uit in de projectmap. Als die niets uitvoert of eindigt met code 1, wordt de uitvoering overgeslagen. Anders wordt de uitvoer aan de prompt toegevoegd.',
+  'sessions.scheduledTasks.editor.checkOnChange.label': 'Overslaan als de uitvoer niet is veranderd sinds de laatst verzonden prompt',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'Bronbranch',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': 'Worktree na de run opruimen',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': 'De worktree en zijn branch worden verwijderd als de run eindigt.',

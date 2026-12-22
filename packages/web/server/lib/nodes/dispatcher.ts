@@ -10,7 +10,7 @@ import { bodyRouteOf, machinePathFor, translateBody, translateQuery } from './pa
 import { createAnswerRewriter, createLineRewriter } from './answer-rewriter.js';
 import type { AnswerPath } from './answer-rewriter.js';
 import { adaptSessionRecord, isUnderNodesRoot, keyOnNode, parseNodeKey, SESSION_ID_ROUTE } from './paths.js';
-import { classifyNodeRoute, INTERNAL_NODE_REFUSAL, isQuotaLimitReset, isQuotaRoute, machineReadPath, machineUpdatePath } from './policy.js';
+import { classifyNodeRoute, INTERNAL_NODE_REFUSAL, isQuotaLimitReset, isQuotaRoute, machineReadPath, machineUpdatePath, squadArtifactRefusal } from './policy.js';
 import { admittedSessionOf, promptMessageIdOf, VIA_MESSAGE_HEADER } from './push-rule.js';
 import { NODE_ID } from './registry.js';
 import { NODE_QUOTA_CAPABILITY, NODE_QUOTA_LIMIT_RESETS_CAPABILITY, NODE_UPDATE_CAPABILITY } from '../node-self/status.js';
@@ -124,6 +124,8 @@ export const adaptSessionAnswer = (nodeId: string, project: (record: JsonValue) 
   return adapt(payload);
 };
 
+const LATER_PAGES_SNAPSHOT = /^\/api\/openchamber\/render\/later\/?$/i;
+const LATER_PAGES_TIMEOUT_MS = 15_000;
 const STATUS_SNAPSHOT = /^\/api\/sessions\/status\/?$/i;
 const nameMachine = (nodeId: string) => (payload: JsonValue): JsonValue => (isJsonObject(payload) ? { ...payload, machine: nodeId } : payload);
 
@@ -307,6 +309,11 @@ export function createNodeDispatcher({ nodes, sessions, project = (_, record) =>
             answerFailure(res, 400, 'invalid_body', 'This request body is not JSON.');
             return;
           }
+          const blocked = control && isJsonObject(parsed) && squadArtifactRefusal(parsed.action, parsed.input);
+          if (blocked) {
+            answerFailure(res, blocked.status, blocked.code, blocked.message);
+            return;
+          }
           if (control && isJsonObject(parsed) && isJsonObject(parsed.input)
               && (Object.hasOwn(parsed.input, 'remoteOwner') || Object.hasOwn(parsed.input, 'requireSlot'))) {
             answerFailure(res, INTERNAL_NODE_REFUSAL.status, INTERNAL_NODE_REFUSAL.code, INTERNAL_NODE_REFUSAL.message);
@@ -360,6 +367,7 @@ export function createNodeDispatcher({ nodes, sessions, project = (_, record) =>
         body,
         adaptJson,
         rewriteAnswer: answerRewriter(nodeId, url.pathname, logger),
+        timeoutMs: method === 'GET' && LATER_PAGES_SNAPSHOT.test(url.pathname) ? LATER_PAGES_TIMEOUT_MS : undefined,
       });
     })().catch((error) => {
       const failure = describeNodeFailure(error);

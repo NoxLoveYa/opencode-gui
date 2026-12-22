@@ -13,6 +13,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.openchamber.visual.field.attachmentSaveMode': '將附件儲存為檔案',
   'settings.openchamber.visual.field.attachmentSaveMode.none': '不儲存',
@@ -1363,6 +1364,7 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.action.toggle_context_panel_expanded.label': '展開或收合面板',
   'settings.openchamber.keyboardShortcuts.action.add_selection_to_chat.label': '將選取內容加入聊天',
   'settings.openchamber.keyboardShortcuts.action.toggle_sidebar.label': '切換側邊欄',
+  'settings.openchamber.keyboardShortcuts.action.toggle_work_status.label': '切換工作狀態面板',
     'settings.openchamber.keyboardShortcuts.action.switch_session_tab.label': '切換工作階段分頁',
   'settings.openchamber.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.openchamber.keyboardShortcuts.action.switch_context_surface.label': '切換上下文面板介面',
@@ -2174,6 +2176,8 @@ export const settingsDict = {
   'settings.notifications.page.events.subtaskLabel': 'Subagent 完成',
   'settings.notifications.page.events.errorAria': 'Agent 錯誤',
   'settings.notifications.page.events.errorLabel': 'Agent 錯誤',
+  'settings.notifications.page.events.subagentErrorsAria': 'Subagent 錯誤',
+  'settings.notifications.page.events.subagentErrorsLabel': 'Subagent 錯誤',
   'settings.notifications.page.events.questionAria': 'Agent 提問',
   'settings.notifications.page.events.questionLabel': 'Agent 提問',
   'settings.notifications.page.template.title': '通知模板',
@@ -2401,8 +2405,8 @@ export const settingsDict = {
   'settings.openchamber.visual.section.sessionAssistance': '工作階段輔助',
   'settings.openchamber.visual.section.reasoning': '推理',
   'settings.openchamber.visual.field.animatedActivityIndicators': '執行中工作階段的動畫指示器',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': '在執行中的工作階段上顯示動畫加載器',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': '執行中的工作階段會顯示旋轉指示器，而不是靜態狀態圖示。旋轉指示器每秒更新 4 次，比圖示更耗電。即使啟用「減少動態效果」，此動畫仍會播放。',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': '在執行中的工作階段上顯示動態進度標記',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': '執行中的工作階段和專案動作會顯示動態狀態圖示。代理工作時，聊天中的即時狀態文字會呈現流光效果。這些動畫會持續運動，比靜態顯示更耗電。即使啟用「減少動態效果」，這些動畫仍會播放。',
   'settings.openchamber.visual.section.messageAppearance': '訊息外觀',
   'settings.openchamber.visual.section.composer': '輸入框',
   'settings.openchamber.visual.section.userMessageRendering': '使用者訊息渲染',
@@ -2452,6 +2456,9 @@ export const settingsDict = {
   'settings.openchamber.visual.field.chatFontSize': '聊天字體大小',
   'settings.openchamber.visual.field.chatFontSizePercentageAria': '聊天字體大小百分比',
   'settings.openchamber.visual.actions.resetChatFontSizeAria': '重設聊天字體大小',
+  'settings.openchamber.visual.field.chatLineHeight': '聊天行高',
+  'settings.openchamber.visual.field.chatLineHeightPercentageAria': '聊天行高百分比',
+  'settings.openchamber.visual.actions.resetChatLineHeightAria': '重設聊天行高',
   'settings.openchamber.visual.field.terminalFontSize': '終端機字體大小',
   'settings.openchamber.visual.field.terminalShell': '終端機 Shell',
   'settings.openchamber.visual.field.terminalShellAria': '選擇終端機 Shell',
@@ -2495,6 +2502,7 @@ export const settingsDict = {
   'settings.openchamber.visual.field.userMessageRenderingAria': '使用者訊息渲染：{option}',
   'settings.openchamber.visual.field.mermaidRenderingAria': 'Mermaid 渲染：{option}',
   'settings.openchamber.visual.field.diffLayoutAria': '差異佈局：{option}',
+  'settings.openchamber.visual.field.leadModelApproval': '在主導模式下選擇模型前詢問',
   'settings.openchamber.visual.field.sessionRecap': '產生工作階段回顧',
   'settings.openchamber.visual.field.sessionRecapAria': '代理完成後產生回顧',
   'settings.openchamber.visual.field.sessionSuggestion': '產生下一則使用者訊息建議',
@@ -3077,4 +3085,5 @@ export const settingsDict = {
   'settings.agents.sidebar.toast.enableFailed': '無法啟用代理：無法寫入其設定檔',
   'settings.openchamber.keyboardShortcuts.action.search_prompt_history.label': "搜尋提示歷史記錄",
 
+  ...sessionTitleModelSettingsI18n['zh-TW'],
 } as const;

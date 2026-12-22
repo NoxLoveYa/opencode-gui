@@ -28,11 +28,26 @@ const connectToolView = (sessionId: string | null, directory: string | null) => 
     const { signal } = controller;
     let cancelRetry: (() => void) | undefined;
     let delay = 500;
+    let newestRead: AbortController | undefined;
     const loadLater = async () => {
-      const result = await runtimeFetch('/api/openchamber/render/later', { directory, query: { sessionId }, signal });
-      if (!result.ok) return;
-      const snapshot = laterPagesSnapshotSchema.parse(await result.json());
-      if (!signal.aborted) applyLaterPages(snapshot.revision, sessionId, snapshot.pages.filter((p) => p.sessionID === sessionId), true);
+      if (signal.aborted) return;
+      newestRead?.abort();
+      const attempt = new AbortController();
+      newestRead = attempt;
+      const isCurrent = () => attempt === newestRead && !signal.aborted;
+      const abort = () => attempt.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      const cancelDeadline = afterDelay(15_000, abort);
+      try {
+        const result = await runtimeFetch('/api/openchamber/render/later', { directory, query: { sessionId }, signal: attempt.signal });
+        if (!result.ok) throw new Error(`Later pages failed to load (${result.status})`);
+        const snapshot = laterPagesSnapshotSchema.parse(await result.json());
+        if (!isCurrent()) return;
+        applyLaterPages(snapshot.revision, sessionId, snapshot.pages.filter((p) => p.sessionID === sessionId), true);
+      } finally {
+        cancelDeadline();
+        signal.removeEventListener('abort', abort);
+      }
     };
     const machineStatusSchema = hostSessionStatusSnapshotSchema.extend({ machine: z.literal(node) });
     const loadWaitingPages = (stream: AbortSignal) => readWaitingPages(sessionId, directory, async () => {
@@ -117,8 +132,12 @@ const connectToolView = (sessionId: string | null, directory: string | null) => 
       cancelRetry = afterDelay(delay, () => { void connect(); });
       delay = Math.min(delay * 2, 30_000);
     };
+    void loadLater().catch(() => undefined);
     void connect();
-    return () => { controller.abort(); cancelRetry?.(); };
+    return () => {
+      controller.abort();
+      cancelRetry?.();
+    };
 };
 
 export const subscribeNodeToolView = () => {

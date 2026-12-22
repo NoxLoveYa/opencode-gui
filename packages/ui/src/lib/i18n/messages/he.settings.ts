@@ -13,6 +13,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.openchamber.visual.field.attachmentSaveMode': 'שמירת קבצים מצורפים כקבצים',
   'settings.openchamber.visual.field.attachmentSaveMode.none': 'לא לשמור',
@@ -1528,6 +1529,7 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.action.toggle_context_panel_expanded.label': 'הרחבה או כיווץ של החלונית',
   'settings.openchamber.keyboardShortcuts.action.add_selection_to_chat.label': 'הוסף את הבחירה לצ\'אט',
   'settings.openchamber.keyboardShortcuts.action.toggle_sidebar.label': 'הצג/הסתר את סרגל הצד',
+  'settings.openchamber.keyboardShortcuts.action.toggle_work_status.label': 'הצג/הסתר את חלונית מצב העבודה',
   'settings.openchamber.keyboardShortcuts.action.switch_session_tab.label': 'מעבר בין כרטיסיות הפעלה',
   'settings.openchamber.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.openchamber.keyboardShortcuts.action.switch_context_surface.label': 'מעבר בין תצוגות בחלונית ההקשר',
@@ -2328,6 +2330,8 @@ export const settingsDict = {
   'settings.notifications.page.events.subtaskLabel': 'סיום עבודת סוכן המשנה',
   'settings.notifications.page.events.errorAria': 'שגיאות סוכן',
   'settings.notifications.page.events.errorLabel': 'שגיאות סוכן',
+  'settings.notifications.page.events.subagentErrorsAria': 'שגיאות סוכן המשנה',
+  'settings.notifications.page.events.subagentErrorsLabel': 'שגיאות סוכן המשנה',
   'settings.notifications.page.events.questionAria': 'שאלות של הסוכן',
   'settings.notifications.page.events.questionLabel': 'שאלות של הסוכן',
   'settings.notifications.page.template.title': 'תבניות התראה',
@@ -2555,8 +2559,8 @@ export const settingsDict = {
   'settings.openchamber.visual.section.sessionAssistance': 'סיוע בהפעלה',
   'settings.openchamber.visual.section.reasoning': 'חשיבה',
   'settings.openchamber.visual.field.animatedActivityIndicators': 'מחווני ריצה מונפשים',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': 'הצגת סמל טעינה מונפש בהפעלות שרצות',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': 'הפעלות שרצות מציגות סמל טעינה מסתובב במקום סמל המצב הקבוע. הסמל מתעדכן 4 פעמים בשנייה וצורך יותר אנרגיה מהסמל הקבוע. ההנפשה פועלת גם כשהאפשרות Reduce Motion מופעלת.',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': 'הצגת סימן התקדמות מונפש בהפעלות שרצות',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': 'בהפעלות פעילות ובפעולות פרויקט שמתבצעות מוצגים סמלי מצב מונפשים. בזמן שהסוכן עובד, טקסט המצב החי בשיחה מנצנץ. ההנפשות נעות ברציפות וצורכות יותר אנרגיה מרכיבים קבועים. הן פועלות גם כשהאפשרות Reduce Motion מופעלת.',
   'settings.openchamber.visual.section.messageAppearance': 'מראה ההודעות',
   'settings.openchamber.visual.section.composer': 'תיבת הכתיבה',
   'settings.openchamber.visual.section.userMessageRendering': 'הצגת הודעות משתמש',
@@ -2606,6 +2610,9 @@ export const settingsDict = {
   'settings.openchamber.visual.field.chatFontSize': 'גודל גופן הצ׳אט',
   'settings.openchamber.visual.field.chatFontSizePercentageAria': 'אחוז גודל גופן הצ׳אט',
   'settings.openchamber.visual.actions.resetChatFontSizeAria': 'איפוס גודל גופן הצ׳אט',
+  'settings.openchamber.visual.field.chatLineHeight': 'גובה השורה בצ׳אט',
+  'settings.openchamber.visual.field.chatLineHeightPercentageAria': 'אחוז גובה השורה בצ׳אט',
+  'settings.openchamber.visual.actions.resetChatLineHeightAria': 'איפוס גובה השורה בצ׳אט',
   'settings.openchamber.visual.field.terminalFontSize': 'גודל גופן המסוף',
   'settings.openchamber.visual.field.terminalShell': 'מעטפת המסוף',
   'settings.openchamber.visual.field.terminalShellAria': 'בחירת מעטפת המסוף',
@@ -2652,6 +2659,7 @@ export const settingsDict = {
   'settings.openchamber.visual.field.userMessageRenderingAria': 'הצגת הודעות משתמש: {option}',
   'settings.openchamber.visual.field.mermaidRenderingAria': 'הצגת Mermaid: {option}',
   'settings.openchamber.visual.field.diffLayoutAria': 'פריסת הבדלים: {option}',
+  'settings.openchamber.visual.field.leadModelApproval': 'בקשת אישור לפני בחירת מודלים במצב מוביל',
   'settings.openchamber.visual.field.sessionRecap': 'יצירת סיכום הפעלה',
   'settings.openchamber.visual.field.sessionRecapAria': 'יצירת סיכום לאחר שהסוכן מסיים',
   'settings.openchamber.visual.field.sessionSuggestion': 'יצירת הצעה להודעת המשתמש הבאה',
@@ -3047,4 +3055,5 @@ export const settingsDict = {
   ...desktopServerSettingsI18n.he,
   ...mobileAppSettingsI18n.he,
   'settings.openchamber.keyboardShortcuts.action.search_prompt_history.label': "חיפוש בהיסטוריית ההנחיות",
+  ...sessionTitleModelSettingsI18n.he,
 } as const;

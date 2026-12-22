@@ -616,6 +616,8 @@ const AssistanceTab: React.FC = () => {
   const draftStartersVisible = useUIStore((state) => state.draftStartersVisible);
   const setDraftStartersVisible = useUIStore((state) => state.setDraftStartersVisible);
   const sessionRecapEnabled = useUIStore((state) => state.sessionRecapEnabled);
+  const leadModelApprovalEnabled = useUIStore((state) => state.leadModelApprovalEnabled);
+  const leadsAutoCompact = useUIStore((state) => state.leadsAutoCompact);
   const setSessionRecapEnabled = useUIStore((state) => state.setSessionRecapEnabled);
   const sessionSuggestionEnabled = useUIStore((state) => state.sessionSuggestionEnabled);
   const setSessionSuggestionEnabled = useUIStore((state) => state.setSessionSuggestionEnabled);
@@ -646,33 +648,62 @@ const AssistanceTab: React.FC = () => {
           ariaLabel={t('settings.openchamber.visual.field.draftStartersVisibleAria')}
           settingsItem="chat.draft-starters-visible"
         />
-        <SettingsCheckboxRow
-          checked={sessionRecapEnabled}
-          onChange={setSessionRecapEnabled}
-          label={t('settings.openchamber.visual.field.sessionRecap')}
-          ariaLabel={t('settings.openchamber.visual.field.sessionRecapAria')}
-          settingsItem="chat.session-recap"
-        />
-        <SettingsCheckboxRow
-          checked={sessionSuggestionEnabled}
-          onChange={setSessionSuggestionEnabled}
-          label={t('settings.openchamber.visual.field.sessionSuggestion')}
-          ariaLabel={t('settings.openchamber.visual.field.sessionSuggestionAria')}
-          settingsItem="chat.session-suggestion"
-        />
         {isVSCode ? null : (
-          <SettingsCheckboxRow
-            checked={jevAvailable && sessionReviewOfferEnabled}
-            onChange={setSessionReviewOfferEnabled}
-            disabled={!jevAvailable}
-            label={t('settings.openchamber.visual.field.sessionReviewOffer')}
-            ariaLabel={t('settings.openchamber.visual.field.sessionReviewOffer')}
-            info={t('settings.openchamber.visual.field.sessionReviewOfferInfo')}
-            footer={<JevAccessNote />}
-            settingsItem="chat.session-review-offer"
-          />
+          <>
+            <SettingsCheckboxRow
+              checked={sessionRecapEnabled}
+              onChange={setSessionRecapEnabled}
+              label={t('settings.openchamber.visual.field.sessionRecap')}
+              ariaLabel={t('settings.openchamber.visual.field.sessionRecapAria')}
+              settingsItem="chat.session-recap"
+            />
+            <SettingsCheckboxRow
+              checked={sessionSuggestionEnabled}
+              onChange={setSessionSuggestionEnabled}
+              label={t('settings.openchamber.visual.field.sessionSuggestion')}
+              ariaLabel={t('settings.openchamber.visual.field.sessionSuggestionAria')}
+              settingsItem="chat.session-suggestion"
+            />
+            <SettingsCheckboxRow
+              checked={jevAvailable && sessionReviewOfferEnabled}
+              onChange={setSessionReviewOfferEnabled}
+              disabled={!jevAvailable}
+              label={t('settings.openchamber.visual.field.sessionReviewOffer')}
+              ariaLabel={t('settings.openchamber.visual.field.sessionReviewOffer')}
+              info={t('settings.openchamber.visual.field.sessionReviewOfferInfo')}
+              footer={<JevAccessNote />}
+              settingsItem="chat.session-review-offer"
+            />
+          </>
         )}
       </SettingsSection>
+
+      {isVSCode ? null : (
+        <SettingsSection
+          title={t('settings.openchamber.visual.section.leads')}
+          settingsItem="chat.leads"
+          contentClassName={SETTINGS_OPTION_STACK_CLASS}
+        >
+          <SettingsCheckboxRow
+            checked={leadModelApprovalEnabled}
+            onChange={(enabled) => useUIStore.setState({ leadModelApprovalEnabled: enabled })}
+            label={t('settings.openchamber.visual.field.leadModelApproval')}
+            ariaLabel={t('settings.openchamber.visual.field.leadModelApproval')}
+            settingsItem="chat.lead-model-approval"
+          />
+          <SettingsCheckboxRow
+            checked={leadsAutoCompact}
+            onChange={(enabled) => {
+              useUIStore.setState({ leadsAutoCompact: enabled });
+              void updateDesktopSettings({ leadsAutoCompact: enabled });
+            }}
+            label={t('settings.openchamber.tools.field.leadCompaction')}
+            info={t('settings.openchamber.tools.field.leadCompactionSummary')}
+            ariaLabel={t('settings.openchamber.tools.field.leadCompactionAria')}
+            settingsItem="sessions.lead-auto-compact"
+          />
+        </SettingsSection>
+      )}
 
       {isVSCode ? null : (
         <SettingsSection

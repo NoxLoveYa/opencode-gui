@@ -1,3 +1,4 @@
+import { tourI18n } from './tour.i18n';
 import type { I18nKey } from './en';
 import { settingsDict } from './ja.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
@@ -41,6 +42,7 @@ import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
 import { soundsI18n } from './sounds.i18n';
 import { usageAccountSourceI18n } from './usage-account-source.i18n';
@@ -72,6 +74,7 @@ import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { squadI18n } from './squad.i18n';
 import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
 import { overviewI18n } from './overview.i18n';
@@ -97,6 +100,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -243,6 +247,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.publish.cancelled': 'push をキャンセルしました。何も送信していません。',
   'gitView.publish.succeeded': 'push しました',
   ...linearIssuePickerI18n.ja,
+  ...tourI18n.ja,
   ...machineWorkI18n.ja,
   ...referencePickerI18n.ja,
   ...repositoryDiscussionsI18n.ja,
@@ -283,6 +288,7 @@ export const dict: Record<I18nKey, string> = {
   ...machineUsageI18n.ja,
   ...openCodeProxyI18n.ja,
   ...workStatusAccountsI18n.ja,
+  ...workStatusLayoutI18n.ja,
   ...compactionSettingsI18n.ja,
   ...soundsI18n.ja,
   ...usageAccountSourceI18n.ja,
@@ -312,6 +318,7 @@ export const dict: Record<I18nKey, string> = {
   ...worktreeArchiveI18n.ja,
   ...operatorChildrenI18n.ja,
   ...leadI18n.ja,
+  ...squadI18n.ja,
   ...syncedItemsI18n.ja,
   ...omniSearchI18n.ja,
   ...overviewI18n.ja,
@@ -337,6 +344,7 @@ export const dict: Record<I18nKey, string> = {
   ...markdownGithubI18n['ja'],
   ...autocompleteScopeI18n['ja'],
   ...chatExchangeI18n['ja'],
+  ...pinnedRowI18n['ja'],
   ...integrateConflictI18n['ja'],
   ...workflowsI18n['ja'],
   ...workflowsPanelI18n['ja'],
@@ -368,6 +376,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': '{file} へのコメント',
   'chat.message.context.chatQuote': '以前のメッセージからの引用',
   'chat.message.context.showQuoteSource': '元のメッセージで表示',
+  'chat.message.context.jumpToUserMessage': 'ユーザーメッセージへ移動',
   'chat.message.context.fileQuote': '{file} からの選択',
   'chat.chatInput.chatQuoteContextRemove': 'チャット引用を削除',
   'chat.chatInput.contextPreview.edit': 'コメントを編集',
@@ -678,6 +687,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetHint': 'セッションがアイドルになるまでメッセージキューで待機します。デフォルトを使用すると対象セッションの選択を維持します。',
   'sessions.scheduledTasks.editor.targetLoadFailed': 'このプロジェクトのセッションを読み込めませんでした。',
   'sessions.scheduledTasks.editor.targetRetry': '再試行',
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': 'チャットのモデルとエージェントを読み込めませんでした。',
+  'sessions.scheduledTasks.editor.projectRemoved': 'このプロジェクトは削除されたため、モデルとエージェントを読み込めません。',
   'sessions.scheduledTasks.editor.targetRequired': '対象セッションを選択してください。',
   'sessions.scheduledTasks.editor.target.search': 'セッションを検索',
   'sessions.scheduledTasks.editor.target.empty': 'このプロジェクトにはセッションがありません。',
@@ -1286,6 +1297,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.history.renderDiffAnyway': 'とにかくレンダリング',
   'gitView.history.title': '履歴',
   'gitView.history.refresh': '更新',
+  'gitView.list.title': 'リスト',
   'gitView.graph.title': 'グラフ',
   'gitView.integrate.checking': '確認中…',
   'gitView.integrate.cherryPickAbortedToast': 'チェリーピックを中止しました',
@@ -3082,6 +3094,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.customPrompt': 'カスタムプロンプト',
   'chat.modelControls.selectModel': 'モデルを選択',
   'chat.modelControls.thinking': '思考',
+  'chat.modelControls.copyId': 'モデルIDをコピー',
+  'chat.modelControls.idCopied': 'モデルIDをコピーしました',
   'chat.modelControls.inheritedVariantTooltip': '思考: {variant}（このモデルのデフォルト）',
   'chat.modelControls.rememberedVariantTooltip': '思考: {variant}（このモデルで最後に使用）',
   'chat.modelControls.default': 'デフォルト',
@@ -3858,14 +3872,11 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.needsPermission': '許可が必要',
   'chat.workStatus.subagent.askedQuestion': '質問があります',
   'chat.workStatus.section.contextBreakdown': 'コンテキストソース',
-  'chat.workStatus.breakdown.skills': 'スキル',
   'chat.workStatus.breakdown.pinnedNote': 'メモ',
   'chat.workStatus.breakdown.unpin': 'コンテキストからピンを外す',
   'chat.workStatus.breakdown.pinnedPlan': 'プラン',
-  'chat.workStatus.breakdown.memory': 'エージェントメモリ',
   'chat.workStatus.breakdown.pinnedKnowledgeSingle': '{count} 件ピン留め',
   'chat.workStatus.breakdown.pinnedKnowledgePlural': '{count} 件ピン留め',
-  'chat.workStatus.breakdown.mcp': 'MCP サーバー',
   'chat.workStatus.action.openChanges': '変更を開く',
   'chat.workStatus.action.openGit': 'Git パネルを開く',
   'chat.workStatus.action.openPr': 'プルリクエストを開く',
@@ -4201,6 +4212,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.worktree.hint': '各実行は専用のワークツリーとブランチを取得します。',
   'sessions.scheduledTasks.editor.check.label': '実行条件',
   'sessions.scheduledTasks.editor.check.hint': '各実行の前に、このコマンドをプロジェクトフォルダーで実行します。何も出力しないか終了コード 1 で終わった場合、その実行はスキップされます。それ以外の場合は、出力がプロンプトに追加されます。',
+  'sessions.scheduledTasks.editor.checkOnChange.label': '前回プロンプトを送信したときから出力が変わっていなければスキップ',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'ソースブランチ',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': '実行後にワークツリーを削除',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': '実行が終わるとワークツリーとブランチは削除されます。',

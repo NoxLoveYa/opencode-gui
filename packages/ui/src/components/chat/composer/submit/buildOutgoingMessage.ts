@@ -54,7 +54,7 @@ export type ComposerContextReference =
     }
     | { kind: 'session'; sessionId: string; title: string; contextText: string; messageId?: string }
     | { kind: 'session-message'; sessionId: string; messageId: string; sessionTitle: string; excerpt: string; contextText: string }
-    | { kind: 'shared-page'; receivedId: string | null; host: string; title: string; opened: boolean; contextText: string };
+    | { kind: 'shared-page'; marker?: string; receivedId: string | null; host: string; title: string; opened: boolean; contextText: string };
 
 export interface ComposerContextInput {
     inlineComments: readonly InlineCommentDraft[];
@@ -208,8 +208,9 @@ export function buildComposerContext(input: ComposerContextInput): QueuedContext
                 break;
             }
             case 'shared-page': {
-                const { receivedId, host, title, opened, contextText } = reference;
-                attach(createContextPart({ kind: 'shared-page', receivedId, host, title, opened }, contextText));
+                const { receivedId, host, title, opened, contextText, marker } = reference;
+                attach(createContextPart({ kind: 'shared-page', receivedId, host, title, opened, marker },
+                    marker ? `${marker}\n${contextText}` : contextText));
                 break;
             }
         }
@@ -240,4 +241,19 @@ export async function expandCommentSnippets(
         const text = await expandText(draft.text).catch(() => draft.text);
         return text === draft.text ? draft : { ...draft, text };
     }));
+}
+
+export async function expandOutgoingPartSnippets(
+    primaryText: string,
+    additionalParts: OutgoingPart[],
+    expandText: (text: string) => Promise<string>,
+    isCurrentRuntime: () => boolean,
+): Promise<string> {
+    if (!isCurrentRuntime()) return primaryText;
+    const expandedPrimary = await expandText(primaryText);
+    for (const part of additionalParts) {
+        if (!isCurrentRuntime()) return expandedPrimary;
+        if (!part.synthetic) part.text = await expandText(part.text);
+    }
+    return expandedPrimary;
 }

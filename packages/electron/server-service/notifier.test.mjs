@@ -7,7 +7,7 @@ import { createNativeNotifier, createPermissionRequest, notifierLine, requestPer
 test('a notification for a session opens that session when clicked', () => {
   const line = notifierLine({ title: ' Agent finished ', body: 'Release notes are ready', sessionId: 'ses_a/b' });
   assert.ok(line.endsWith('\n'));
-  assert.deepEqual(JSON.parse(line), { title: 'Agent finished', body: 'Release notes are ready', url: 'openchamber://session/ses_a%2Fb', tag: 'ses_a/b', id: null, thread: 'ses_a/b', sound: null, silent: false });
+  assert.deepEqual(JSON.parse(line), { title: 'Agent finished', body: 'Release notes are ready', url: 'openchamber://session/ses_a%2Fb?host=local', tag: 'ses_a/b', id: null, thread: 'ses_a/b', sound: null, silent: false });
 });
 
 test('a silent notification carries silent, so the helper does not fall back to the default sound', () => {
@@ -17,6 +17,11 @@ test('a silent notification carries silent, so the helper does not fall back to 
 
 test('a question of a run without a session opens that run in its folder when clicked', () => {
   assert.equal(JSON.parse(notifierLine({ title: 'Input needed', workflowRunId: 'wf_1', directory: '/work/app' })).url, 'openchamber://workflow-run/wf_1?dir=%2Fwork%2Fapp&host=local');
+});
+
+test('an extension notification opens that extension on the local host and rejects invalid ids', () => {
+  assert.equal(JSON.parse(notifierLine({ title: 'Codex Forecast: Reset soon', guestId: 'codex-forecast' })).url, 'openchamber://extension/codex-forecast?host=local');
+  assert.equal(JSON.parse(notifierLine({ title: 'Invalid', guestId: 'NotKebab' })).url, null);
 });
 
 test('a notification without a session or title still has a title and opens nothing', () => {
@@ -81,7 +86,7 @@ test('a pull request notification shown without the app links by an id the serve
 });
 
 test('a reply notification shown without the app opens its session at that message', () => {
-  assert.equal(JSON.parse(notifierLine({ title: 'Reply', sessionId: 'ses_1', messageId: 'msg 9' })).url, 'openchamber://session/ses_1?message=msg%209');
+  assert.equal(JSON.parse(notifierLine({ title: 'Reply', sessionId: 'ses_1', messageId: 'msg 9' })).url, 'openchamber://session/ses_1?host=local&message=msg%209');
 });
 
 test('asking for notification permission reports what macOS answered, and an unreadable answer as unknown', { skip: process.platform === 'win32' }, async (t) => {

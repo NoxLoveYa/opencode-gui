@@ -11,7 +11,10 @@ export interface WorkflowSessionClient {
     create(input?: WorkflowSessionCreateInput): ReturnType<SessionApi['create']>;
   };
   message: ReturnType<typeof OpenCode.make>['message'];
+  plugin: ReturnType<typeof OpenCode.make>['plugin'];
   agent: Pick<ReturnType<typeof OpenCode.make>['agent'], 'get' | 'list'>;
+  shell: Pick<ReturnType<typeof OpenCode.make>['shell'], 'remove'>;
+  experimental: { job: Pick<ReturnType<typeof OpenCode.make>['experimental']['job'], 'cancel'> };
 }
 
 export type WorkflowClientFactory = (options: Parameters<typeof OpenCode.make>[0]) => WorkflowSessionClient;

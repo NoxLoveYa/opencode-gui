@@ -17,10 +17,11 @@ import { z } from 'zod';
 import type { PinCopy } from './contracts.js';
 
 import { UI_BLOCKS_ASKING_GUIDANCE, UI_BLOCKS_GUIDANCE } from './ui-blocks-guidance.js';
-import { LEAD_GUIDANCE, leadBriefEntry } from '../session-lead/guidance.js';
+import { leadBriefEntry, leadGuidance } from '../session-lead/guidance.js';
 import { readLead } from '../session-lead/metadata.js';
 import { createKeyedSerializer } from '../fs/text-write.js';
 import { isActionDenied } from '../opencode/permission-rules.js';
+import { workerGuidance, workerLink } from '../pools/worker-policy.js';
 
 const pinCopies = z.array(z.object({ kind: z.enum(['note', 'plan']), id: z.string(), body: z.string(), title: z.string() }));
 const PINS_METADATA_KEY = 'project_context_pins';
@@ -104,11 +105,11 @@ export const WORK_NAME_GUIDANCE = "Call work.name once the task is clear: up to 
 
 export const WAIT_GUIDANCE = 'Code Mode: JSON.parse openchamber results, check ok before data. Use wait.start only for pending work that will not wake you itself.'
   + ' A background subagent or an ownWork session that reports back wakes you itself, so end your turn at dispatch and wait for that report instead of arming a timer for it.'
-  + ' Check wait.list, register {source:"script",args:{code,minutes,hours}} for one model-free check and wake, then end turn. No polling or recurring model calls; separate automation only on explicit request.';
+  + ' Check wait.list, register {source:"script",args:{code,minutes,hours}} for one model-free check and wake, then end turn. No polling or recurring model calls. A recurring check for a duty the user gave you: schedule.create with a check command, which wakes you only on a finding.';
 
 export const DISPATCH_GUIDANCE = 'Small tasks: subagent tool. New chat for user interaction: session.create without ownWork. Delegate for your own result (even if user requested): nested ownership only from session.create with ownWork: true.'
   + ' Find existing sessions by title via session.list. For a result from session.send or session.fork, pass returnResult: true with the prompt.'
-  + ' Background subagents and ownWork results wake you. Keep immediate delivery unless noisy (watch.start childIds, mode batch/overview, minutes; watch.read for detail). Only for explicitly requested standing teams: pool.create with approved models, verify pool.result evidence.';
+  + ' Background subagents and ownWork results wake you. Keep immediate delivery unless noisy (watch.start childIds, minutes; watch.read for detail). Many similar tasks or a standing group sharing resources: weigh squad.create within the approved models, verify squad.result evidence.';
 
 export const WAKE_REPLY_GUIDANCE = 'After a background or session wake, say in your final reply what changed since your last one and repeat outstanding questions, decisions and user steps. Do not recap earlier findings.';
 
@@ -245,7 +246,7 @@ export const buildKnowledgeEntries = ({ notes, plans, memory, linking = false, n
     entries[KNOWLEDGE_ENTRY_KEYS.lead] = '';
     entries[KNOWLEDGE_ENTRY_KEYS.leadBrief] = '';
   } else if (lead) {
-    entries[KNOWLEDGE_ENTRY_KEYS.lead] = LEAD_GUIDANCE;
+    entries[KNOWLEDGE_ENTRY_KEYS.lead] = leadGuidance(lead.modelApproval);
     if (lead.brief !== undefined) entries[KNOWLEDGE_ENTRY_KEYS.leadBrief] = leadBriefEntry(lead.brief);
   }
   return entries;
@@ -271,6 +272,7 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
     isMachineWorkAvailable = async () => false,
     readExtensionInstructions = async () => '',
     readLeadBrief = null,
+    isLeadModelApprovalEnabled,
     readSessionMetadata = null,
     persistSessionMetadata = null,
     instructionEntries = null,
@@ -393,17 +395,19 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
 
     let notes: KnowledgeSummary['notes'] = [];
     let plans: KnowledgeSummary['plans'] = [];
-    try {
+    let unreadablePlans: string[] = [];
+    if (pins.notes.length > 0 || pins.plans.length > 0) {
       const context = await projectContextRuntime.readContext(projectId);
       const noteIds = new Set(pins.notes);
       const planIds = new Set(pins.plans);
       notes = (context.notes || []).filter((note) => noteIds.has(note.id))
-        .map((note) => ({ id: note.id, body: note.body }));
+        .map((note) => ({ id: note.id, body: note.body, origin: note.origin ?? null }));
       plans = (context.plans || []).filter((plan) => planIds.has(plan.id))
         .map((plan) => ({ id: plan.id, title: plan.title }));
-    } catch {
-      notes = [];
-      plans = [];
+      if (context.sharedPlansError) {
+        const readable = new Set(plans.map((plan) => plan.id));
+        unreadablePlans = pins.plans.filter((id) => !readable.has(id));
+      }
     }
 
     let memory = { global: 0, project: 0 };
@@ -422,12 +426,13 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
       }
     }
 
-    return { notes, plans, memory };
+    const summary: KnowledgeSummary = { notes, plans, memory };
+    if (unreadablePlans.length > 0) summary.unreadablePlans = unreadablePlans;
+    return summary;
   };
 
   const collectSummaryForSession = async (sessionId: string, directory: string) => {
-    const session = await readStoredSession(sessionId).catch(() => null);
-    const pins = readPins(session);
+    const pins = readPins(readSessionMetadata ? await readStoredSession(sessionId) : null);
     const summary = await collectSummary(directory, pins);
     for (const copy of pins.copies ?? []) {
       if (copy.kind === 'note') summary.notes.push({ id: copy.id, body: copy.body });
@@ -447,7 +452,13 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
         extensions: await readExtensionInstructions(directory).catch(() => null) ?? undefined,
         lead: await readLeadContext(sessionId, session),
       });
-      if (toolHost === null) {
+      if (workerLink(session?.metadata)) {
+        for (const key of TOOL_ENTRY_KEYS) {
+          if (key !== KNOWLEDGE_ENTRY_KEYS.checkout && key !== KNOWLEDGE_ENTRY_KEYS.memory &&
+              key !== KNOWLEDGE_ENTRY_KEYS.memoryRules && key !== KNOWLEDGE_ENTRY_KEYS.actions) entries[key] = '';
+        }
+        entries[KNOWLEDGE_ENTRY_KEYS.guidance] = workerGuidance;
+      } else if (toolHost === null) {
         for (const key of TOOL_ENTRY_KEYS) delete entries[key];
       }
       const current = await instructionEntries.list?.(sessionId, directory).catch(() => undefined);
@@ -469,8 +480,11 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
   const readLeadContext = async (sessionId: string, session: { metadata: SessionMetadata | undefined } | null): Promise<KnowledgeInput['lead'] | undefined> => {
     if (!session) return undefined;
     if (!readLead(session.metadata)) return null;
-    if (!readLeadBrief) return { brief: undefined };
-    return { brief: await readLeadBrief(sessionId).catch(() => undefined) };
+    const [brief, modelApproval] = await Promise.all([
+      readLeadBrief?.(sessionId).catch(() => undefined),
+      isLeadModelApprovalEnabled?.() ?? true,
+    ]);
+    return { brief, modelApproval };
   };
 
   const syncLeadBrief = async (sessionId: string, directory: string, brief: string) => {

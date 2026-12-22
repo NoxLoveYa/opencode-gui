@@ -13,6 +13,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.openchamber.visual.field.attachmentSaveMode': 'Guardar adjuntos como archivos',
   'settings.openchamber.visual.field.attachmentSaveMode.none': 'No guardar',
@@ -1496,6 +1497,7 @@ export const settingsDict = {
   "settings.openchamber.keyboardShortcuts.action.toggle_context_panel_expanded.label": "Expandir o contraer panel",
   "settings.openchamber.keyboardShortcuts.action.add_selection_to_chat.label": "Agregar selección al chat",
   "settings.openchamber.keyboardShortcuts.action.toggle_sidebar.label": "Mostrar u ocultar barra lateral",
+  "settings.openchamber.keyboardShortcuts.action.toggle_work_status.label": "Mostrar u ocultar el panel de estado del trabajo",
     "settings.openchamber.keyboardShortcuts.action.switch_session_tab.label": "Cambiar pestaña de sesión",
   "settings.openchamber.keyboardShortcuts.action.switch_session_tab.suffix": " + 1…9",
   "settings.openchamber.keyboardShortcuts.action.switch_context_surface.label": "Cambiar superficie del panel de contexto",
@@ -2307,6 +2309,8 @@ export const settingsDict = {
   "settings.notifications.page.events.subtaskLabel": "Finalización del subagente",
   "settings.notifications.page.events.errorAria": "Errores del agente",
   "settings.notifications.page.events.errorLabel": "Errores del agente",
+  "settings.notifications.page.events.subagentErrorsAria": "Errores de subagentes",
+  "settings.notifications.page.events.subagentErrorsLabel": "Errores de subagentes",
   "settings.notifications.page.events.questionAria": "Preguntas del agente",
   "settings.notifications.page.events.questionLabel": "Preguntas del agente",
   "settings.notifications.page.template.title": "Plantillas de notificaciones",
@@ -2534,8 +2538,8 @@ export const settingsDict = {
   "settings.openchamber.visual.section.sessionAssistance": "Asistencia de sesión",
   "settings.openchamber.visual.section.reasoning": "Razonamiento",
   "settings.openchamber.visual.field.animatedActivityIndicators": "Indicadores de actividad animados",
-  "settings.openchamber.visual.field.animatedActivityIndicatorsAria": "Mostrar un indicador animado en las sesiones en ejecución",
-  "settings.openchamber.visual.field.animatedActivityIndicatorsInfo": "Las sesiones en ejecución muestran un indicador giratorio en lugar de su icono de estado estático. El indicador se actualiza 4 veces por segundo y consume más energía que el icono. Esta animación se reproduce incluso con Reducir movimiento activado.",
+  "settings.openchamber.visual.field.animatedActivityIndicatorsAria": "Mostrar una marca de progreso animada en las sesiones en ejecución",
+  "settings.openchamber.visual.field.animatedActivityIndicatorsInfo": "Las sesiones y las acciones de proyecto en curso muestran iconos de estado animados. Mientras el agente trabaja, el texto de estado en vivo del chat brilla. Estas animaciones se mueven sin parar y consumen más energía que las estáticas. Se reproducen incluso con Reducir movimiento activado.",
   "settings.openchamber.visual.section.messageAppearance": "Apariencia de los mensajes",
   "settings.openchamber.visual.section.composer": "Compositor",
   "settings.openchamber.visual.section.userMessageRendering": "Renderizado de mensajes del usuario",
@@ -2585,6 +2589,9 @@ export const settingsDict = {
   "settings.openchamber.visual.field.chatFontSize": "Tamaño de fuente del chat",
   "settings.openchamber.visual.field.chatFontSizePercentageAria": "Porcentaje del tamaño de fuente del chat",
   "settings.openchamber.visual.actions.resetChatFontSizeAria": "Restablecer tamaño de fuente del chat",
+  "settings.openchamber.visual.field.chatLineHeight": "Interlineado del chat",
+  "settings.openchamber.visual.field.chatLineHeightPercentageAria": "Porcentaje de interlineado del chat",
+  "settings.openchamber.visual.actions.resetChatLineHeightAria": "Restablecer interlineado del chat",
   "settings.openchamber.visual.field.terminalFontSize": "Tamaño de fuente del terminal",
   "settings.openchamber.visual.field.terminalShell": "Shell del terminal",
   "settings.openchamber.visual.field.terminalShellAria": "Seleccionar shell del terminal",
@@ -2628,6 +2635,7 @@ export const settingsDict = {
   "settings.openchamber.visual.field.userMessageRenderingAria": "Renderizado de mensajes del usuario: {option}",
   "settings.openchamber.visual.field.mermaidRenderingAria": "Renderizado de Mermaid: {option}",
   "settings.openchamber.visual.field.diffLayoutAria": "Diseño de comparación: {option}",
+  "settings.openchamber.visual.field.leadModelApproval": "Preguntar antes de elegir modelos en modo Lead",
   "settings.openchamber.visual.field.sessionRecap": "Generar resumen de sesión",
   "settings.openchamber.visual.field.sessionRecapAria": "Generar un resumen cuando el agente termina",
   "settings.openchamber.visual.field.sessionSuggestion": "Generar sugerencia del próximo mensaje del usuario",
@@ -3077,4 +3085,5 @@ export const settingsDict = {
   'settings.agents.sidebar.toast.enableFailed': 'No se pudo activar el agente: no se pudo escribir su archivo de configuración',
   'settings.openchamber.keyboardShortcuts.action.search_prompt_history.label': "Buscar en el historial de indicaciones",
 
+  ...sessionTitleModelSettingsI18n.es,
 } as const;

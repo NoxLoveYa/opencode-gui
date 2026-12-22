@@ -13,6 +13,7 @@ import { firstPartyIntegrationsI18n } from './first-party-integrations.i18n';
 import { thirdPartyIntegrationI18n } from './third-party-integrations.i18n';
 import { extensionCatalogI18n } from './extension-catalog.i18n';
 import { extensionPowersI18n } from './extension-powers.i18n';
+import { sessionTitleModelSettingsI18n } from './session-title-model-settings.i18n';
 export const settingsDict = {
   'settings.openchamber.visual.field.attachmentSaveMode': '첨부 항목을 파일로 저장',
   'settings.openchamber.visual.field.attachmentSaveMode.none': '저장하지 않음',
@@ -1496,6 +1497,7 @@ export const settingsDict = {
   'settings.openchamber.keyboardShortcuts.action.toggle_context_panel_expanded.label': '패널 펼치기/접기',
   'settings.openchamber.keyboardShortcuts.action.add_selection_to_chat.label': '선택 내용을 채팅에 추가',
   'settings.openchamber.keyboardShortcuts.action.toggle_sidebar.label': '사이드바 토글',
+  'settings.openchamber.keyboardShortcuts.action.toggle_work_status.label': '작업 상태 패널 전환',
     'settings.openchamber.keyboardShortcuts.action.switch_session_tab.label': '세션 탭 전환',
   'settings.openchamber.keyboardShortcuts.action.switch_session_tab.suffix': ' + 1…9',
   'settings.openchamber.keyboardShortcuts.action.switch_context_surface.label': '컨텍스트 패널 서피스 전환',
@@ -2307,6 +2309,8 @@ export const settingsDict = {
   'settings.notifications.page.events.subtaskLabel': '서브에이전트 완료',
   'settings.notifications.page.events.errorAria': '에이전트 오류',
   'settings.notifications.page.events.errorLabel': '에이전트 오류',
+  'settings.notifications.page.events.subagentErrorsAria': '서브에이전트 오류',
+  'settings.notifications.page.events.subagentErrorsLabel': '서브에이전트 오류',
   'settings.notifications.page.events.questionAria': '에이전트 질문',
   'settings.notifications.page.events.questionLabel': '에이전트 질문',
   'settings.notifications.page.template.title': '알림 템플릿',
@@ -2534,8 +2538,8 @@ export const settingsDict = {
   'settings.openchamber.visual.section.sessionAssistance': '세션 지원',
   'settings.openchamber.visual.section.reasoning': '추론',
   'settings.openchamber.visual.field.animatedActivityIndicators': '실행 중 세션 표시기 애니메이션',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': '실행 중인 세션에 애니메이션 스피너 표시',
-  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': '실행 중인 세션은 정적 상태 아이콘 대신 스피너를 표시합니다. 스피너는 초당 4회 갱신되며 아이콘보다 더 많은 전력을 사용합니다. 이 애니메이션은 동작 줄이기가 켜져 있어도 재생됩니다.',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsAria': '실행 중인 세션에 움직이는 진행 표시 보여주기',
+  'settings.openchamber.visual.field.animatedActivityIndicatorsInfo': '실행 중인 세션과 프로젝트 작업에는 움직이는 상태 아이콘이 표시됩니다. 에이전트가 작업하는 동안 채팅의 실시간 상태 텍스트가 반짝입니다. 이 애니메이션은 계속 움직이며 정적인 표시보다 더 많은 전력을 사용합니다. 동작 줄이기가 켜져 있어도 재생됩니다.',
   'settings.openchamber.visual.section.messageAppearance': '메시지 모양',
   'settings.openchamber.visual.section.composer': '입력창',
   'settings.openchamber.visual.section.userMessageRendering': '사용자 메시지 렌더링',
@@ -2585,6 +2589,9 @@ export const settingsDict = {
   'settings.openchamber.visual.field.chatFontSize': '채팅 폰트 크기',
   'settings.openchamber.visual.field.chatFontSizePercentageAria': '채팅 폰트 크기 비율',
   'settings.openchamber.visual.actions.resetChatFontSizeAria': '채팅 폰트 크기 초기화',
+  'settings.openchamber.visual.field.chatLineHeight': '채팅 줄 간격',
+  'settings.openchamber.visual.field.chatLineHeightPercentageAria': '채팅 줄 간격 비율',
+  'settings.openchamber.visual.actions.resetChatLineHeightAria': '채팅 줄 간격 초기화',
   'settings.openchamber.visual.field.terminalFontSize': '터미널 폰트 크기',
   'settings.openchamber.visual.field.terminalShell': '터미널 셸',
   'settings.openchamber.visual.field.terminalShellAria': '터미널 셸 선택',
@@ -2628,6 +2635,7 @@ export const settingsDict = {
   'settings.openchamber.visual.field.userMessageRenderingAria': '사용자 메시지 렌더링: {option}',
   'settings.openchamber.visual.field.mermaidRenderingAria': 'Mermaid 렌더링: {option}',
   'settings.openchamber.visual.field.diffLayoutAria': 'Diff 레이아웃: {option}',
+  'settings.openchamber.visual.field.leadModelApproval': '리드 모드에서 모델을 선택하기 전에 확인 요청',
   'settings.openchamber.visual.field.sessionRecap': '세션 요약 생성',
   'settings.openchamber.visual.field.sessionRecapAria': '에이전트가 완료되면 요약을 생성합니다',
   'settings.openchamber.visual.field.sessionSuggestion': '다음 사용자 메시지 제안 생성',
@@ -3077,4 +3085,5 @@ export const settingsDict = {
   'settings.agents.sidebar.toast.enableFailed': '에이전트를 활성화하지 못했습니다. 설정 파일에 쓸 수 없습니다',
   'settings.openchamber.keyboardShortcuts.action.search_prompt_history.label': "프롬프트 기록 검색",
 
+  ...sessionTitleModelSettingsI18n.ko,
 } as const;

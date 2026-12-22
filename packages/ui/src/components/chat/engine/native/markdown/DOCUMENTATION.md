@@ -19,6 +19,10 @@ Preview, file and other Markdown surfaces keep `MarkdownContent`.
 - Native and React Markdown share Streamdown's repair, split, cached parser and
   plugins. HAST nodes returned by the cache are read-only. Math is rendered
   from the post-sanitizer KaTeX tree with MathML and SVG namespaces.
+- The classes in `markdownDom.ts` match what Streamdown's own components
+  produce, including its class merge, which drops a heading's margins next to
+  `sr-only`. `nativeMarkdown.parity.test.tsx` compares both trees, so run it
+  after a Streamdown bump.
 - File confirmations and code highlighting have the lifetime of a block and the
   current runtime. Async completions cannot change a replaced block or open a
   file after an inline tap target was removed. The view delegates navigation
@@ -30,6 +34,14 @@ Preview, file and other Markdown surfaces keep `MarkdownContent`.
   without changing the accessible button or mounting another component.
 
 ## Decisions
+
+### Why the insertion point is looked up only for a newly visible block
+
+Streamdown can revise earlier blocks as a link definition or footnote arrives.
+The view compares each source, but unchanged and rebuilt visible blocks already
+have their wrapper in place. Reading `nextSibling` for every wrapper on each
+update is unnecessary. Only a formerly invisible block between existing blocks
+needs an anchor, and its nearest visible predecessor may be several blocks back.
 
 ### Why reuse the patched Streamdown compiler
 
