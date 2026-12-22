@@ -24,14 +24,19 @@ test('production updater feed is immutable GitHub configuration', () => {
   assert.equal(Object.isFrozen(PRODUCTION_UPDATER_FEED), true);
   assert.deepEqual(PRODUCTION_UPDATER_FEED, {
     provider: 'github',
-    owner: 'openchamber',
-    repo: 'openchamber',
+    owner: 'NoxLoveYa',
+    repo: 'opencode-gui',
   });
+});
+
+test('no update feed points at upstream', () => {
+  const feeds = [PRODUCTION_UPDATER_FEED, CANARY_UPDATER_FEED, STABLE_MIRROR_UPDATER_FEED, CANARY_MIRROR_UPDATER_FEED];
+  assert.doesNotMatch(JSON.stringify(feeds), /openchamber\/openchamber|"openchamber"|openchamber\.dev/);
 });
 
 test('the Canary channel reads the canary pre-release; on a release build every other stored value is Stable', () => {
   assert.equal(resolveUpdaterFeed({ channel: 'canary' }), CANARY_UPDATER_FEED);
-  assert.equal(CANARY_UPDATER_FEED.url, 'https://github.com/openchamber/openchamber/releases/download/canary/');
+  assert.equal(CANARY_UPDATER_FEED.url, 'https://github.com/NoxLoveYa/opencode-gui/releases/download/canary/');
   assert.equal(resolveUpdaterFeed({ channel: 'stable' }), PRODUCTION_UPDATER_FEED);
   assert.equal(normalizeUpdateChannel('canary', '2.6.1'), 'canary');
   for (const value of ['stable', undefined, null, 'beta', 'Canary', 1]) assert.equal(normalizeUpdateChannel(value, '2.6.1'), 'stable');
@@ -112,7 +117,7 @@ test('both channels read the mirror, and GitHub for an hour after the mirror fai
   assert.equal(resolveUpdaterFeed({ channel: 'canary', source: 'mirror' }), CANARY_MIRROR_UPDATER_FEED);
   assert.equal(resolveUpdaterFeed({ channel: 'stable', source: 'github' }), PRODUCTION_UPDATER_FEED);
   assert.equal(resolveUpdaterFeed({ channel: 'canary', source: 'github' }), CANARY_UPDATER_FEED);
-  assert.equal(STABLE_MIRROR_UPDATER_FEED.url, 'https://downloads.openchamber.dev/desktop/stable/');
-  assert.equal(CANARY_MIRROR_UPDATER_FEED.url, 'https://downloads.openchamber.dev/desktop/canary/');
+  assert.equal(STABLE_MIRROR_UPDATER_FEED.url, 'https://github.com/NoxLoveYa/opencode-gui/releases/latest/download/');
+  assert.equal(CANARY_MIRROR_UPDATER_FEED.url, 'https://github.com/NoxLoveYa/opencode-gui/releases/download/canary/');
   assert.equal(resolveUpdaterFeed({ environment: overrideEnvironment, testBuild: true, channel: 'stable', source: 'mirror' }).url, overrideEnvironment.OPENCHAMBER_UPDATER_E2E_URL);
 });

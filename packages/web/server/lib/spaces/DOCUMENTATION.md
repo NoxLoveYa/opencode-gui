@@ -403,7 +403,7 @@ Contents: `@openchamber/web`, `@opencode/cli`, and `@opencode/plugin` at the ver
 
 The Docker place gets its source at construction, `createDockerPlace({ ..., toolsSource })`.
 
-- `createRegistryToolsSource({ webVersion, openCodeVersion })` asks the registry for exact versions of the three packages. `readHostToolVersions()` reads them from `packages/web/package.json`: the version of `web`, and the version of its `@opencode/client` dependency for OpenCode. A range or a URL is rejected.
+- `createRegistryToolsSource({ webVersion, openCodeVersion })` asks the registry for exact versions of the three packages. `readHostToolVersions()` reads them from `packages/web/package.json`: the version of `web`, and the version of its `@opencode/client` dependency for OpenCode. A range or a URL is rejected. A fork build's `X.Y.Z-fork.N` is read as `X.Y.Z`, because npm has only upstream's releases.
 - `createPackedToolsSource({ webTarballPath, sdkTarballPath, openCodeVersion })` is a development build. Its `package.json` uses `file:` dependencies for both tarballs and `"overrides": { "@openchamber/sdk": "$@openchamber/sdk" }`, so every sdk in the tree is the local one. The tarballs are read and hashed once, when the source is made.
 - Both take an optional `revision`. It changes the key and nothing that gets installed, for the day the same packages must be filled again.
 

@@ -182,7 +182,7 @@ import { attachRendererRecovery, takeSafeStart } from './renderer-recovery.mjs';
 import { initializeMainProcessLog } from './main-process-log.mjs';
 import { openWindowsFolder } from '@openchamber/web/server/lib/fs/windows-shell-open.js';
 import { fetchUpdateNotes } from '@openchamber/web/server/lib/changelog/update-notes.js';
-import { compareVersions } from '@openchamber/web/server/lib/version-order.js';
+import { compareVersions, upstreamVersion } from '@openchamber/web/server/lib/version-order.js';
 import { applyConnectAttemptTimeout } from '@openchamber/web/server/lib/network-defaults.js';
 import { isNetworkAccessBlocked } from '@openchamber/web/server/lib/enterprise-mode.js';
 import { createRemoteHostsPolicy } from './remote-hosts-policy.mjs';
@@ -584,7 +584,7 @@ const remoteHosts = createRemoteHostsPolicy({
   isConfiguredHostUrl: (url) => Boolean(findConfiguredHostForUrl(url)), openExternal: (url) => shell.openExternal(url),
   connectPrompt: (pairing) => connectDeepLinkPrompt(appMenuLocale, pairing),
 });
-const sshManager = remoteHosts.guardSshManager(new ElectronSshManager({ settingsFilePath: settingsFilePath(), appVersion: APP_VERSION, emit: (event, detail) => emitToAllWindows(event, detail), store: desktopMachines.sshStore, onForwardReady: () => askLocalMachines('POST', '/api/openchamber/nodes/link') }));
+const sshManager = remoteHosts.guardSshManager(new ElectronSshManager({ settingsFilePath: settingsFilePath(), appVersion: upstreamVersion(APP_VERSION), emit: (event, detail) => emitToAllWindows(event, detail), store: desktopMachines.sshStore, onForwardReady: () => askLocalMachines('POST', '/api/openchamber/nodes/link') }));
 const openSshForwardForHub = (hostId) => sshManager.readyForwardPort(hostId);
 
 let settingsMutationChain = Promise.resolve();

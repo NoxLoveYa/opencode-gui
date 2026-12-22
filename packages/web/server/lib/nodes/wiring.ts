@@ -63,6 +63,7 @@ import { createPreviewListeners, isOnHubComputer } from './preview-listeners.js'
 import { createDomainPreviews } from './preview-domain.js';
 import { composeSocketAdmission, createNodeSockets } from './sockets.js';
 import { createTerminalAdmission } from '../terminal/socket-upgrade.js';
+import { upstreamVersion } from '../version-order.js';
 import type { TerminalAdmissionOptions } from '../terminal/socket-upgrade.js';
 import { TURN_END_EVENT, admissionPatch, admittedSessionOf, createTurnPushGate, createViaRecorder, deliverOnRemote, deliverOnce, pushNow, viaOf } from './push-rule.js';
 import type { TurnKind, ViaPatch } from './push-rule.js';
@@ -285,7 +286,7 @@ export function createMachinesRuntime<Settings>({ dataDir, pendingWorkflowNodes,
     if (!serverId) throw new Error('This server has no identity yet; try again in a moment');
     return { serverId, label: readServerLabel(), version };
   };
-  const installSpec = () => process.env.OPENCHAMBER_NODE_INSTALL_SPEC?.trim() || `@openchamber/web@${version}`;
+  const installSpec = () => process.env.OPENCHAMBER_NODE_INSTALL_SPEC?.trim() || `@openchamber/web@${upstreamVersion(version)}`;
   const relayClient = { appVersion: version, platform: process.env.OPENCHAMBER_RUNTIME || 'web', beforeDial: (route: RelayRoute) => extension?.beforeRelayDial?.(route) ?? Promise.resolve() };
   const host = createNodesHost({ registry, hubIdentity, controlDirectory: path.join(directory, 'ssh'), installSpec, relayClient, forward: desktopForward, isBlocked: areRemoteMachinesBlocked, satelliteView: (node, status) => satelliteRuntime.views(node, status) });
 

@@ -793,6 +793,34 @@ Add new native capabilities in this order:
 3. Gate privileged commands in main process logic so remote pages cannot access local filesystem or shell capabilities. A command added to `COMMANDS_SAFE_FOR_REMOTE` (`remote-page-policy.mjs`) takes input from, and answers, another server's page: parse what it stores and strip credentials from what it returns (`remote-page-policy.mjs`). Splash colours, for example, end up in the trusted splash page, and `desktop_hosts_get` hands remote pages the host list without tokens or auth headers.
 4. Keep shared UI runtime contracts in `packages/ui` and server/runtime APIs in `packages/web` when the behavior is not inherently native.
 
+## This fork's updates and releases
+
+This fork's desktop app updates only from the [GitHub releases of `NoxLoveYa/opencode-gui`](https://github.com/NoxLoveYa/opencode-gui/releases). All four feeds in `updater-feed.mjs` and `build.publish` point there. Where the next section names `downloads.openchamber.dev` or upstream's releases, read the fork's. The fork has no mirror and publishes no Canary release, so Canary offers nothing. Web, VS Code and mobile update checks stay upstream's.
+
+- **Version**: `X.Y.Z-fork.N`, where `X.Y.Z` is the upstream release the build carries and `N` starts at 1 for each. CI stamps it from the release tag; committed `package.json` versions stay upstream's. Update notes are upstream's `X.Y.Z` notes, and remote hosts and isolated spaces install upstream's `X.Y.Z` from npm.
+- **First install**: builds up to and including `v2.11.1-fork.1` read upstream's feed. Install the first later build by hand, and accept no update in the app before that.
+- **Order**: semver puts `X.Y.Z-fork.N` below `X.Y.Z`, so an app at plain `X.Y.Z` is never offered that release's fork builds.
+- **Windows** (x64, unsigned) updates itself from the newest release's `latest.yml`.
+- **macOS** (arm64, ad-hoc signed) cannot replace itself. No `latest-mac.yml` is published; download the zip from the release.
+- A newest release without a platform's manifest offers that platform nothing, also in the desktop's detached server.
+
+Set up once: upstream's `release.yml` and `vscode-extension.yml` also run on `v*` tags in the fork, and `canary.yml` runs on a schedule. Turn them off:
+
+```sh
+gh workflow disable release.yml -R NoxLoveYa/opencode-gui
+gh workflow disable vscode-extension.yml -R NoxLoveYa/opencode-gui
+gh workflow disable canary.yml -R NoxLoveYa/opencode-gui
+```
+
+To release, keep the release a draft until both builds are attached, because apps see a failed check or no update while the newest release has no `latest.yml`:
+
+1. Tag the commit to build and push the tag: `git tag vX.Y.Z-fork.N <commit>`, then `git push origin vX.Y.Z-fork.N`. `X.Y.Z` must be the version in that commit's `packages/electron/package.json`.
+2. `gh release create vX.Y.Z-fork.N --draft --verify-tag --notes "<notes>" -R NoxLoveYa/opencode-gui`
+3. Run both workflows with the tag and wait for them to succeed (`gh run watch -R NoxLoveYa/opencode-gui`):
+   - `gh workflow run fork-windows-release.yml -f tag=vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui`
+   - `gh workflow run fork-macos-release.yml -f tag=vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui`
+4. `gh release edit vX.Y.Z-fork.N --draft=false --latest -R NoxLoveYa/opencode-gui`
+
 ## Update channels and Canary
 
 The desktop app updates from one of two channels, chosen under Settings → About → Updates and stored as `desktopUpdateChannel` in `settings.json`:

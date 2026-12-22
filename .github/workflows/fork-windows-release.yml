@@ -1,0 +1,103 @@
+name: Fork Windows release build (x64, unsigned)
+
+# Fork-only: builds the unsigned Windows app and attaches the installer and its update
+# manifest to a release. Installed desktop apps update from the newest release's latest.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z-fork.N) to build and attach the app to
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # windows-latest has a Visual Studio this Electron/node-gyp stack does not detect.
+    runs-on: windows-2025
+    env:
+      OPENCHAMBER_TARGET_ARCH: x64
+      ELECTRON_BUILDER_ARCH: x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Every workspace, so the app, its server and the UI agree on the version.
+      - name: Set the version from the tag
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-fork\.[0-9]+$ ]]; then
+            echo "::error::The tag must look like v2.11.2-fork.1"
+            exit 1
+          fi
+          BASE=$(node -p "require('./packages/electron/package.json').version")
+          if [[ "${TAG#v}" != "$BASE"-fork.* ]]; then
+            echo "::error::The tag must carry the committed version $BASE"
+            exit 1
+          fi
+          if ! grep -q "owner: 'NoxLoveYa'" packages/electron/updater-feed.mjs; then
+            echo "::error::This tag still updates from upstream"
+            exit 1
+          fi
+          npm pkg set version="${TAG#v}" \
+            --workspace @openchamber/electron \
+            --workspace @openchamber/web \
+            --workspace @openchamber/ui \
+            --include-workspace-root
+
+      - name: Build web assets
+        working-directory: packages/electron
+        run: bun run build:web-assets
+
+      - name: Prepare bundled OpenCode server
+        working-directory: packages/electron
+        shell: bash
+        run: |
+          bun run prepare:opencode-server
+          bun run verify:opencode-server
+          bun run prepare:ripgrep
+          bun run build:notifier
+
+      - name: Bundle main process
+        working-directory: packages/electron
+        run: bun run bundle:main
+
+      - name: Rebuild native modules
+        working-directory: packages/electron
+        run: node ./scripts/rebuild-native.mjs
+
+      - name: Build installer (x64, unsigned)
+        working-directory: packages/electron
+        shell: bash
+        run: |
+          node ./scripts/package.mjs --win --x64 --publish=never
+          bun run verify:opencode-server:packaged
+
+      # latest.yml goes last: apps are offered the update as soon as it is there.
+      # A re-run removes the old one first, so it never describes a new installer.
+      - name: Attach to release
+        shell: bash
+        working-directory: packages/electron/dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release delete-asset "$TAG" latest.yml --yes -R "$GITHUB_REPOSITORY" || true
+          gh release upload "$TAG" OpenChamber-*-win-x64.exe OpenChamber-*-win-x64.exe.blockmap --clobber -R "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" latest.yml --clobber -R "$GITHUB_REPOSITORY"

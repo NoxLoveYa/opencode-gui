@@ -35,6 +35,8 @@ for (const queued of [true, false]) test(`idle install ${queued ? 'closes' : 'ke
     await act(async () => root.render(<I18nProvider><UpdateDialog {...props} /></I18nProvider>));
     const button = [...document.querySelectorAll('button')].find((item) => item.textContent?.includes('Install when idle'));
     expect(button).toBeDefined();
+    // The desktop app's release link goes to this fork, not upstream.
+    expect(document.querySelector('a[href="https://github.com/NoxLoveYa/opencode-gui/releases/tag/v2.7.3"]')).not.toBeNull();
     await act(async () => { button?.click(); await Promise.resolve(); });
     expect(open).toBe(true);
     await act(async () => { finishQueue(queued); await Promise.resolve(); });

@@ -264,8 +264,8 @@ export const registerOpenChamberRoutes = (app: Application, dependencies: OpenCh
   });
 
   app.get('/api/openchamber/release-notes', async (req, res) => {
-    const { fetchReleaseNotes, VERSION_PATTERN, CANARY_VERSION_PATTERN } = await import('../changelog/update-notes.js');
-    const isVersion = (value: string) => VERSION_PATTERN.test(value) || CANARY_VERSION_PATTERN.test(value);
+    const { fetchReleaseNotes, VERSION_PATTERN, CANARY_VERSION_PATTERN, FORK_VERSION_PATTERN } = await import('../changelog/update-notes.js');
+    const isVersion = (value: string) => [VERSION_PATTERN, CANARY_VERSION_PATTERN, FORK_VERSION_PATTERN].some((pattern) => pattern.test(value));
     const version = String(req.query.version ?? '');
     const since = req.query.since === undefined ? undefined : String(req.query.since);
     if (!isVersion(version) || (since !== undefined && !isVersion(since))) {

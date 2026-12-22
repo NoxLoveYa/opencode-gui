@@ -151,6 +151,7 @@ describe('managed OpenCode config file', () => {
   it.each([
     ['2.6.1', '2.6.1', '2.6.1'],
     ['2.6.2-canary.20261105.7', '2.6.2-canary.20261105.7', '2.6.2'],
+    ['2.6.1-fork.2', '2.6.1', '2.6.1'],
     ['unknown', 'latest', '0.0.0'],
   ])('pins the extension-writing skill to app %s', async (openchamberVersion, sdkVersion, engineFloor) => {
     const { dataDir, runtime } = await createHarness({ settings: {}, openchamberVersion });

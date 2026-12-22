@@ -23,6 +23,9 @@ belongs to `../package-manager.js`.
   identifiers, so dated Canary runs order within a release and before its Stable
   version. Canary notes use the nightly feed with the same Markdown section
   shape as release notes.
+- A fork build `X.Y.Z-fork.N` has no notes of its own: it reads upstream's
+  `X.Y.Z` notes, and two builds of one `X.Y.Z` have no notes between them.
+  `upstreamVersion` (`../version-order.ts`) does the mapping.
 
 ## Decisions
 

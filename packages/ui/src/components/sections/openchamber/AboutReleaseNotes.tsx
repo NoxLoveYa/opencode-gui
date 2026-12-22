@@ -5,6 +5,7 @@ import { fetchReleaseNotes, formatReleaseDate, type ReleaseNotesRelease } from '
 import { ReleaseNotesBody } from '@/components/update/ReleaseNotesBody';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
 import { formatCanaryBuild, parseCanaryVersion } from '@/lib/updateChannel';
+import { FORK_RELEASES_URL, isForkVersion } from '@/lib/forkRelease';
 
 const GITHUB_RELEASES_URL = 'https://github.com/openchamber/openchamber/releases';
 
@@ -86,7 +87,7 @@ export const AboutReleaseNotes: React.FC<AboutReleaseNotesProps> = ({ version, s
       )}
       headerAction={(
         <a
-          href={GITHUB_RELEASES_URL}
+          href={isForkVersion(version) ? FORK_RELEASES_URL : GITHUB_RELEASES_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-1.5 typography-meta text-muted-foreground transition-colors hover:text-foreground"

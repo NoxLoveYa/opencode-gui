@@ -103,6 +103,19 @@ it.each([
   expect(body.skipOnboarding).toBe(expected);
 });
 
+it('serves a fork build the notes of the upstream release it carries', async () => {
+  const entry = { version: '2.11.2', date: '2026-12-20', groups: { new: ['Forks.'], improvements: [], fixes: [], misc: [] } };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ entries: [entry] }) })));
+  try {
+    const { app } = createApp();
+    const { body } = await request(app).get('/api/openchamber/release-notes?version=2.11.2-fork.1').expect(200);
+    expect(body.releases.map((release) => release.version)).toEqual(['2.11.2']);
+    await request(app).get('/api/openchamber/release-notes?version=2.11.2-beta.1').expect(400);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 beforeEach(() => {
   packageManager.checkForUpdates.mockResolvedValue({
     available: true,

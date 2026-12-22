@@ -8,6 +8,7 @@ import { FILLER_PROGRAM } from './tools-filler.js';
 import { requiredFailureProperty as failureProperty } from './failure.js';
 import type { ToolsFile } from './tools-filler.js';
 import { parseJson } from './json.js';
+import { upstreamVersion } from '../version-order.js';
 import type { JsonValue } from './json.js';
 
 export const TOOLS_STAGING_PATH = '/tmp/openchamber-fill';
@@ -59,7 +60,7 @@ export function readHostToolVersions(packageJsonUrl = webPackagePaths.packageJso
   const fields: unknown = Object(manifest);
   const dependencies: unknown = Object(isVersionManifest(fields) ? fields.dependencies : undefined);
   return {
-    webVersion: requireVersion(isVersionManifest(fields) ? fields.version : undefined, '@openchamber/web'),
+    webVersion: upstreamVersion(String(requireVersion(isVersionManifest(fields) ? fields.version : undefined, '@openchamber/web'))),
     openCodeVersion: requireVersion(isVersionDependencies(dependencies) ? dependencies['@opencode/client'] : undefined, 'OpenCode'),
   };
 }

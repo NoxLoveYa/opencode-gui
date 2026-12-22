@@ -16,6 +16,7 @@ import {
 } from './opencode-plugin-options.js';
 import { writePluginSecretBindings, type PluginSecretBinding, type PluginSecretMarker } from './plugin-secret-vault.js';
 import { withGuestCheckoutLock } from './persist.js';
+import { upstreamVersion } from '../version-order.js';
 import type { GuestBlockContribution, OpenCodePluginOptionsObject } from '@openchamber/sdk';
 import type { ManagedPluginEntry } from '../opencode/managed-plugin-config.js';
 import type { GuestRecord } from './contracts.js';
@@ -180,7 +181,7 @@ export const createGuestAgentContext = ({ listGuests, persistPath, instructions,
 const pinAuthoringSkill = (template: string, openchamberVersion = '') => {
   const core = parseOpenChamberVersion(openchamberVersion);
   return template
-    .replaceAll('{{sdkVersion}}', core ? openchamberVersion : 'latest')
+    .replaceAll('{{sdkVersion}}', core ? upstreamVersion(openchamberVersion) : 'latest')
     .replaceAll('{{engineFloor}}', core ? `${core.major}.${core.minor}.${core.patch}` : '0.0.0');
 };
 

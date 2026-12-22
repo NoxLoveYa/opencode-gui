@@ -17,6 +17,7 @@ import { openExternalUrl } from '@/lib/url';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
 import { installWebUpdate, waitForUpdateApplied } from '@/lib/web-update';
 import { formatCanaryBuild, parseCanaryVersion } from '@/lib/updateChannel';
+import { FORK_RELEASES_URL, isForkVersion, upstreamVersion } from '@/lib/forkRelease';
 import { formatReleaseDate, linkReleaseNoteMentions, parseReleaseNotesMarkdown, type ReleaseNotesContent } from '@/components/update/releaseNotes';
 import { ReleaseNotesBody } from '@/components/update/ReleaseNotesBody';
 import { ReleaseIllustration } from '@/components/update/ReleaseIllustration';
@@ -172,9 +173,10 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   const [unwritableDirectory, setUnwritableDirectory] = useState<string | null>(null);
   const [stillRunningVersion, setStillRunningVersion] = useState<string | null>(null);
 
+  const releasesUrl = runtimeType === 'desktop' || isForkVersion(info?.version) ? FORK_RELEASES_URL : GITHUB_RELEASES_URL;
   const releaseUrl = info?.version
-    ? (info.releaseUrl || `${GITHUB_RELEASES_URL}/tag/${parseCanaryVersion(info.version) ? 'canary' : `v${info.version}`}`)
-    : GITHUB_RELEASES_URL;
+    ? (info.releaseUrl || `${releasesUrl}/tag/${parseCanaryVersion(info.version) ? 'canary' : `v${info.version}`}`)
+    : releasesUrl;
   const describeChangeCount = (groups: NotesGroup[]) => {
     const count = groups.reduce((total, group) => total + group.bullets.length, 0);
     return count === 1 ? t('updateDialog.changelog.changeCountSingle') : t('updateDialog.changelog.changeCountPlural', { count });
@@ -317,7 +319,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   }, [info?.body, t]);
 
   const first = changelog?.kind === 'sections' ? changelog.sections[0] : null;
-  const latest = first?.version === info?.version ? first : null;
+  const latest = first && info?.version && first.version === upstreamVersion(info.version) ? first : null;
   const art = latest?.notes?.presentation;
   return (
     <Dialog open={open} onOpenChange={isWebUpdating ? undefined : onOpenChange}>

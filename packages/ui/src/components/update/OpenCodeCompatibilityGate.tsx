@@ -5,6 +5,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Button } from '@/components/ui/button';
 import { DesktopHostSwitcherInline } from '@/components/desktop/DesktopHostSwitcherInline';
 import { useI18n } from '@/lib/i18n';
+import { FORK_RELEASES_URL } from '@/lib/forkRelease';
 import { subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { recoverOpenCode, type OpenCodeCompatibility } from '@/lib/opencode/compatibility';
 import { runCompatibilityCheck, takeCompatibilityCheck, type CompatibilityCheck } from './openCodeCompatibilityCheck';
@@ -123,7 +124,7 @@ export const OpenCodeCompatibilityGate: React.FC<CompatibilityGateProps> = ({ ch
         </div>
         <a
           className="app-region-no-drag mt-6 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-          href={bundled ? 'https://github.com/openchamber/openchamber/releases/latest' : 'https://opencode.ai/download'}
+          href={bundled ? `${FORK_RELEASES_URL}/latest` : 'https://opencode.ai/download'}
           target="_blank"
           rel="noopener noreferrer"
         >

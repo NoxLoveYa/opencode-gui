@@ -1,3 +1,5 @@
+import { upstreamVersion } from '../version-order.js';
+
 type FeedValue = string | number | boolean | null | undefined | FeedValue[] | { [key: string]: FeedValue };
 type GroupKey = 'new' | 'improvements' | 'fixes' | 'sdk' | 'misc';
 
@@ -43,6 +45,10 @@ const GROUPS: [GroupKey, string][] = [
 
 export const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 export const CANARY_VERSION_PATTERN = /^\d+\.\d+\.\d+-canary\.\d+\.\d+$/;
+export const FORK_VERSION_PATTERN = /^\d+\.\d+\.\d+-fork\.\d+$/;
+const notesVersion = <Version>(version: Version) => (
+  FORK_VERSION_PATTERN.test(String(version)) ? upstreamVersion(String(version)) : version
+);
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const text = (value: FeedValue) => (value === null || value === undefined ? null : String(value).trim() || null);
@@ -168,17 +174,21 @@ export async function fetchUpdateNotes<Version>(fromVersion: Version, toVersion:
   const canary = CANARY_VERSION_PATTERN.test(String(toVersion ?? ''));
   const entries = await fetchEntries(canary, options);
   if (!entries) return null;
-  return (canary ? renderCanaryNotes : renderUpdateNotes)(entries, fromVersion, toVersion, compareVersions);
+  const render = canary ? renderCanaryNotes : renderUpdateNotes;
+  return render<string | Version>(entries, notesVersion(fromVersion), notesVersion(toVersion), compareVersions);
 }
 
 export async function fetchReleaseNotes(version: string, since: string | undefined, compareVersions: CompareVersions, options: FetchNotesOptions = {}): Promise<ReleaseNotes[] | null> {
-  const canary = CANARY_VERSION_PATTERN.test(version);
+  const target = upstreamVersion(version);
+  const from = since && upstreamVersion(since);
+  if (since !== version && from === target) return [];
+  const canary = CANARY_VERSION_PATTERN.test(target);
   const entries = await fetchEntries(canary, options);
   if (!entries) return null;
   const parse = canary ? parseCanaryNight : parseRelease;
-  const releases = since && compareVersions(version, since) > 0
-    ? selectBetween(entries, parse, since, version, compareVersions)
-    : entries.map(parse).filter((release): release is ParsedRelease => release !== null && release.version === version);
+  const releases = from && compareVersions(target, from) > 0
+    ? selectBetween(entries, parse, from, target, compareVersions)
+    : entries.map(parse).filter((release): release is ParsedRelease => release !== null && release.version === target);
   return releases.map(({ version: releaseVersion, date, title, intro, groups, presentation }) => ({
     version: releaseVersion,
     date,

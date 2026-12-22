@@ -1,9 +1,23 @@
+import childProcess from 'node:child_process';
 import http from 'node:http';
+import { syncBuiltinESMExports } from 'node:module';
 import { Readable } from 'node:stream';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createNodeEnrollment } from './enroll.js';
+
+// The machine behind `ssh`: `reply` answers each remote command line.
+const withRemoteMachine = async (reply, work) => {
+  const ssh = vi.spyOn(childProcess, 'execFile').mockImplementation((file, args, options, done) => done(null, reply(args.at(-1)), ''));
+  syncBuiltinESMExports();
+  try {
+    await work();
+  } finally {
+    ssh.mockRestore();
+    syncBuiltinESMExports();
+  }
+};
 
 const relayCandidate = { type: 'relay', relayUrl: 'wss://relay.example/ws', serverId: 'srv', hostEncPubJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, priority: 30 };
 const status = (serverId) => ({ v: 1, serverId, name: 'island', version: '9.9.9', platform: 'linux', capabilities: ['node.hub.v1'] });
@@ -54,8 +68,8 @@ const fakeRelay = (allowed) => {
   };
 };
 
-const enrollment = (relay) => createNodeEnrollment({
-  hubIdentity: async () => ({ serverId: 'hub-server', label: 'hub', version: '9.9.9' }),
+const enrollment = (relay, hubVersion = '9.9.9') => createNodeEnrollment({
+  hubIdentity: async () => ({ serverId: 'hub-server', label: 'hub', version: hubVersion }),
   context: { controlDirectory: null, relay },
   installSpec: () => '@openchamber/web',
 });
@@ -63,6 +77,19 @@ const enrollment = (relay) => createNodeEnrollment({
 const linkWith = (candidates) => `openchamber://connect?v=2&p=${Buffer.from(JSON.stringify({ v: 2, pairingId: 'p1', secret: 's1', candidates })).toString('base64url')}`;
 
 describe('enrollment', () => {
+  it('installs nothing on a machine that has the release a fork hub carries', async () => {
+    const commands = [];
+    const reply = (command) => {
+      commands.push(command);
+      if (command.includes('--version')) return '/usr/bin/openchamber\t2.11.2\n';
+      return command.includes('command -v bun') ? '/usr/bin/bun' : 'up';
+    };
+    // The fake machine hands out no pairing link, so enrollment stops right after the install step.
+    await withRemoteMachine(reply, () => expect(enrollment(fakeRelay(false), '2.11.2-fork.1').enroll({ method: 'ssh', destination: 'me@box', port: 3000, command: null, install: true }))
+      .rejects.toMatchObject({ code: 'enroll_failed' }));
+    expect(commands.filter((command) => command.includes('add -g'))).toEqual([]);
+  });
+
   it('redeems once at a working address while an earlier direct address is still silent', async () => {
     const silent = http.createServer(() => undefined);
     await new Promise((resolve) => silent.listen(0, '127.0.0.1', resolve));

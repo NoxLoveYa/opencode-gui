@@ -12,6 +12,7 @@ import { installRemoteOpenChamber, listRemoteOpenChambers, shellQuote, startRemo
 import type { RemoteOpenChamber, RunRemote } from '../ssh/remote-openchamber.js';
 import { ACCOUNT_API_URL_ENV, resolveAccountApiUrl } from '../openchamber-account/endpoint.js';
 import { parseRelayRoute } from './registry.js';
+import { upstreamVersion } from '../version-order.js';
 import type { MachineWindow, NodeEnrollment, NodeRecord, NodeRoute, RelayRoute, WindowSecrets } from './registry.js';
 import { chooseRoute } from './route-choice.js';
 import { windowRoutes } from './windows.js';
@@ -342,7 +343,7 @@ export function createNodeEnrollment({ hubIdentity, context, installSpec }: { hu
 
   const ensureInstalled = async (destination: string, port: number, hub: HubIdentity) => {
     const run: RunRemote = (script) => runSsh(sshArgs(destination, controlDirectory, [], `sh -lc ${shellQuote(script)}`), SSH_INSTALL_TIMEOUT_MS);
-    const pick = (found: RemoteOpenChamber[]) => found.find((candidate) => candidate.version === hub.version) ?? null;
+    const pick = (found: RemoteOpenChamber[]) => found.find((candidate) => upstreamVersion(candidate.version ?? '') === upstreamVersion(hub.version)) ?? null;
     let binary = pick(await listRemoteOpenChambers(run));
     if (!binary) {
       await installRemoteOpenChamber(run, installSpec());

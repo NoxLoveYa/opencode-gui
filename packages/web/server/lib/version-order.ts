@@ -1,5 +1,7 @@
 import type { JsonValue } from './shared/json-values.js';
 
+export const upstreamVersion = (version: string) => version.replace(/-fork\.\d+$/, '');
+
 function parseVersionForComparison(value: JsonValue | undefined) {
   const [normalized = ''] = String(value || '').replace(/^v/, '').split('+');
   const prereleaseIndex = normalized.indexOf('-');

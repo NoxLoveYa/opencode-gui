@@ -251,8 +251,8 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "openchamber",
-      "repo": "openchamber"
+      "owner": "NoxLoveYa",
+      "repo": "opencode-gui"
     }
   }
 }

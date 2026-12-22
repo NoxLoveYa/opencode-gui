@@ -33,6 +33,11 @@ describe('readHostToolVersions', () => {
     expect(versions.openCodeVersion).toMatch(/^\d+\.\d+\.\d+/);
   });
 
+  it('reads a fork build as the upstream release npm has', () => {
+    const manifest = tarball('fork.json', JSON.stringify({ version: '1.25.0-fork.3', dependencies: { '@opencode/client': '1.18.31' } }));
+    expect(readHostToolVersions(pathToFileURL(manifest)).webVersion).toBe('1.25.0');
+  });
+
   it('rejects a manifest whose OpenCode dependency is a range', () => {
     const manifest = tarball('range.json', JSON.stringify({ version: '1.0.0', dependencies: { '@opencode/client': '^1.18.0' } }));
     expect(() => readHostToolVersions(pathToFileURL(manifest))).toThrow(expect.objectContaining({ code: 'invalid_tools_version' }));

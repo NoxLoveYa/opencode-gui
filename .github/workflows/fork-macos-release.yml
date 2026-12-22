@@ -31,6 +31,30 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # Every workspace, so the app, its server and the UI agree on the version.
+      - name: Set the version from the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-fork\.[0-9]+$ ]]; then
+            echo "::error::The tag must look like v2.11.2-fork.1"
+            exit 1
+          fi
+          BASE=$(node -p "require('./packages/electron/package.json').version")
+          if [[ "${TAG#v}" != "$BASE"-fork.* ]]; then
+            echo "::error::The tag must carry the committed version $BASE"
+            exit 1
+          fi
+          if ! grep -q "owner: 'NoxLoveYa'" packages/electron/updater-feed.mjs; then
+            echo "::error::This tag still updates from upstream"
+            exit 1
+          fi
+          npm pkg set version="${TAG#v}" \
+            --workspace @openchamber/electron \
+            --workspace @openchamber/web \
+            --workspace @openchamber/ui \
+            --include-workspace-root
+
       - name: Build app (arm64, unsigned)
         working-directory: packages/electron
         env:
@@ -52,4 +76,6 @@ jobs:
       - name: Attach to release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.tag }}" packages/electron/dist/OpenChamber-*-mac-arm64.zip --clobber -R "${{ github.repository }}"
+          TAG: ${{ inputs.tag }}
+        # No latest-mac.yml: an ad-hoc signed app cannot replace itself, so macOS updates by hand.
+        run: gh release upload "$TAG" packages/electron/dist/OpenChamber-*-mac-arm64.zip --clobber -R "$GITHUB_REPOSITORY"

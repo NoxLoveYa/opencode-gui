@@ -162,6 +162,19 @@ describe('fetchReleaseNotes', () => {
     expect((await fetchReleaseNotes('1.2.2', '1.2.3', compare, { fetch: ok(index) })).map((release) => release.version)).toEqual(['1.2.2']);
   });
 
+  it('reads a fork build as the upstream release it carries', async () => {
+    const options = { fetch: ok(index) };
+    const versions = async (version, since) => (await fetchReleaseNotes(version, since, compareVersions, options)).map((release) => release.version);
+    expect(await versions('1.2.3-fork.1', undefined)).toEqual(['1.2.3']);
+    expect(await versions('1.2.3-fork.1', '1.2.1-fork.2')).toEqual(['1.2.3', '1.2.2']);
+    expect(await versions('1.2.3-fork.2', '1.2.3-fork.1')).toEqual([]);
+    expect(await versions('1.2.3-fork.1', '1.2.3')).toEqual([]);
+    expect(await fetchUpdateNotes('1.2.3-fork.1', '1.2.3-fork.2', compareVersions, options)).toBe(null);
+    const notes = await fetchUpdateNotes('1.2.2-fork.1', '1.2.3-fork.1', compareVersions, options);
+    expect(notes).toMatch(/^## \[1\.2\.3\] /);
+    expect(notes).not.toContain('## [1.2.2]');
+  });
+
   it('tells a release without notes from a source it could not read', async () => {
     expect(await fetchReleaseNotes('9.9.9', undefined, compare, { fetch: ok(index) })).toEqual([]);
     expect(await fetchReleaseNotes('1.2.3', undefined, compare, { fetch: async () => ({ ok: false }) })).toBe(null);

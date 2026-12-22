@@ -2,23 +2,23 @@ import fs from 'node:fs';
 
 export const PRODUCTION_UPDATER_FEED = Object.freeze({
   provider: 'github',
-  owner: 'openchamber',
-  repo: 'openchamber',
+  owner: 'NoxLoveYa',
+  repo: 'opencode-gui',
 });
 
 export const CANARY_UPDATER_FEED = Object.freeze({
   provider: 'generic',
-  url: 'https://github.com/openchamber/openchamber/releases/download/canary/',
+  url: 'https://github.com/NoxLoveYa/opencode-gui/releases/download/canary/',
 });
 
 export const STABLE_MIRROR_UPDATER_FEED = Object.freeze({
   provider: 'generic',
-  url: 'https://downloads.openchamber.dev/desktop/stable/',
+  url: 'https://github.com/NoxLoveYa/opencode-gui/releases/latest/download/',
 });
 
 export const CANARY_MIRROR_UPDATER_FEED = Object.freeze({
   provider: 'generic',
-  url: 'https://downloads.openchamber.dev/desktop/canary/',
+  url: 'https://github.com/NoxLoveYa/opencode-gui/releases/download/canary/',
 });
 
 export const MIRROR_FAILURE_BACKOFF_MS = 60 * 60 * 1000;

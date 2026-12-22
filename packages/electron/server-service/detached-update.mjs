@@ -21,7 +21,7 @@ const feedUrl = (feed) => (feed.provider === 'github'
 
 const readRelease = async (url) => {
   const response = await fetchWithOutboundProxy(url, { signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
   const manifest = await response.text();
   const version = MANIFEST_VERSION_RE.exec(manifest)?.[1];
   if (!version) throw new Error('the release manifest has no version');
@@ -41,6 +41,7 @@ export const checkDetachedDesktopUpdate = async ({
   try {
     release = await readFrom('mirror').catch(() => readFrom('github'));
   } catch (error) {
+    if (error?.status === 404) return { available: false, currentVersion, version: null, body: null, date: null, installBlocked: 'desktop-host' };
     throw new Error(`Unable to check for updates (${error instanceof Error ? error.message : String(error)})`, { cause: error });
   }
   const order = compareVersions(release.version, currentVersion);

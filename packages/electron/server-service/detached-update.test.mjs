@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 
 import { checkDetachedDesktopUpdate } from './detached-update.mjs';
 
-const STABLE_MIRROR = 'https://downloads.openchamber.dev/desktop/stable/';
-const CANARY_MIRROR = 'https://downloads.openchamber.dev/desktop/canary/';
-const STABLE_GITHUB = 'https://github.com/openchamber/openchamber/releases/latest/download/';
-const CANARY_GITHUB = 'https://github.com/openchamber/openchamber/releases/download/canary/';
+const STABLE_MIRROR = 'https://github.com/NoxLoveYa/opencode-gui/releases/latest/download/';
+const CANARY_MIRROR = 'https://github.com/NoxLoveYa/opencode-gui/releases/download/canary/';
+const STABLE_GITHUB = 'https://github.com/NoxLoveYa/opencode-gui/releases/latest/download/';
+const CANARY_GITHUB = 'https://github.com/NoxLoveYa/opencode-gui/releases/download/canary/';
 
 afterEach(() => mock.restore());
 
@@ -63,18 +63,29 @@ test('reads the manifest of the installed platform and architecture', async () =
     ['win32', 'arm64', 'latest-arm64.yml'],
   ]) {
     requests.length = 0;
-    await assert.rejects(checkDetachedDesktopUpdate({ platform, architecture, currentVersion: '2.9.1' }));
+    await checkDetachedDesktopUpdate({ platform, architecture, currentVersion: '2.9.1' });
     assert.deepEqual(requests.map(({ url }) => url), [`${STABLE_MIRROR}${manifest}`, `${STABLE_GITHUB}${manifest}`]);
   }
 });
 
-test('falls back to GitHub, and fails when neither source has a release', async () => {
-  serve({ [`${CANARY_GITHUB}latest-linux.yml`]: '2.10.1-canary.20261219.64' });
-  const canary = await checkDetachedDesktopUpdate({ ...linux, currentVersion: '2.10.0', savedChannel: 'canary' });
-  assert.equal(canary.version, '2.10.1-canary.20261219.64');
+test('falls back to GitHub, and offers nothing when neither source has a manifest', async () => {
+  const requests = serve({});
+  const missing = await checkDetachedDesktopUpdate({ ...linux, currentVersion: '2.10.0', savedChannel: 'canary' });
+  assert.equal(missing.available, false);
+  assert.equal(missing.version, null);
+  assert.equal(requests.length, 2);
+  assert.equal(requests.some(({ url }) => /openchamber\/openchamber|openchamber\.dev/.test(url)), false);
+});
+
+test('any other failure of the last source is a failed check', async () => {
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 500 }));
+  // One failed request is retried against the second source.
+  fetch.mockImplementationOnce(async () => new Response('', { status: 500 }));
+  fetch.mockImplementationOnce(async () => new Response('version: 2.11.0\n'));
+  assert.equal((await checkDetachedDesktopUpdate({ ...linux, currentVersion: '2.10.0' })).version, '2.11.0');
   await assert.rejects(
-    checkDetachedDesktopUpdate({ ...linux, currentVersion: '2.10.0', savedChannel: 'stable' }),
-    /^Error: Unable to check for updates \(HTTP 404\)$/,
+    checkDetachedDesktopUpdate({ ...linux, currentVersion: '2.10.0' }),
+    /^Error: Unable to check for updates \(HTTP 500\)$/,
   );
 });
 
