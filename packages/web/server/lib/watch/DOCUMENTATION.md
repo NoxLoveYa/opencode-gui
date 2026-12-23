@@ -64,7 +64,8 @@ workflow triggers or squad notifications.
   once. A stale asynchronous check cannot advance a changed subscription. Usage
   reads require the usage tool setting and only read the requested provider.
   Thresholds fire on downward crossings. A reset requires a newer reading past
-  the old deadline with a new deadline. An unavailable reading preserves the
+  the old deadline with a new deadline; a reading with the same `fetchedAt` as
+  the last, as a reused Claude reading has, is not newer. An unavailable reading preserves the
   baseline and reports the outage once.
 - A newly committed deferred report sends `openchamber:watch-changed` on the
   existing UI event stream with only the owner session ID. A replay sends

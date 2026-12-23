@@ -13,7 +13,7 @@ vi.mock('./auth.js', async (importOriginal) => ({
 }));
 
 import { setOutboundProxyUrl } from '../../../outbound-proxy.js';
-import { fetchClaudeUsageForToken, fetchQuota, isConfigured, resetClaudeQuotaCache } from './index.js';
+import { fetchClaudeUsageForToken, fetchQuota, forgetClaudeUsage, isConfigured } from './index.js';
 
 const CREDENTIAL = {
   accessToken: 'access-a',
@@ -52,7 +52,7 @@ const errorResponse = (status, headers = {}) => ({
 });
 
 beforeEach(() => {
-  resetClaudeQuotaCache();
+  forgetClaudeUsage();
   credential.mockReturnValue(CREDENTIAL);
   context.mockReturnValue({ configDir: null, error: null });
   connected.mockReturnValue(true);
@@ -63,12 +63,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Moves the clock only: the panel polls every 3 minutes and a payload younger than that is reused. */
+/** Moves the clock only: the panel polls every 3 minutes and reuses a payload under 2.5 minutes old. */
 const clock = () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   return { advance: (ms) => vi.setSystemTime(Date.now() + ms) };
 };
 const PANEL_INTERVAL_MS = 3 * 60_000;
+const REUSE_MS = 150_000;
 
 describe('Claude quota provider', () => {
   it('reports not configured when no credential source has a token', async () => {
@@ -245,30 +246,36 @@ describe('Claude quota provider', () => {
   it('does not call Anthropic again while the rate-limit cooldown is active', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse(PAYLOAD))
-      .mockResolvedValueOnce(errorResponse(429));
+      .mockResolvedValue(errorResponse(429));
     vi.stubGlobal('fetch', fetchMock);
     const time = clock();
 
     await fetchQuota();
     time.advance(PANEL_INTERVAL_MS);
     await fetchQuota();
-    time.advance(PANEL_INTERVAL_MS);
+    time.advance(59_999);
     const cooling = await fetchQuota();
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(cooling.ok).toBe(true);
   });
 
-  it('asks Anthropic again on the next refresh after Retry-After: 0', async () => {
+  it('pauses a login answered Retry-After: 0 for a minute, then asks again', async () => {
     const fresh = { limits: [{ kind: 'session', percent: 40, resets_at: '2026-08-14T19:10:00Z', scope: null }] };
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse(PAYLOAD))
       .mockResolvedValueOnce(errorResponse(429, { 'retry-after': '0' }))
       .mockResolvedValueOnce(jsonResponse(fresh));
     vi.stubGlobal('fetch', fetchMock);
+    const time = clock();
 
     await fetchQuota();
+    time.advance(PANEL_INTERVAL_MS);
     const rateLimited = await fetchQuota();
+    time.advance(59_999);
+    await fetchQuota();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    time.advance(1);
     const next = await fetchQuota();
 
     expect(rateLimited.usage.windows['5h'].usedPercent).toBe(5);
@@ -507,13 +514,13 @@ describe('usage of a saved login', () => {
 describe('the payload shared by the readers of one access token', () => {
   const token = { accessToken: CREDENTIAL.accessToken, expiresAt: Date.now() + 3_600_000 };
 
-  it('serves fetchQuota with no request while a payload the usage guard fetched is under 3 minutes old, and asks again once it is older', async () => {
+  it('serves fetchQuota with no request while a payload the usage guard fetched is under 2.5 minutes old, and asks again once it is older', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
     vi.stubGlobal('fetch', fetchMock);
     const time = clock();
 
     expect((await fetchClaudeUsageForToken(token, { fetchImpl: fetchMock })).ok).toBe(true);
-    time.advance(PANEL_INTERVAL_MS - 1);
+    time.advance(REUSE_MS - 1);
     const reused = await fetchQuota();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(reused.ok).toBe(true);
@@ -524,14 +531,66 @@ describe('the payload shared by the readers of one access token', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('asks Anthropic on every refresh of the panel itself, whatever the age of the payload it fetched', async () => {
+  it('serves the panel its own payload again under 2.5 minutes, dated by the request that made it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
+    vi.stubGlobal('fetch', fetchMock);
+    const time = clock();
+
+    const read = await fetchQuota();
+    time.advance(REUSE_MS - 1);
+    expect((await fetchQuota()).fetchedAt).toBe(read.fetchedAt);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    time.advance(1);
+    expect((await fetchQuota()).fetchedAt).toBe(read.fetchedAt + REUSE_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for a person only once the payload is 30 seconds old, and never during a pause', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
     vi.stubGlobal('fetch', fetchMock);
     const time = clock();
 
     await fetchQuota();
-    time.advance(PANEL_INTERVAL_MS - 1);
-    await fetchQuota();
+    time.advance(29_999);
+    await fetchQuota({ refresh: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    time.advance(1);
+    fetchMock.mockResolvedValue(errorResponse(429));
+    await fetchQuota({ refresh: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    time.advance(59_999);
+    const paused = await fetchQuota({ refresh: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(paused.ok).toBe(true);
+  });
+
+  it('sends one request when the usage guard and the panel read at the same time', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const [guard, panel] = await Promise.all([fetchClaudeUsageForToken(token), fetchQuota()]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(guard).toMatchObject({ ok: true, readAt: panel.fetchedAt });
+    expect(panel.ok).toBe(true);
+  });
+
+  it('reads again for a caller whose request a limit reset overtook, and keeps only the second answer', async () => {
+    const after = { limits: [{ kind: 'session', percent: 0, resets_at: '2026-08-14T19:10:00Z', scope: null }] };
+    let answer;
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValue(jsonResponse(after));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = fetchClaudeUsageForToken(token);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    forgetClaudeUsage();
+    answer(jsonResponse(PAYLOAD));
+
+    expect(await pending).toMatchObject({ ok: true, usage: { windows: { '5h': { usedPercent: 0 } } } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((await fetchQuota()).usage.windows['5h'].usedPercent).toBe(0);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -693,5 +752,55 @@ describe('the rate-limit cooldown of one access token', () => {
 
     expect(result.ok).toBe(true);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the pause after Anthropic refuses a token', () => {
+  const tokenOf = (name) => ({ accessToken: `access-${name}`, expiresAt: Date.now() + 8 * 3_600_000 });
+  const manualClock = () => {
+    let at = Date.now();
+    return { now: () => at, advance: (ms) => { at += ms; } };
+  };
+
+  it('grows 1, 2, 4, 8 and then 10 minutes for refusals in a row, and starts over after a good read', async () => {
+    const time = manualClock();
+    const fetchImpl = vi.fn().mockResolvedValue(errorResponse(429, { 'retry-after': '0' }));
+    const read = () => fetchClaudeUsageForToken(tokenOf('row'), { fetchImpl, now: time.now });
+
+    const minutes = [];
+    for (let refusal = 0; refusal < 6; refusal += 1) {
+      const { retryAfterMs } = await read();
+      minutes.push(retryAfterMs / 60_000);
+      time.advance(retryAfterMs);
+    }
+    expect(minutes).toEqual([1, 2, 4, 8, 10, 10]);
+
+    fetchImpl.mockResolvedValueOnce(jsonResponse(PAYLOAD));
+    expect((await read()).ok).toBe(true);
+    expect((await read()).retryAfterMs).toBe(60_000);
+  });
+
+  it('takes a longer valid Retry-After up to an hour, and its own wait for a shorter or unreadable one', async () => {
+    const waits = {};
+    for (const retryAfter of ['90', '30', '86400', 'soon', '']) {
+      const fetchImpl = vi.fn().mockResolvedValue(errorResponse(429, { 'retry-after': retryAfter }));
+      waits[retryAfter] = (await fetchClaudeUsageForToken(tokenOf(retryAfter || 'none'), { fetchImpl, now: () => 1_000 })).retryAfterMs;
+    }
+
+    expect(waits).toEqual({ 90: 90_000, 30: 60_000, 86400: 3_600_000, soon: 60_000, '': 60_000 });
+  });
+
+  it('is lifted, with the row of refusals, by a used limit reset', async () => {
+    const time = manualClock();
+    const fetchImpl = vi.fn().mockResolvedValue(errorResponse(429));
+    const read = () => fetchClaudeUsageForToken(tokenOf('claimed'), { fetchImpl, now: time.now });
+    await read();
+    time.advance(60_000);
+    expect((await read()).retryAfterMs).toBe(120_000);
+
+    forgetClaudeUsage();
+
+    expect((await read()).retryAfterMs).toBe(60_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 });

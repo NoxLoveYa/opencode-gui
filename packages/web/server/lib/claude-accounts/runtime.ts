@@ -620,17 +620,17 @@ export const createClaudeAccountsRuntime = ({
     const windows = [usage.windows['7d'], ...Object.values(usage.models ?? {}).map((model) => model?.windows?.['7d'])];
     return windows.map(readingOf).reduce<WindowReading | null>((fullest, reading) => (reading && (!fullest || reading.percent > fullest.percent) ? reading : fullest), null);
   };
-  const readingsOf = (usage: ProviderUsage): UsageFetchResult => ({ ok: true, fiveHour: readingOf(usage.windows['5h']), weekly: weeklyReadingOf(usage) });
+  const readingsOf = ({ usage, readAt }: { usage: ProviderUsage; readAt: number }): UsageFetchResult => ({ ok: true, readAt, fiveHour: readingOf(usage.windows['5h']), weekly: weeklyReadingOf(usage) });
 
-  const fetchUsageOf = async (credentialId: string, { live }: { live: boolean }): Promise<UsageFetchResult> => {
+  const fetchUsageOf = async (credentialId: string, { live, maxAgeMs }: { live: boolean; maxAgeMs: number }): Promise<UsageFetchResult> => {
     if (live) {
       const swapper = getServices();
       const before = await swapper.peekLiveAccess();
       if (before.matchedCredentialId !== credentialId || !before.access) return { ok: false, errorKind: 'moved' };
-      const result = await fetchSavedUsage(before.access, { now });
+      const result = await fetchSavedUsage(before.access, { now, maxAgeMs });
       if (!result.ok) return usageFailureOf(result);
       const after = await swapper.peekLive();
-      return after.matchedCredentialId === credentialId ? readingsOf(result.usage) : { ok: false, errorKind: 'moved' };
+      return after.matchedCredentialId === credentialId ? readingsOf(result) : { ok: false, errorKind: 'moved' };
     }
     let saved: StoredLogin | null;
     try {
@@ -640,8 +640,8 @@ export const createClaudeAccountsRuntime = ({
     }
     if (!saved) return { ok: false, errorKind: 'not-saved' };
     const { accessToken } = saved.claudeAiOauth;
-    const result = await fetchSavedUsage({ accessToken, expiresAt: finiteNumber.safeParse(saved.claudeAiOauth.expiresAt).data }, { now });
-    return result.ok ? readingsOf(result.usage) : usageFailureOf(result);
+    const result = await fetchSavedUsage({ accessToken, expiresAt: finiteNumber.safeParse(saved.claudeAiOauth.expiresAt).data }, { now, maxAgeMs });
+    return result.ok ? readingsOf(result) : usageFailureOf(result);
   };
 
   const switchForUsage = async (credentialId: string, { expectLiveCredentialId, activate = true }: { expectLiveCredentialId: SwitchOptions['onlyIfLiveCredentialId']; activate?: boolean }): Promise<{ skipped: boolean }> => {

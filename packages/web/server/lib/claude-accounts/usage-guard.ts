@@ -21,7 +21,7 @@ interface OverWindow extends WindowReading {
 }
 
 export type UsageFetchResult =
-  | { ok: true; fiveHour: WindowReading | null; weekly: WindowReading | null }
+  | { ok: true; readAt?: number; fiveHour: WindowReading | null; weekly: WindowReading | null }
   | { ok: false; errorKind: string; retryAfterMs?: number | undefined; cause?: string | undefined };
 
 export type GuardEvent =
@@ -48,13 +48,11 @@ export interface GuardExhaustion {
 }
 
 export const MIN_FETCH_INTERVAL_MS = 60_000;
-export const NEAR_FETCH_INTERVAL_MS = 20_000;
 const NEAR_MARGIN = 5;
 export const FAR_FETCH_INTERVAL_MS = 3 * 60_000;
 const FAR_MARGIN = 15;
 const MAX_BACKOFF_MS = 10 * 60_000;
 export const LIVE_MAX_BACKOFF_MS = 90_000;
-export const LIVE_RATE_LIMIT_MAX_WAIT_MS = 5 * 60_000;
 export const MAX_LIVE_READING_AGE_MS = 3 * 60_000;
 export const FAR_LIVE_READING_AGE_MS = 10 * 60_000;
 export const EXPIRED_RETRY_MS = 15_000;
@@ -123,10 +121,8 @@ const isFarBelowThreshold = (entry: UsageReading | null | undefined, settings: G
     return !reading || reading.percent <= settings[window.setting] - FAR_MARGIN;
   });
 
-const liveFetchInterval = (entry: UsageReading | null | undefined, settings: GuardSettings): number => {
-  if (isNearThreshold(entry, settings)) return NEAR_FETCH_INTERVAL_MS;
-  return isFarBelowThreshold(entry, settings) ? FAR_FETCH_INTERVAL_MS : MIN_FETCH_INTERVAL_MS;
-};
+const liveFetchInterval = (entry: UsageReading | null | undefined, settings: GuardSettings): number =>
+  (isFarBelowThreshold(entry, settings) ? FAR_FETCH_INTERVAL_MS : MIN_FETCH_INTERVAL_MS);
 
 const liveTrustMs = (entry: UsageReading | null | undefined, settings: GuardSettings): number => (isFarBelowThreshold(entry, settings) ? FAR_LIVE_READING_AGE_MS : MAX_LIVE_READING_AGE_MS);
 
@@ -147,7 +143,7 @@ export interface UsageGuardDependencies {
   isAvailable: () => boolean;
   listAccounts: () => Promise<GuardAccount[]>;
   peekLive: () => Promise<{ credentialId: string | null; unsaved: boolean }>;
-  fetchUsage: (credentialId: string, options: { live: boolean }) => Promise<UsageFetchResult>;
+  fetchUsage: (credentialId: string, options: { live: boolean; maxAgeMs: number }) => Promise<UsageFetchResult>;
   switchTo: (credentialId: string, options: { expectLiveCredentialId: string }) => Promise<{ skipped: boolean }>;
   announce?: (event: GuardEvent) => void;
   loadReadings?: () => Record<string, UsageReading>;
@@ -175,7 +171,7 @@ export const createUsageGuard = ({
   logger = console,
 }: UsageGuardDependencies) => {
   const usage = new Map<string, UsageReading>(Object.entries(loadReadings()));
-  const gates = new Map<string, { nextAt: number; failures: number; expiredStreak: number }>();
+  const gates = new Map<string, { nextAt: number; failures: number; expiredStreak: number; pausedUntil?: number }>();
   let lastSwitchAt = -Infinity;
   let switchFailures = 0;
   let switchRetryAt = 0;
@@ -205,16 +201,19 @@ export const createUsageGuard = ({
     const gate = gates.get(credentialId);
     if (gate && now() < gate.nextAt) return usage.get(credentialId) ?? null;
 
-    const result: UsageFetchResult = await fetchUsage(credentialId, { live })
+    const interval = (entry: UsageReading | null | undefined) => (live ? liveFetchInterval(entry, settings) : MIN_FETCH_INTERVAL_MS);
+    const result: UsageFetchResult = await fetchUsage(credentialId, { live, maxAgeMs: interval(usage.get(credentialId)) })
       .catch((error: Error): UsageFetchResult => ({
         ok: false,
         errorKind: 'network',
         cause: z.string().safeParse(hasErrorCode(error) ? error.code : undefined).data ?? 'threw',
       }));
     const at = now();
+    const paused = !result.ok && result.errorKind === 'rate-limited' ? result.retryAfterMs ?? 0 : 0;
+    const pauseKnown = paused > 0 && (gate?.pausedUntil ?? 0) > at;
     let nextAt: number;
     if (result.ok) {
-      const entry: UsageReading = { fiveHour: result.fiveHour, weekly: result.weekly, readAt: at };
+      const entry: UsageReading = { fiveHour: result.fiveHour, weekly: result.weekly, readAt: result.readAt ?? at };
       usage.set(credentialId, entry);
       if (live && hasData(entry)) unknownSince = null;
       try {
@@ -222,14 +221,14 @@ export const createUsageGuard = ({
       } catch {
         logger.warn('[claude-accounts] usage guard could not keep a reading');
       }
-      nextAt = at + (live ? liveFetchInterval(entry, settings) : MIN_FETCH_INTERVAL_MS);
+      nextAt = entry.readAt + interval(entry);
       gates.set(credentialId, { nextAt, failures: 0, expiredStreak: 0 });
+    } else if (paused > 0) {
+      nextAt = at + Math.min(paused, MIN_FETCH_INTERVAL_MS);
+      gates.set(credentialId, { nextAt, failures: gate?.failures ?? 0, expiredStreak: 0, pausedUntil: at + paused });
     } else if (BACKOFF_KINDS.has(result.errorKind)) {
       const failures = (gate?.failures ?? 0) + 1;
-      const cap = live ? LIVE_MAX_BACKOFF_MS : MAX_BACKOFF_MS;
-      const askedCap = live && result.errorKind === 'rate-limited' ? LIVE_RATE_LIMIT_MAX_WAIT_MS : cap;
-      const wait = Math.max(Math.min(MIN_FETCH_INTERVAL_MS * 2 ** failures, cap), Math.min(result.retryAfterMs ?? 0, askedCap));
-      nextAt = at + wait;
+      nextAt = at + Math.min(MIN_FETCH_INTERVAL_MS * 2 ** failures, live ? LIVE_MAX_BACKOFF_MS : MAX_BACKOFF_MS);
       gates.set(credentialId, { nextAt, failures, expiredStreak: 0 });
     } else {
       const expiredStreak = live && result.errorKind === 'expired' ? (gate?.expiredStreak ?? 0) + 1 : 0;
@@ -240,7 +239,7 @@ export const createUsageGuard = ({
       unknownSince ??= at;
       const asked = result.retryAfterMs !== undefined && Number.isFinite(result.retryAfterMs) ? `, retry-after ${seconds(result.retryAfterMs)}` : '';
       const cause = result.cause ? `, cause ${result.cause}` : '';
-      logger.warn(`[claude-accounts] usage guard could not read the live account's usage: ${result.errorKind}${asked}${cause}, next try in ${seconds(nextAt - at)}`);
+      if (!pauseKnown) logger.warn(`[claude-accounts] usage guard could not read the live account's usage: ${result.errorKind}${asked}${cause}, next try in ${seconds(paused || nextAt - at)}`);
     }
     return usage.get(credentialId) ?? null;
   };
@@ -350,7 +349,7 @@ export const createUsageGuard = ({
       }
       clearUnprotected();
       notice = null;
-      return { outcome: 'below', nextPollMs: isNearThreshold(entry, settings) ? NEAR_FETCH_INTERVAL_MS : undefined };
+      return { outcome: 'below' };
     }
     clearUnprotected();
     const window = over[0];

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchClaudeUsageForToken, resetClaudeQuotaCache } from '../quota/providers/claude/index.js';
+import { fetchClaudeUsageForToken, forgetClaudeUsage } from '../quota/providers/claude/index.js';
 import { createClaudeAccountsRuntime } from './runtime.js';
 import { createClaudeAccountStore } from './store.js';
 import { MANUAL_HOLD_MS, MAX_LIVE_READING_AGE_MS } from './usage-guard.js';
@@ -19,7 +19,7 @@ let configDir;
 
 beforeEach(() => {
   // The real usage reader keeps a rate-limit cooldown per token; the tokens repeat from test to test.
-  resetClaudeQuotaCache();
+  forgetClaudeUsage();
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-usage-guard-'));
   homeDir = path.join(root, 'home');
   dataDir = path.join(root, 'data');

@@ -7,8 +7,9 @@ import { QuotaRouteError } from '../../route-error.js';
 import type { UsageLimitReset } from '../../utils/contracts.js';
 import { CLAUDE_ACCESS_EXPIRED_ERROR, CLAUDE_SESSION_EXPIRED_ERROR, claudeAccessState, findClaudeCredential, isClaudeConnected, readClaudeCredentialContext } from './auth.js';
 import type { ClaudeCredential } from './auth.js';
-import { CLAUDE_COOLDOWN, forgetClaudeUsage } from './index.js';
-import { activeCooldown, startCooldown } from '../../utils/cooldown.js';
+import { claudeUsageEpoch, claudeWindowFullSince, forgetClaudeUsage } from './index.js';
+import { CLAUDE_COOLDOWN, LIMIT_RESETS_KEPT_MS, MANUAL_REUSE_MAX_AGE_MS } from './usage-pacing.js';
+import { activeCooldown, endRefusals, startCooldown } from '../../utils/cooldown.js';
 import { claudeAccountMarkerOf } from '../../utils/account-marker.js';
 import { CLAUDE_CODE_USER_AGENT, CLAUDE_LIMIT_RESETS_URL, claudeGrantToSpendOf, claudeLimitResetsOf, claudeUsagePayloadOf, resetClaudeClientVersionWarning, warnWhenClaudeRefusesClientVersion } from './limit-resets.js';
 
@@ -38,11 +39,11 @@ const unconfirmed = (detail: string) => new QuotaRouteError(502, 'RESET_UNCONFIR
 
 const RATE_LIMITED_ERROR = 'Anthropic is rate limiting requests. Try again in a few minutes.';
 const unsettledClaims = new Map<string, { requestId: string; until: number }>();
-let lastList: { limitResets: UsageLimitReset[]; account: string } | null = null;
+const lists = new Map<string, { limitResets: UsageLimitReset[]; readAt: number }>();
 
 export const resetClaudeLimitResetClaims = () => {
   unsettledClaims.clear();
-  lastList = null;
+  lists.clear();
   resetClaudeClientVersionWarning();
 };
 
@@ -86,29 +87,37 @@ const readResetsPayload = async (credential: ClaudeCredential) =>
   claudeUsagePayloadOf(await answered(await request(CLAUDE_LIMIT_RESETS_URL, credential, READ_TIMEOUT_MS), 'Reading the resets'));
 
 const lastListOf = (account: string) => {
-  if (lastList?.account !== account) return null;
+  const last = lists.get(account);
+  if (!last) return null;
   const now = Date.now();
-  return { ...lastList, limitResets: lastList.limitResets.filter(({ expiresAt }) => expiresAt === null || expiresAt > now) };
+  return { limitResets: last.limitResets.filter(({ expiresAt }) => expiresAt === null || expiresAt > now), account };
 };
 
-export const listClaudeLimitResets = async () => {
+export const listClaudeLimitResets = async ({ refresh = false }: { refresh?: boolean | undefined } = {}): Promise<{ limitResets: UsageLimitReset[]; account: string }> => {
   const credential = await currentCredential();
   const account = claudeAccountMarkerOf(credential);
+  const readAt = lists.get(account)?.readAt;
+  const kept = lastListOf(account);
+  if (kept && readAt !== undefined && Date.now() - readAt < (refresh ? MANUAL_REUSE_MAX_AGE_MS : LIMIT_RESETS_KEPT_MS)
+    && !claudeWindowFullSince(credential.accessToken, readAt)) return kept;
   if (activeCooldown('claude', credential.accessToken)) {
-    const kept = lastListOf(account);
     if (!kept) throw failed(RATE_LIMITED_ERROR);
     return kept;
   }
+  const startedIn = claudeUsageEpoch();
+  const requestedAt = Date.now();
   const response = await request(CLAUDE_LIMIT_RESETS_URL, credential, READ_TIMEOUT_MS);
+  if (startedIn !== claudeUsageEpoch()) return listClaudeLimitResets({ refresh });
   if (response.status === 429) {
     startCooldown('claude', credential.accessToken, response, CLAUDE_COOLDOWN);
-    const kept = lastListOf(account);
     if (kept) return kept;
   }
   const payload = claudeUsagePayloadOf(await answered(response, 'Reading the resets'));
+  endRefusals('claude', credential.accessToken);
   warnWhenClaudeRefusesClientVersion(payload);
-  lastList = { limitResets: claudeLimitResetsOf(payload, Date.now()), account };
-  return lastList;
+  const limitResets = claudeLimitResetsOf(payload, Date.now());
+  lists.set(account, { limitResets, readAt: requestedAt });
+  return { limitResets, account };
 };
 
 export const claimClaudeLimitReset = async (target: { kind: UsageLimitReset['kind']; model?: string | undefined; account: string }) => {
@@ -135,7 +144,7 @@ export const claimClaudeLimitReset = async (target: { kind: UsageLimitReset['kin
     console.error('The Claude limit reset claim got no answer:', error);
   } finally {
     forgetClaudeUsage();
-    lastList = null;
+    lists.clear();
   }
   if (repeated && response?.status === 429) throw unconfirmed(' (rate limited)');
   if (response && [401, 403, 429].includes(response.status)) await answered(response, 'Using the reset');
