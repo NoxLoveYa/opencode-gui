@@ -93,12 +93,14 @@ answer 403 `enterprise_mode`; Use and limit failover stay allowed.
   live account's token comes from the folder the swaps write to (`peekLiveAccess`),
   checked against the login's owner before and after the request; a saved
   account's own token is used as saved, and none is sent once it has ended. Both
-  requests time out after 10 seconds, and a round that has not ended after 45
-  seconds is given up. Usage it cannot read is unknown.
+  requests time out after 15 seconds, and a round that has not ended after 45
+  seconds is given up. Usage it cannot read is unknown. A reading dated after now
+  (the clock was set back) is not current, and the next read does not wait for the
+  clock to catch up.
 - What a reading is worth: a window over its threshold stays over until it ends
   (`resetsAt`, or six hours after the read when the API gave no end), whatever
   the age. A reading that says "under" is trusted for the live account for three
-  minutes, ten when it is 15 or more points below every threshold; after that its
+  minutes, ten and a half when it is 15 or more points below every threshold; after that its
   usage is unknown and the user is told. If it stays
   unknown for three minutes of the guard trying, the guard moves to an account known
   to be under, when there is one (see *Why a usage guard besides failover* and *Why
@@ -266,7 +268,11 @@ round between two reads answers from the last reading and asks Anthropic for
 nothing. A read that is due takes a reading of the token younger than that
 interval, whoever made it (`../quota/DOCUMENTATION.md`, *Claude credential and
 limit semantics*); it keeps the time it was asked for, and the next read is due
-from that time. A failing usage API (5xx, network) doubles the wait, up to ten
+from that time. The age asked for follows the previous reading, so a reading
+taken over that is already older than the interval it calls for itself (the account was far
+below a threshold and is near now) is read again at once. When that second read
+fails, the guard keeps and acts on the first, and the failure backs off like any
+other. A failing usage API (5xx, network) doubles the wait, up to ten
 minutes for a saved account and 90 seconds for the live one. A 429 pauses the
 token for every reader, and the guard waits for the end of that pause: each round
 it asks its own reader again, which sends nothing while the pause runs and
@@ -285,7 +291,7 @@ token with `fetchQuota`, so two readers do not both ask, and the cached answer
 the page shows on a 429 does not hide a guard that is being rate-limited.
 
 The live account is unprotected when its usage is unknown for more than three
-minutes, or ten when its last reading was 15 or more points below every threshold
+minutes, or ten and a half when its last reading was 15 or more points below every threshold
 (the API keeps failing, the token has ended, the answer has no windows)
 and there is no account to move to (see *Why unreadable usage switches*), or when
 its login is one nobody saved or whose owner is uncertain, which the guard never
@@ -416,7 +422,7 @@ answered with a 429 and a `Retry-After` of 5 minutes after every 3 to 5 good rea
 account then sat 5 minutes unread, the "not protected" warning showed, and the
 fail-safe switched accounts for a rate limit alone. Reading less often where nothing
 is at stake removes most of those reads: an account 15 or more points below its
-thresholds is read every 3 minutes and trusted for 10, so a single 429 there
+thresholds is read every 3 minutes and trusted for ten and a half, so a single 429 there
 changes nothing, while an account within 5 points is read every minute. A fixed
 slower cadence was weighed and dropped: it leaves the near-threshold case, which is
 the only one where money can be spent in minutes, as slow as the idle one.

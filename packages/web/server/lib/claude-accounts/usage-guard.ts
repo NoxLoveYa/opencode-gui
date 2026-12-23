@@ -106,7 +106,7 @@ const hasData = (entry: UsageReading | null | undefined): entry is UsageReading 
 
 const classify = (entry: UsageReading | null | undefined, settings: GuardSettings, at: number, underMaxAge = Infinity): 'over' | 'under' | 'unknown' => {
   if (blockingWindows(entry, settings, at).length > 0) return 'over';
-  return hasData(entry) && at - entry.readAt <= underMaxAge ? 'under' : 'unknown';
+  return hasData(entry) && entry.readAt <= at && at - entry.readAt <= underMaxAge ? 'under' : 'unknown';
 };
 
 const isNearThreshold = (entry: UsageReading | null | undefined, settings: GuardSettings): boolean => WINDOWS.some((window) => {
@@ -171,7 +171,7 @@ export const createUsageGuard = ({
   logger = console,
 }: UsageGuardDependencies) => {
   const usage = new Map<string, UsageReading>(Object.entries(loadReadings()));
-  const gates = new Map<string, { nextAt: number; failures: number; expiredStreak: number; pausedUntil?: number }>();
+  const gates = new Map<string, { setAt: number; nextAt: number; failures: number; expiredStreak: number; pausedUntil?: number }>();
   let lastSwitchAt = -Infinity;
   let switchFailures = 0;
   let switchRetryAt = 0;
@@ -199,23 +199,19 @@ export const createUsageGuard = ({
   };
 
   const readUsage = async (credentialId: string, { live, settings, ignorePause = false }: { live: boolean; settings: GuardSettings; ignorePause?: boolean }): Promise<UsageReading | null> => {
-    const gate = gates.get(credentialId);
-    if (!ignorePause && gate && now() < gate.nextAt) return usage.get(credentialId) ?? null;
+    let gate = gates.get(credentialId);
+    // A gate set after now means the clock was set back, and its time cannot be trusted.
+    if (!ignorePause && gate && now() >= gate.setAt && now() < gate.nextAt) return usage.get(credentialId) ?? null;
 
     const interval = (entry: UsageReading | null | undefined) => (live ? liveFetchInterval(entry, settings) : MIN_FETCH_INTERVAL_MS);
-    const result: UsageFetchResult = await fetchUsage(credentialId, { live, maxAgeMs: interval(usage.get(credentialId)), ignorePause })
+    const ask = (maxAgeMs: number): Promise<UsageFetchResult> => fetchUsage(credentialId, { live, maxAgeMs, ignorePause })
       .catch((error: Error): UsageFetchResult => ({
         ok: false,
         errorKind: 'network',
         cause: z.string().safeParse(hasErrorCode(error) ? error.code : undefined).data ?? 'threw',
       }));
-    if (ignorePause && !result.ok) return null;
-    const at = now();
-    const paused = !result.ok && result.errorKind === 'rate-limited' ? result.retryAfterMs ?? 0 : 0;
-    const pauseKnown = paused > 0 && (gate?.pausedUntil ?? 0) > at;
-    let nextAt: number;
-    if (result.ok) {
-      const entry: UsageReading = { fiveHour: result.fiveHour, weekly: result.weekly, readAt: result.readAt ?? at };
+    const keep = (read: Extract<UsageFetchResult, { ok: true }>): UsageReading => {
+      const entry: UsageReading = { fiveHour: read.fiveHour, weekly: read.weekly, readAt: read.readAt ?? now() };
       usage.set(credentialId, entry);
       if (live && hasData(entry)) unknownSince = null;
       try {
@@ -223,19 +219,38 @@ export const createUsageGuard = ({
       } catch {
         logger.warn('[claude-accounts] usage guard could not keep a reading');
       }
+      return entry;
+    };
+    let result = await ask(interval(usage.get(credentialId)));
+    if (result.ok && !ignorePause) {
+      // Another reader's reading was accepted at the previous reading's interval, and may be too old for its own.
+      const shared: UsageReading = { fiveHour: result.fiveHour, weekly: result.weekly, readAt: result.readAt ?? now() };
+      if (now() - shared.readAt >= interval(shared)) {
+        keep(result);
+        gate = undefined;
+        result = await ask(interval(shared));
+      }
+    }
+    if (ignorePause && !result.ok) return null;
+    const at = now();
+    const paused = !result.ok && result.errorKind === 'rate-limited' ? result.retryAfterMs ?? 0 : 0;
+    const pauseKnown = paused > 0 && (gate?.pausedUntil ?? 0) > at;
+    let nextAt: number;
+    if (result.ok) {
+      const entry = keep(result);
       nextAt = entry.readAt + interval(entry);
-      gates.set(credentialId, { nextAt, failures: 0, expiredStreak: 0 });
+      gates.set(credentialId, { setAt: at, nextAt, failures: 0, expiredStreak: 0 });
     } else if (paused > 0) {
       nextAt = at + Math.min(paused, MIN_FETCH_INTERVAL_MS);
-      gates.set(credentialId, { nextAt, failures: gate?.failures ?? 0, expiredStreak: 0, pausedUntil: at + paused });
+      gates.set(credentialId, { setAt: at, nextAt, failures: gate?.failures ?? 0, expiredStreak: 0, pausedUntil: at + paused });
     } else if (BACKOFF_KINDS.has(result.errorKind)) {
       const failures = (gate?.failures ?? 0) + 1;
       nextAt = at + Math.min(MIN_FETCH_INTERVAL_MS * 2 ** failures, live ? LIVE_MAX_BACKOFF_MS : MAX_BACKOFF_MS);
-      gates.set(credentialId, { nextAt, failures, expiredStreak: 0 });
+      gates.set(credentialId, { setAt: at, nextAt, failures, expiredStreak: 0 });
     } else {
       const expiredStreak = live && result.errorKind === 'expired' ? (gate?.expiredStreak ?? 0) + 1 : 0;
       nextAt = at + (expiredStreak === 1 ? EXPIRED_RETRY_MS : MIN_FETCH_INTERVAL_MS);
-      gates.set(credentialId, { nextAt, failures: gate?.failures ?? 0, expiredStreak });
+      gates.set(credentialId, { setAt: at, nextAt, failures: gate?.failures ?? 0, expiredStreak });
     }
     if (live && !result.ok) {
       unknownSince ??= at;
@@ -342,7 +357,7 @@ export const createUsageGuard = ({
     const entry = await readUsage(currentId, { live: true, settings });
     const over = blockingWindows(entry, settings, now());
     if (over.length === 0) {
-      if (!hasData(entry) || now() - entry.readAt > liveTrustMs(entry, settings)) {
+      if (!hasData(entry) || entry.readAt > now() || now() - entry.readAt > liveTrustMs(entry, settings)) {
         if (gates.get(currentId)?.expiredStreak === 1) return { outcome: 'live-unknown', nextPollMs: EXPIRED_RETRY_MS };
         unknownSince ??= now();
         const remaining = unknownSince + MAX_LIVE_READING_AGE_MS - now();

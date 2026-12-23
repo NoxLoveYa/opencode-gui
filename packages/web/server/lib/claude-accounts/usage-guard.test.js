@@ -41,9 +41,9 @@ const usageOf = (fiveHour, weekly) => ({
   weekly: weekly === null ? null : reading(...[].concat(weekly)),
 });
 const FAILS = (errorKind, extra = {}) => ({ ok: false, errorKind, ...extra });
-/** Thresholds are 90 and 80: 10 and 20 points below, so neither far from them (3 minutes) nor near (20 seconds): read every minute. */
+/** Thresholds are 90 and 80: 10 and 20 points below, so neither far nor near: read every minute. */
 const midUsage = () => usageOf(80, 60);
-/** More than 15 points below both thresholds: read every 3 minutes, and trusted for 10. */
+/** More than 15 points below both thresholds: read every 3 minutes, and trusted for 10 and a half. */
 const farUsage = () => usageOf(40, 40);
 /** Nothing is known about the other accounts, so a live account that cannot be read has nowhere safe to go. */
 const OTHERS_UNREADABLE = { crd_b: FAILS('expired'), crd_c: FAILS('expired') };
@@ -75,7 +75,9 @@ const createHarness = ({ settings = ON, accounts = ACCOUNTS, live = 'crd_a', rea
       maxAges.push(maxAgeMs);
       fetched.push({ credentialId, live: isLive, at: clock });
       if (hangFetch) await new Promise(() => {});
-      const answer = state.readings[credentialId] ?? FAILS('not-saved');
+      const stored = state.readings[credentialId] ?? FAILS('not-saved');
+      // A function answers by the age the guard is ready to accept.
+      const answer = typeof stored === 'function' ? stored(maxAgeMs) : stored;
       if (answer instanceof Error) throw answer;
       return answer;
     },
@@ -775,11 +777,80 @@ describe('a reading another reader of the token made', () => {
     harness.advance(FAR_FETCH_INTERVAL_MS - 100_000 - 1_000);
     await harness.guard.tick();
     expect(harness.fetched.filter((entry) => entry.live)).toHaveLength(1);
+    expect(harness.guard.getView().usage.crd_a.readAt).toBe(NOW - 100_000);
 
+    harness.state.readings.crd_a = farUsage();
     harness.advance(1_000);
     await harness.guard.tick();
     expect(harness.fetched.filter((entry) => entry.live)).toHaveLength(2);
-    expect(harness.guard.getView().usage.crd_a.readAt).toBe(NOW - 100_000);
+  });
+
+  // The guard was far below, and another reader has since seen the account much closer to a threshold.
+  const sharedNear = (percent, afterwards) => {
+    const readAt = NOW + FAR_FETCH_INTERVAL_MS - 2 * MIN_FETCH_INTERVAL_MS;
+    return (maxAgeMs) => (maxAgeMs > MIN_FETCH_INTERVAL_MS ? { ...usageOf(percent, 10), readAt } : afterwards);
+  };
+  const farThenShared = async (answer) => {
+    const harness = createHarness({ readings: { crd_a: farUsage() } });
+    await harness.guard.tick();
+    harness.advance(FAR_FETCH_INTERVAL_MS);
+    harness.state.readings.crd_a = answer;
+    await harness.guard.tick();
+    return harness;
+  };
+  const liveReads = (harness) => harness.fetched.filter((entry) => entry.live).length;
+
+  it('is read again at once when it is older than the interval it calls for itself', async () => {
+    const harness = await farThenShared(sharedNear(87, usageOf(95, 10)));
+
+    expect(harness.switched).toHaveLength(1);
+  });
+
+  it('is still acted on when that second read fails', async () => {
+    const harness = await farThenShared(sharedNear(92, FAILS('network')));
+
+    expect(harness.switched).toHaveLength(1);
+  });
+
+  it('is kept when that second read fails, which then backs off like any failed read', async () => {
+    const harness = await farThenShared(sharedNear(87, FAILS('network')));
+    expect(harness.guard.getView().usage.crd_a.fiveHour.percent).toBe(87);
+    expect(liveReads(harness)).toBe(3);
+
+    harness.advance(LIVE_MAX_BACKOFF_MS - 1);
+    await harness.guard.tick();
+    expect(liveReads(harness)).toBe(3);
+
+    harness.advance(1);
+    await harness.guard.tick();
+    expect(liveReads(harness)).toBeGreaterThan(3);
+  });
+});
+
+describe('a clock that was set back', () => {
+  it('does not hold the next read until the clock catches up', async () => {
+    const harness = createHarness({ readings: { crd_a: farUsage() } });
+    await harness.guard.tick();
+
+    harness.advance(-HOUR);
+    await harness.guard.tick();
+
+    expect(harness.fetched.filter((entry) => entry.live)).toHaveLength(2);
+  });
+
+  it('does not let a live reading dated after now count as current', async () => {
+    const harness = createHarness({ loaded: { crd_a: { ...usageOf(10, 10), readAt: NOW + HOUR } }, readings: { crd_a: FAILS('http') } });
+
+    expect(await harness.guard.tick()).toMatchObject({ outcome: 'live-unknown' });
+  });
+
+  it('does not prefer an account whose reading is dated after now', async () => {
+    const harness = createHarness({
+      loaded: { crd_b: { ...usageOf(10, 10), readAt: NOW + HOUR } },
+      readings: { crd_a: usageOf(95, 10), crd_b: FAILS('expired') },
+    });
+
+    expect(await harness.guard.tick()).toMatchObject({ outcome: 'switched', toCredentialId: 'crd_c' });
   });
 });
 
@@ -1462,7 +1533,8 @@ describe('how often the live account is read, and how long its reading is truste
     expect(await harness.guard.tick()).toMatchObject({ outcome: 'below' });
     harness.state.readings.crd_a = FAILS('rate-limited', { retryAfterMs: 300_000 });
 
-    await runRounds(harness, FAR_LIVE_READING_AGE_MS);
+    // Written out: the 10.5 minutes is the promise, whatever the constant says.
+    await runRounds(harness, 10.5 * 60_000);
     expect(harness.announced).toEqual([]);
     expect(harness.switched).toEqual([]);
     expect(harness.guard.getView().unprotected).toBeNull();
