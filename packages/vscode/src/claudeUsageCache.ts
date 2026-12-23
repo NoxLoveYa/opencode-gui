@@ -1,5 +1,6 @@
 import type { UsageLimitReset } from '../../web/server/lib/quota/utils/contracts.js';
 import { clearCooldowns } from '../../web/server/lib/quota/utils/cooldown.js';
+import { rememberNewest } from '../../web/server/lib/quota/utils/remember-newest.js';
 import type { ProviderUsage } from './quotaProviders';
 
 let usageRead: { account: string; usage: ProviderUsage; fetchedAt: number } | null = null;
@@ -8,6 +9,9 @@ const resetLists = new Map<string, { limitResets: UsageLimitReset[]; readAt: num
 export const rememberClaudeUsage = (account: string, usage: ProviderUsage, fetchedAt: number) => {
   usageRead = { account, usage, fetchedAt };
 };
+
+/** A time after now means the clock was set back, so the age is unknown. */
+export const isClaudeReadFresh = (readAt: number, maxAgeMs: number) => readAt <= Date.now() && Date.now() - readAt < maxAgeMs;
 
 export const cachedClaudeUsage = (account: string) =>
   usageRead?.account === account ? { usage: usageRead.usage, fetchedAt: usageRead.fetchedAt } : null;
@@ -20,7 +24,7 @@ export const claudeWindowFullSince = (account: string, since: number) => {
 };
 
 export const rememberClaudeResetList = (account: string, limitResets: UsageLimitReset[], readAt: number) => {
-  resetLists.set(account, { limitResets, readAt });
+  rememberNewest(resetLists, account, { limitResets, readAt });
 };
 
 export const cachedClaudeResetList = (account: string) => {

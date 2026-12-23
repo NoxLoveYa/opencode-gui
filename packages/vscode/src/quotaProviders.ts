@@ -11,7 +11,7 @@ import { readOpenCodeCredentials } from './opencodeAuth';
 import { readConfig } from './opencodeConfig';
 import { isRecord, toProviderEntity } from './opencode-config-v2';
 import { fetchExeDevUsage } from './exeDevQuota';
-import { cachedClaudeUsage, rememberClaudeUsage } from './claudeUsageCache';
+import { cachedClaudeUsage, isClaudeReadFresh, rememberClaudeUsage } from './claudeUsageCache';
 import { CLAUDE_COOLDOWN, MANUAL_REUSE_MAX_AGE_MS, PANEL_REUSE_MAX_AGE_MS } from '../../web/server/lib/quota/providers/claude/usage-pacing.js';
 import { activeCooldown, endRefusals, startCooldown } from '../../web/server/lib/quota/utils/cooldown.js';
 import { claudeAccountMarkerOf } from '../../web/server/lib/quota/utils/account-marker.js';
@@ -994,7 +994,7 @@ const readClaudeUsage = (accessToken: string) => {
   return read;
 };
 
-const fetchClaudeQuota = async ({ refresh = false }: { refresh?: boolean } = {}): Promise<ProviderResult> => {
+const fetchClaudeQuota = async ({ refresh = false }: { refresh?: boolean } = {}, rereadAfterRenewal = false): Promise<ProviderResult> => {
   const auth = await readOpenCodeCredentials();
   const { credential, context } = findClaudeLogin(auth);
   if (!credential) {
@@ -1024,12 +1024,12 @@ const fetchClaudeQuota = async ({ refresh = false }: { refresh?: boolean } = {})
     const kept = cachedClaudeUsage(account);
     return kept ? answer(kept) : claudeFailure('Rate limited. Retrying soon.');
   };
-  if (cached && Date.now() - cached.fetchedAt < (refresh ? MANUAL_REUSE_MAX_AGE_MS : PANEL_REUSE_MAX_AGE_MS)) return answer(cached);
+  if (cached && isClaudeReadFresh(cached.fetchedAt, refresh ? MANUAL_REUSE_MAX_AGE_MS : PANEL_REUSE_MAX_AGE_MS)) return answer(cached);
   if (activeCooldown('claude', accessToken)) return rateLimited();
 
   const outcome = await readClaudeUsage(accessToken);
   const current = findClaudeLogin(await readOpenCodeCredentials()).credential;
-  if (!current || claudeAccountMarkerOf(current) !== account) return claudeFailure('Claude usage account changed. Refresh usage again.');
+  if (!current || claudeAccountMarkerOf(current) !== account) return rereadAfterRenewal ? claudeFailure('Claude usage account changed. Refresh usage again.') : fetchClaudeQuota({ refresh }, true);
 
   switch (outcome.kind) {
     case 'ok':
