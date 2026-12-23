@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { configureOpenCodeCredentials } from '../opencode/auth.js';
 import { attachExtensionQuotaProvider, detachExtensionQuotaProvider } from './extension-registry.js';
 import { configureClaudeCredentialEnvironment } from './providers/claude/auth.js';
-import { fetchQuota as readClaudeUsage, resetClaudeQuotaCache } from './providers/claude/index.js';
+import { fetchQuota as readClaudeUsage, forgetClaudeUsage } from './providers/claude/index.js';
 import { resetClaudeLimitResetClaims } from './providers/claude/limit-reset-claim.js';
 import { QuotaRouteError } from './route-error.js';
 import { registerQuotaRoutes } from './routes.js';
@@ -121,18 +121,37 @@ describe('stored Work Status account usage', () => {
     });
     vi.stubGlobal('fetch', upstream);
     const before = accountsById(await accountUsage());
-    clock.mockReturnValue(now + 2000);
+    // A person's refresh asks Claude again once its reading is 30 seconds old.
+    clock.mockReturnValue(now + 30_000);
     const after = accountsById(await accountUsage('&refresh=1'));
     expect(after['soon-expired']).toMatchObject({ status: 'expired', reading: before['soon-expired'].reading });
     expect(after['outage-claude']).toMatchObject({ status: 'transient', reading: before['outage-claude'].reading });
     expect(after['outage-claude']).not.toHaveProperty('retryAt');
-    expect(after.healthy).toMatchObject({ status: 'fresh', reading: { fetchedAt: now + 2000, usage: { windows: { '5h': { usedPercent: 39 } } } } });
+    expect(after.healthy).toMatchObject({ status: 'fresh', reading: { fetchedAt: now + 30_000, usage: { windows: { '5h': { usedPercent: 39 } } } } });
     expect(upstream).toHaveBeenCalledTimes(5);
+  });
+
+  it('asks Claude again for a refresh only once the reading is 30 seconds old', async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    configure(async () => [oauth('floor-claude', 'anthropic', 'oauth')]);
+    const upstream = vi.fn(async () => Response.json({ five_hour: { utilization: 44 } }));
+    vi.stubGlobal('fetch', upstream);
+    const refreshed = async () => accountsById(await accountUsage('&refresh=1'))['floor-claude'];
+    await accountUsage();
+
+    clock.mockReturnValue(now + 29_999);
+    expect(await refreshed()).toMatchObject({ status: 'fresh', reading: { fetchedAt: now } });
+    expect(upstream).toHaveBeenCalledTimes(1);
+
+    clock.mockReturnValue(now + 30_000);
+    expect(await refreshed()).toMatchObject({ status: 'fresh', reading: { fetchedAt: now + 30_000 } });
+    expect(upstream).toHaveBeenCalledTimes(2);
   });
 
   it('reports the cooldown deadline and keeps it fixed when asked to refresh early', async () => {
     const now = Math.floor(Date.now() / 1000) * 1000;
-    const codexRetryAt = now + 1000 + 30 * 60_000;
+    const codexRetryAt = now + 30_000 + 30 * 60_000;
     const at = new Date(codexRetryAt);
     const [weekday, month] = [at.toLocaleString('en-US', { weekday: 'long', timeZone: 'UTC' }), at.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })];
     const time = at.toISOString().slice(11, 19);
@@ -154,7 +173,7 @@ describe('stored Work Status account usage', () => {
     ]);
     const upstream = vi.fn(async (_url, init) => {
       const token = new Headers(init.headers).get('authorization');
-      if (Date.now() === now + 1000) {
+      if (Date.now() === now + 30_000) {
         const retryAfter = httpDates[token] ?? (token === 'Bearer fixture-unknown-cooldown' ? '2099 GMT' : '60');
         return new Response(null, {
           status: 429,
@@ -166,21 +185,21 @@ describe('stored Work Status account usage', () => {
     });
     vi.stubGlobal('fetch', upstream);
     const before = accountsById(await accountUsage()).cooldown;
-    clock.mockReturnValue(now + 1000);
+    clock.mockReturnValue(now + 30_000);
     const limited = accountsById(await accountUsage('&refresh=1'));
-    expect(limited.cooldown).toMatchObject({ status: 'cooldown', retryAt: now + 61_000, reading: before.reading });
+    expect(limited.cooldown).toMatchObject({ status: 'cooldown', retryAt: now + 90_000, reading: before.reading });
     for (const id of ['codex-cooldown', 'rfc850-cooldown', 'asctime-cooldown']) {
       expect(limited[id]).toMatchObject({ status: 'cooldown', retryAt: codexRetryAt });
     }
-    expect(limited['day-long-cooldown']).toMatchObject({ status: 'cooldown', retryAt: now + 1000 + 24 * 60 * 60_000 });
+    expect(limited['day-long-cooldown']).toMatchObject({ status: 'cooldown', retryAt: now + 30_000 + 24 * 60 * 60_000 });
     expect(limited['unknown-cooldown']).toMatchObject({ status: 'cooldown' });
     expect(limited['unknown-cooldown']).not.toHaveProperty('retryAt');
-    clock.mockReturnValue(now + 60_999);
+    clock.mockReturnValue(now + 89_999);
     expect(accountsById(await accountUsage('&refresh=1'))).toEqual(limited);
     expect(upstream).toHaveBeenCalledTimes(12);
-    clock.mockReturnValue(now + 61_000);
+    clock.mockReturnValue(now + 90_000);
     const recovered = accountsById(await accountUsage('&refresh=1')).cooldown;
-    expect(recovered).toMatchObject({ status: 'fresh', reading: { fetchedAt: now + 61_000, usage: { windows: { '5h': { usedPercent: 52 } } } } });
+    expect(recovered).toMatchObject({ status: 'fresh', reading: { fetchedAt: now + 90_000, usage: { windows: { '5h': { usedPercent: 52 } } } } });
     expect(recovered).not.toHaveProperty('retryAt');
   });
 
@@ -331,7 +350,8 @@ describe('one rate limit per stored login across compact and expanded Usage', ()
       await expectFresh(second(), 12);
       expect(upstream).toHaveBeenCalledTimes(2);
       await expectFresh(first(), 12);
-      expect(upstream).toHaveBeenCalledTimes(3);
+      // Claude's two views share one reading.
+      expect(upstream).toHaveBeenCalledTimes(providerId === 'claude' ? 2 : 3);
     }
   });
 
@@ -640,7 +660,7 @@ describe('limit reset use route', () => {
   const signInCodexCli = () => fs.writeFileSync(path.join(home, 'codex', 'auth.json'), JSON.stringify({ tokens: { access_token: 'cli-token', account_id: 'acct_cli' } }));
 
   beforeEach(() => {
-    resetClaudeQuotaCache();
+    forgetClaudeUsage();
     resetClaudeLimitResetClaims();
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'limit-reset-home-'));
     fs.mkdirSync(path.join(home, 'claude'));
@@ -669,7 +689,7 @@ describe('limit reset use route', () => {
     );
 
     const response = await list('claude');
-    resetClaudeQuotaCache();
+    forgetClaudeUsage();
     await readClaudeUsage();
 
     expect(response.status).toBe(200);
@@ -883,6 +903,73 @@ describe('limit reset use route', () => {
     const again = upstreamAnswering(...reads, { body: { result: 'already_used' } });
     expect((await use('claude', { kind: 'weekly', account: refreshed })).status).toBe(200);
     expect(again[2].body.request_id).toBe(first[2].body.request_id);
+  });
+
+  describe('kept Claude reset list', () => {
+    const START = Date.UTC(2026, 11, 23);
+    const at = (seconds) => vi.setSystemTime(START + seconds * 1000);
+    const listRead = () => ({ body: usage([grant({})], 'full_nov_2026') });
+    const refreshed = () => request(app({})).get('/api/quota/claude/limit-resets?refresh=1');
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      at(0);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('reads it again after 15 minutes, or after 30 seconds when a person asks', async () => {
+      const asked = upstreamAnswering(listRead(), listRead(), listRead());
+
+      const first = await list('claude');
+      at(15 * 60 - 1);
+      expect((await list('claude')).body).toEqual(first.body);
+      expect(asked).toHaveLength(1);
+
+      at(15 * 60);
+      await list('claude');
+      expect(asked).toHaveLength(2);
+
+      at(15 * 60 + 29);
+      await refreshed();
+      expect(asked).toHaveLength(2);
+
+      at(15 * 60 + 30);
+      await refreshed();
+      expect(asked).toHaveLength(3);
+    });
+
+    it('reads it again early, once, when a later usage read shows a full window', async () => {
+      const asked = upstreamAnswering(listRead(), { body: { five_hour: { utilization: 100 } } }, listRead());
+
+      await list('claude');
+      at(60);
+      await readClaudeUsage();
+      at(61);
+      await list('claude');
+      await list('claude');
+
+      expect(asked).toHaveLength(3);
+    });
+
+    it('drops it and the pause once a reset is used', async () => {
+      const asked = upstreamAnswering(
+        listRead(),
+        { status: 429, body: {} },
+        listRead(),
+        { body: { organization: { uuid: ORGANIZATION } } },
+        { body: { result: 'reset' } },
+        listRead(),
+      );
+
+      const { account } = (await list('claude')).body;
+      await readClaudeUsage();
+      expect((await use('claude', { kind: 'weekly', account })).status).toBe(200);
+      await list('claude');
+
+      expect(asked).toHaveLength(6);
+    });
   });
 
   it('spends a banked Codex reset with the sign-in that reads usage', async () => {

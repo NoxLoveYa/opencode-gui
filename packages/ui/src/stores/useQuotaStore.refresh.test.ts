@@ -74,6 +74,26 @@ describe('quota refresh failure is not empty success', () => {
     expect(scope().error).toBeNull();
   });
 
+  test("only a person's refresh asks the server for a new reading, also while an automatic read runs", async () => {
+    const searches = () => network.mock.calls.map(([input]) => new URL(input.toString(), 'http://quota.test'))
+      .filter(({ pathname }) => pathname === '/api/quota/claude').map(({ search }) => search);
+    await useQuotaStore.getState().fetchProviderQuota('claude');
+    await useQuotaStore.getState().fetchQuotas(['claude']);
+    expect(searches()).toEqual(['', '']);
+
+    const reply = deferredResponse();
+    handleRequest = async url => url.includes('/api/quota/claude') ? reply.promise : json(result());
+    const automatic = useQuotaStore.getState().fetchProviderQuota('claude');
+    const pressed = useQuotaStore.getState().fetchQuotas(['claude'], { manual: true });
+    await pause();
+    expect(searches()).toEqual(['', '', '']);
+
+    handleRequest = async () => json(result());
+    reply.complete(json(result()));
+    expect(await Promise.all([automatic, pressed])).toEqual([true, true]);
+    expect(searches()).toEqual(['', '', '', '?refresh=1']);
+  });
+
   test('concurrent refreshes share one provider request', async () => {
     const reply = deferredResponse();
     handleRequest = () => reply.promise;

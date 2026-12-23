@@ -8,11 +8,9 @@ import {
   FAR_FETCH_INTERVAL_MS,
   FAR_LIVE_READING_AGE_MS,
   LIVE_MAX_BACKOFF_MS,
-  LIVE_RATE_LIMIT_MAX_WAIT_MS,
   MANUAL_HOLD_MS,
   MAX_LIVE_READING_AGE_MS,
   MIN_FETCH_INTERVAL_MS,
-  NEAR_FETCH_INTERVAL_MS,
   ROUND_TIMEOUT_MS,
   SWITCH_COOLDOWN_MS,
   SWITCH_RETRY_MAX_MS,
@@ -62,6 +60,7 @@ const createHarness = ({ settings = ON, accounts = ACCOUNTS, live = 'crd_a', rea
     readings: { crd_a: usageOf(10, 10), crd_b: usageOf(10, 10), crd_c: usageOf(10, 10), ...readings },
   };
   const fetched = [];
+  const maxAges = [];
   const switched = [];
   const announced = [];
   const logger = { info: vi.fn(), warn: vi.fn() };
@@ -72,7 +71,8 @@ const createHarness = ({ settings = ON, accounts = ACCOUNTS, live = 'crd_a', rea
     isAvailable: () => state.available,
     listAccounts: async () => { calls.listAccounts += 1; return state.accounts; },
     peekLive: async () => { calls.peekLive += 1; return state.live; },
-    fetchUsage: async (credentialId, { live: isLive }) => {
+    fetchUsage: async (credentialId, { live: isLive, maxAgeMs }) => {
+      maxAges.push(maxAgeMs);
       fetched.push({ credentialId, live: isLive, at: clock });
       if (hangFetch) await new Promise(() => {});
       const answer = state.readings[credentialId] ?? FAILS('not-saved');
@@ -92,7 +92,7 @@ const createHarness = ({ settings = ON, accounts = ACCOUNTS, live = 'crd_a', rea
     logger,
   });
   return {
-    guard, state, fetched, switched, announced, logger, calls, exhaustion, saved,
+    guard, state, fetched, maxAges, switched, announced, logger, calls, exhaustion, saved,
     advance: (ms) => { clock += ms; },
     now: () => clock,
   };
@@ -579,39 +579,35 @@ describe('how often it reads', () => {
   };
 
   it('asks the live account again within a minute and a half when the API struggles, however long it has failed', async () => {
-    for (const failure of [FAILS('network'), FAILS('http'), FAILS('rate-limited'), FAILS('rate-limited', { retryAfterMs: 30_000 })]) {
+    for (const failure of [FAILS('network'), FAILS('http'), FAILS('rate-limited')]) {
       const harness = createHarness({ readings: { crd_a: failure, ...OTHERS_UNREADABLE } });
 
       expect(await liveWaits(harness, 5)).toEqual(Array(5).fill(LIVE_MAX_BACKOFF_MS));
     }
   });
 
-  it('waits out the Retry-After of the live account up to five minutes, and not a second less (the 429 that was asked again too soon)', async () => {
-    const harness = createHarness({ readings: { crd_a: FAILS('rate-limited', { retryAfterMs: 300_000 }), ...OTHERS_UNREADABLE } });
+  it('asks a paused login again each round, so a pause that ended early is noticed', async () => {
+    for (const [retryAfterMs, wait] of [[30_000, 30_000], [300_000, MIN_FETCH_INTERVAL_MS], [3_600_000, MIN_FETCH_INTERVAL_MS]]) {
+      const harness = createHarness({ readings: { crd_a: FAILS('rate-limited', { retryAfterMs }), ...OTHERS_UNREADABLE } });
 
-    expect(await liveWaits(harness, 3)).toEqual(Array(3).fill(LIVE_RATE_LIMIT_MAX_WAIT_MS));
-    expect(harness.fetched.filter((entry) => entry.live).map((entry) => entry.at - NOW)).toEqual([0, 300_000, 600_000, 900_000]);
+      expect(await liveWaits(harness, 3)).toEqual(Array(3).fill(wait));
+    }
   });
 
-  it('does not wait longer than five minutes for the live account, whatever it is told', async () => {
-    const harness = createHarness({ readings: { crd_a: FAILS('rate-limited', { retryAfterMs: 3_600_000 }), ...OTHERS_UNREADABLE } });
-
-    expect(await liveWaits(harness, 2)).toEqual([LIVE_RATE_LIMIT_MAX_WAIT_MS, LIVE_RATE_LIMIT_MAX_WAIT_MS]);
-  });
-
-  it('honours a longer wait the API asks for from an account that is not live, within the cap', async () => {
+  it('asks about a paused account that is not live once a minute, not on every round', async () => {
     const harness = createHarness({ readings: { crd_a: usageOf([95, 1000], 10), crd_b: FAILS('rate-limited', { retryAfterMs: 5 * 60_000 }), crd_c: usageOf([95, 1000], 10) } });
     const reads = () => harness.fetched.filter((entry) => entry.credentialId === 'crd_b').length;
     harness.state.switchBehaviour = async () => ({ skipped: true });
     await harness.guard.tick();
+    const first = reads();
 
-    harness.advance(4 * 60_000);
+    harness.advance(MIN_FETCH_INTERVAL_MS - 1_000);
     await harness.guard.tick();
-    expect(reads()).toBe(1);
+    expect(reads()).toBe(first);
 
-    harness.advance(60_000);
+    harness.advance(1_000);
     await harness.guard.tick();
-    expect(reads()).toBe(2);
+    expect(reads()).toBe(first + 1);
   });
 
   it('backs off on a server error and a network failure, and starts over after a good read', async () => {
@@ -762,34 +758,28 @@ describe('a reading that is not fresh (the audit repros 1 and 2)', () => {
   });
 });
 
-describe('reading the live account sooner when it is close', () => {
-  it('asks again within 20 seconds, and the scheduler is told so, when a window is within 5 points of its threshold', async () => {
-    const harness = createHarness({ readings: { crd_a: usageOf(85, 10) } });
+describe('a reading another reader of the token made', () => {
+  it('is accepted up to the interval the guard reads at, which is 3 minutes only far below', async () => {
+    const harness = createHarness({ readings: { crd_a: farUsage() } });
+    await harness.guard.tick();
+    harness.advance(FAR_FETCH_INTERVAL_MS);
+    await harness.guard.tick();
 
-    expect(await harness.guard.tick()).toMatchObject({ outcome: 'below', nextPollMs: NEAR_FETCH_INTERVAL_MS });
+    expect(harness.maxAges).toEqual([MIN_FETCH_INTERVAL_MS, FAR_FETCH_INTERVAL_MS]);
+  });
 
-    harness.advance(NEAR_FETCH_INTERVAL_MS - 1_000);
+  it('counts the next read from when it was taken, not from when the guard saw it', async () => {
+    const harness = createHarness({ readings: { crd_a: { ...farUsage(), readAt: NOW - 100_000 } } });
+    await harness.guard.tick();
+
+    harness.advance(FAR_FETCH_INTERVAL_MS - 100_000 - 1_000);
     await harness.guard.tick();
     expect(harness.fetched.filter((entry) => entry.live)).toHaveLength(1);
+
     harness.advance(1_000);
     await harness.guard.tick();
     expect(harness.fetched.filter((entry) => entry.live)).toHaveLength(2);
-  });
-
-  it('keeps to a minute when the account is further off', async () => {
-    const harness = createHarness({ readings: { crd_a: usageOf(84, 10) } });
-
-    expect(await harness.guard.tick()).toMatchObject({ outcome: 'below', nextPollMs: undefined });
-
-    harness.advance(NEAR_FETCH_INTERVAL_MS * 2);
-    await harness.guard.tick();
-    expect(harness.fetched.filter((entry) => entry.live)).toHaveLength(1);
-  });
-
-  it('counts the weekly window against its own threshold', async () => {
-    const harness = createHarness({ readings: { crd_a: usageOf(10, 75) } });
-
-    expect(await harness.guard.tick()).toMatchObject({ nextPollMs: NEAR_FETCH_INTERVAL_MS });
+    expect(harness.guard.getView().usage.crd_a.readAt).toBe(NOW - 100_000);
   });
 });
 
@@ -1129,8 +1119,8 @@ describe('a live account whose usage is unknown (the fail-safe)', () => {
     expect(harness.switched).toEqual([{ credentialId: 'crd_c', expectLiveCredentialId: 'crd_b' }]);
   });
 
-  it('keeps counting through a long Retry-After: rounds go on every minute while the live account is not asked', async () => {
-    const harness = createHarness({ readings: { crd_a: FAILS('rate-limited', { retryAfterMs: LIVE_RATE_LIMIT_MAX_WAIT_MS }) } });
+  it('keeps counting through a long pause, from the first refusal', async () => {
+    const harness = createHarness({ readings: { crd_a: FAILS('rate-limited', { retryAfterMs: 300_000 }) } });
     const outcomes = [];
     for (let minute = 0; minute < 4; minute += 1) {
       if (minute > 0) harness.advance(MIN_FETCH_INTERVAL_MS);
@@ -1140,7 +1130,6 @@ describe('a live account whose usage is unknown (the fail-safe)', () => {
     expect(outcomes.map((outcome) => [outcome.polling, outcome.outcome])).toEqual([
       [true, 'live-unknown'], [true, 'live-unknown'], [true, 'live-unknown'], [true, 'switched'],
     ]);
-    expect(harness.fetched.filter((entry) => entry.live)).toHaveLength(1);
   });
 
   it('reads the candidates through the same gates, and takes the first one known to be under, in OpenCode\'s order', async () => {
@@ -1318,20 +1307,18 @@ describe('a live account whose usage is unknown (the fail-safe)', () => {
 describe('what the guard logs about reading usage', () => {
   const warnings = (harness) => harness.logger.warn.mock.calls.map(([line]) => line);
 
-  it('logs every failed read of the live account with its kind, the Retry-After and the wait chosen, once per wait', async () => {
+  it('logs a refusal of the live account once per pause, with the Retry-After and the wait', async () => {
     const harness = createHarness({ readings: { crd_a: FAILS('rate-limited', { retryAfterMs: 300_000 }), ...OTHERS_UNREADABLE } });
-
     await harness.guard.tick();
-    harness.advance(10_000);
-    await harness.guard.tick();
-    harness.advance(LIVE_RATE_LIMIT_MAX_WAIT_MS);
-    await harness.guard.tick();
+    // The pause the reader reports shrinks as it runs out; at 5 minutes Anthropic refuses again.
+    for (const retryAfterMs of [240_000, 180_000, 120_000, 60_000, 300_000]) {
+      harness.state.readings.crd_a = FAILS('rate-limited', { retryAfterMs });
+      harness.advance(MIN_FETCH_INTERVAL_MS);
+      await harness.guard.tick();
+    }
 
     const reads = warnings(harness).filter((line) => line.includes('read the live account'));
-    expect(reads).toEqual([
-      '[claude-accounts] usage guard could not read the live account\'s usage: rate-limited, retry-after 300s, next try in 300s',
-      '[claude-accounts] usage guard could not read the live account\'s usage: rate-limited, retry-after 300s, next try in 300s',
-    ]);
+    expect(reads).toEqual(Array(2).fill('[claude-accounts] usage guard could not read the live account\'s usage: rate-limited, retry-after 300s, next try in 300s'));
   });
 
   it('logs the other kinds too, without a Retry-After, and nothing for an account that is not live', async () => {
@@ -1417,19 +1404,17 @@ describe('how often the live account is read, and how long its reading is truste
     expect(liveReadTimes(harness)).toEqual([0, 183_000, 366_000]);
   });
 
-  it('keeps one minute from 5 to 15 points below a threshold, and 20 seconds within 5, on either window', async () => {
+  it('reads every minute from less than 15 points below a threshold, on either window', async () => {
     const cases = [
       [usageOf(75, 65), FAR_FETCH_INTERVAL_MS], // exactly 15 below on both: far
       [usageOf(76, 65), MIN_FETCH_INTERVAL_MS], // 14 below on the 5-hour window: not far
       [usageOf(10, 66), MIN_FETCH_INTERVAL_MS], // 14 below on the weekly window: not far
-      [usageOf(80, 10), MIN_FETCH_INTERVAL_MS], // 10 below
-      [usageOf(86, 10), NEAR_FETCH_INTERVAL_MS], // 4 below
-      [usageOf(85, 10), NEAR_FETCH_INTERVAL_MS], // exactly 5 below: near
-      [usageOf(10, 75), NEAR_FETCH_INTERVAL_MS],
+      [usageOf(86, 10), MIN_FETCH_INTERVAL_MS], // 4 below: no faster
+      [usageOf(10, 75), MIN_FETCH_INTERVAL_MS],
     ];
     for (const [first, wait] of cases) {
       const harness = createHarness({ readings: { crd_a: first } });
-      await harness.guard.tick();
+      expect((await harness.guard.tick()).nextPollMs).toBeUndefined();
       harness.advance(wait - 1_000);
       await harness.guard.tick();
       expect(liveReadTimes(harness)).toHaveLength(1);
@@ -1453,17 +1438,17 @@ describe('how often the live account is read, and how long its reading is truste
     expect(liveReadTimes(none)).toHaveLength(1);
   });
 
-  it('does not warn or switch for a single 429 while far below, and reads again after its Retry-After', async () => {
+  it('does not warn or switch for a 5 minute pause while far below, and reads again when it ends', async () => {
     const harness = createHarness({ readings: { crd_a: farUsage() } });
     await harness.guard.tick();
-    harness.state.readings.crd_a = FAILS('rate-limited', { retryAfterMs: LIVE_RATE_LIMIT_MAX_WAIT_MS });
+    // Refused at the 3 minute read until minute 8.
+    for (let minute = 1; minute <= 11; minute += 1) {
+      harness.advance(MIN_FETCH_INTERVAL_MS);
+      harness.state.readings.crd_a = minute < 8 ? FAILS('rate-limited', { retryAfterMs: (8 - minute) * 60_000 }) : farUsage();
+      await harness.guard.tick();
+    }
 
-    // The 429 comes at the 3 minute read; the account is asked again 5 minutes later, and answers.
-    await runRounds(harness, 7 * 60_000);
-    harness.state.readings.crd_a = farUsage();
-    await runRounds(harness, 4 * 60_000);
-
-    expect(liveReadTimes(harness)).toEqual([0, 180_000, 480_000, 660_000]);
+    expect(liveReadTimes(harness).map((at) => at / 60_000)).toEqual([0, 3, 4, 5, 6, 7, 8, 11]);
     expect(harness.announced).toEqual([]);
     expect(harness.switched).toEqual([]);
     expect(harness.guard.getView().unprotected).toBeNull();
@@ -1472,10 +1457,10 @@ describe('how often the live account is read, and how long its reading is truste
     ]);
   });
 
-  it('trusts a far-below reading for ten minutes and not a second longer, then warns, and the long failure switches', async () => {
+  it('trusts a far-below reading for ten and a half minutes and not a second longer, then warns, and the long failure switches', async () => {
     const harness = createHarness({ readings: { crd_a: farUsage() } });
     expect(await harness.guard.tick()).toMatchObject({ outcome: 'below' });
-    harness.state.readings.crd_a = FAILS('rate-limited', { retryAfterMs: LIVE_RATE_LIMIT_MAX_WAIT_MS });
+    harness.state.readings.crd_a = FAILS('rate-limited', { retryAfterMs: 300_000 });
 
     await runRounds(harness, FAR_LIVE_READING_AGE_MS);
     expect(harness.announced).toEqual([]);
@@ -1499,7 +1484,7 @@ describe('how often the live account is read, and how long its reading is truste
     expect(harness.announced).toEqual([{ kind: 'unprotected', reason: 'unreadable' }]);
   });
 
-  it('warns after ten minutes without a good read of a far-below account, once', async () => {
+  it('warns after ten and a half minutes without a good read of a far-below account, once', async () => {
     const harness = createHarness({ readings: { crd_a: farUsage(), ...OTHERS_UNREADABLE } });
     await harness.guard.tick();
     harness.state.readings.crd_a = FAILS('network');

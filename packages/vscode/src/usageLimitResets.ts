@@ -7,7 +7,11 @@ import { readCodexCliLogin } from '../../web/server/lib/quota/providers/codex-cl
 import { codexAccessToken, codexCredentialEntry } from '../../web/server/lib/quota/providers/codex-credential.js';
 import { asNonEmptyString } from '../../web/server/lib/quota/utils/transformers.js';
 import type { UsageLimitResets } from '../../web/server/lib/quota/utils/contracts.js';
+import { CLAUDE_COOLDOWN, LIMIT_RESETS_KEPT_MS, MANUAL_REUSE_MAX_AGE_MS } from '../../web/server/lib/quota/providers/claude/usage-pacing.js';
+import { activeCooldown, endRefusals, startCooldown } from '../../web/server/lib/quota/utils/cooldown.js';
+import { claudeAccountMarkerOf } from '../../web/server/lib/quota/utils/account-marker.js';
 import { findClaudeLogin } from './claudeLogin';
+import { cachedClaudeResetList, claudeWindowFullSince, rememberClaudeResetList } from './claudeUsageCache';
 import { readOpenCodeCredentials } from './opencodeAuth';
 import { requestCodexUsage, requestUsageWithDeadline, type UsageResponse } from './usageRequest';
 
@@ -15,7 +19,20 @@ type CodexLogin = { accessToken: string; accountId: string | null | undefined };
 
 const NO_CLAIM_ACCOUNT = '';
 
-const readClaudeLimitResets = async (accessToken: string): Promise<UsageLimitResets> => {
+const claudeListOf = (limitResets: UsageLimitResets['limitResets']): UsageLimitResets => ({ limitResets, account: NO_CLAIM_ACCOUNT });
+
+const readClaudeLimitResets = async (credential: { accessToken: string; refreshToken: string | null }, refresh: boolean): Promise<UsageLimitResets> => {
+  const { accessToken } = credential;
+  const account = claudeAccountMarkerOf(credential);
+  const kept = cachedClaudeResetList(account);
+  if (kept && Date.now() - kept.readAt < (refresh ? MANUAL_REUSE_MAX_AGE_MS : LIMIT_RESETS_KEPT_MS)
+    && !claudeWindowFullSince(account, kept.readAt)) return claudeListOf(kept.limitResets);
+  const rateLimited = () => {
+    if (!kept) throw new Error('Anthropic is rate limiting requests. Try again in a few minutes.');
+    return claudeListOf(kept.limitResets);
+  };
+  if (activeCooldown('claude', accessToken)) return rateLimited();
+  const requestedAt = Date.now();
   const response = await requestUsageWithDeadline(CLAUDE_LIMIT_RESETS_URL, {
     method: 'GET',
     redirect: 'error',
@@ -25,10 +42,17 @@ const readClaudeLimitResets = async (accessToken: string): Promise<UsageLimitRes
       'User-Agent': CLAUDE_CODE_USER_AGENT,
     },
   });
+  if (response.status === 429) {
+    startCooldown('claude', accessToken, response, CLAUDE_COOLDOWN);
+    return rateLimited();
+  }
   if (!response.ok) throw new Error(`API error: ${response.status}`);
   const payload = claudeUsagePayloadOf(await response.json());
+  endRefusals('claude', accessToken);
   warnWhenClaudeRefusesClientVersion(payload);
-  return { limitResets: claudeLimitResetsOf(payload, Date.now()), account: NO_CLAIM_ACCOUNT };
+  const limitResets = claudeLimitResetsOf(payload, Date.now());
+  rememberClaudeResetList(account, limitResets, requestedAt);
+  return claudeListOf(limitResets);
 };
 
 const codexFieldsOf = async (response: UsageResponse) => codexLimitResetFieldsOf(await response.json());
@@ -58,14 +82,14 @@ const readCodexLimitResets = async (stored: CodexLogin): Promise<UsageLimitReset
   return { limitResets: await codexLimitResetsOf(usage, () => readCodexResetCredits(login)), account: NO_CLAIM_ACCOUNT };
 };
 
-export const fetchQuotaLimitResets = async (providerId: string): Promise<UsageLimitResets> => {
+export const fetchQuotaLimitResets = async (providerId: string, { refresh = false }: { refresh?: boolean } = {}): Promise<UsageLimitResets> => {
   const auth = await readOpenCodeCredentials();
   if (providerId === 'claude') {
     const { credential } = findClaudeLogin(auth);
     if (!credential) throw new Error('Not configured');
     const access = claudeAccessState(credential);
     if (access !== 'valid') throw new Error(access === 'renewable' ? CLAUDE_ACCESS_EXPIRED_ERROR : CLAUDE_SESSION_EXPIRED_ERROR);
-    return readClaudeLimitResets(credential.accessToken);
+    return readClaudeLimitResets(credential, refresh);
   }
   if (providerId === 'codex') {
     const entry = codexCredentialEntry(auth);

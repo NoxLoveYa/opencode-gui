@@ -196,7 +196,7 @@ export function registerQuotaRoutes(app: Application, { getQuotaProviders }: Quo
       const { providerId } = req.params;
       if (!providerId) return res.status(400).json({ error: 'Provider ID is required' });
       const { fetchQuotaForProvider } = await getQuotaProviders();
-      res.json(await fetchQuotaForProvider(providerId));
+      res.json(await fetchQuotaForProvider(providerId, { refresh: req.query.refresh === '1' }));
     } catch (error) {
       if (error instanceof QuotaRouteError) return res.status(error.status).json({ code: error.code, error: error.message });
       console.error('Failed to fetch quota:', error);
@@ -236,7 +236,7 @@ export function registerQuotaRoutes(app: Application, { getQuotaProviders }: Quo
       return res.status(404).json({ code: 'UNSUPPORTED_PROVIDER', error: 'Unsupported quota provider' });
     }
     try {
-      res.json(providerId === 'claude' ? await listClaudeLimitResets() : await listCodexLimitResets());
+      res.json(providerId === 'claude' ? await listClaudeLimitResets({ refresh: req.query.refresh === '1' }) : await listCodexLimitResets());
     } catch (error) {
       if (error instanceof QuotaRouteError) return res.status(error.status).json({ code: error.code, error: error.message });
       console.error('Failed to read limit resets:', error);

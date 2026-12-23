@@ -234,7 +234,7 @@ export const listConfiguredQuotaProviders = async () => {
   return configured;
 };
 
-const fetchQuotaForProviderUncoalesced = async (providerId: string | null) => {
+const fetchQuotaForProviderUncoalesced = async (providerId: string | null, options?: { refresh?: boolean }) => {
   const provider = providerOf(providerId);
 
   if (!provider) {
@@ -248,7 +248,7 @@ const fetchQuotaForProviderUncoalesced = async (providerId: string | null) => {
   }
 
   try {
-    return await provider.fetchQuota();
+    return await (provider.providerId === claude.providerId ? claude.fetchQuota(options) : provider.fetchQuota());
   } catch (error) {
     if (error instanceof QuotaRouteError) throw error;
     return buildResult({
@@ -261,8 +261,8 @@ const fetchQuotaForProviderUncoalesced = async (providerId: string | null) => {
   }
 };
 
-export const fetchQuotaForProvider = (providerId: string | null) => {
-  if (providerId === claude.providerId) return fetchQuotaForProviderUncoalesced(providerId);
+export const fetchQuotaForProvider = (providerId: string | null, options?: { refresh?: boolean }) => {
+  if (providerId === claude.providerId) return fetchQuotaForProviderUncoalesced(providerId, options);
   const existing = pendingFetches.get(providerId);
   if (existing) return existing;
 

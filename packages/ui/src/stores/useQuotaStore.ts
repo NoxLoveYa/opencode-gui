@@ -44,7 +44,7 @@ const EMPTY_SCOPE: QuotaScope = Object.freeze({
 
 export const quotaScopeKey = (machine: QuotaMachine, runtimeKey = getRuntimeKey()) => `${runtimeKey}\u0000${machine ?? ''}`;
 
-type ProviderRequest = { controller: AbortController; promise: Promise<boolean> };
+type ProviderRequest = { controller: AbortController; promise: Promise<boolean>; manual: boolean };
 
 let quotaGeneration = 0;
 const providerRequests = new Map<string, Map<QuotaProviderId, ProviderRequest>>();
@@ -83,9 +83,9 @@ interface QuotaStore extends QuotaSettingsState {
 
   loadSettings: () => Promise<void>;
   loadExtensionProviders: (machine?: QuotaMachine) => Promise<void>;
-  fetchAllQuotas: (machine?: QuotaMachine) => Promise<void>;
-  fetchQuotas: (providerIds: QuotaProviderId[], options?: { invalidate?: boolean; machine?: QuotaMachine }) => Promise<boolean>;
-  fetchProviderQuota: (providerId: QuotaProviderId, invalidate?: boolean, machine?: QuotaMachine) => Promise<boolean>;
+  fetchAllQuotas: (machine?: QuotaMachine, manual?: boolean) => Promise<void>;
+  fetchQuotas: (providerIds: QuotaProviderId[], options?: { invalidate?: boolean; machine?: QuotaMachine; manual?: boolean }) => Promise<boolean>;
+  fetchProviderQuota: (providerId: QuotaProviderId, invalidate?: boolean, machine?: QuotaMachine, manual?: boolean) => Promise<boolean>;
   setSelectedProvider: (providerId: QuotaProviderId | null) => void;
   setDisplayMode: (mode: 'usage' | 'remaining') => void;
   setResetDisplay: (display: 'absolute' | 'relative') => void;
@@ -95,7 +95,7 @@ interface QuotaStore extends QuotaSettingsState {
   setExpandedFamilies: (providerId: string, familyIds: string[]) => void;
   toggleFamilyExpanded: (providerId: string, familyId: string) => void;
   applyDefaultSelections: (providerId: string, availableModels: string[]) => void;
-  ensureLoadedForRuntime: (options?: { refresh?: boolean; allProviders?: boolean; visibleOnly?: boolean; machine?: QuotaMachine }) => Promise<void>;
+  ensureLoadedForRuntime: (options?: { refresh?: boolean; allProviders?: boolean; visibleOnly?: boolean; machine?: QuotaMachine; manual?: boolean }) => Promise<void>;
   resetForRuntimeSwitch: () => void;
   refreshAfterCredentialChange: () => Promise<void>;
   reconcileClaudeSelection: (options: { changed: boolean }) => Promise<void>;
@@ -260,7 +260,7 @@ export const useQuotaStore = create<QuotaStore>()(
         return load;
       },
 
-      fetchQuotas: async (providerIds, { invalidate = false, machine = null } = {}) => {
+      fetchQuotas: async (providerIds, { invalidate = false, machine = null, manual = false } = {}) => {
         const key = quotaScopeKey(machine);
         const generation = quotaGeneration;
         const claudeRevision = claudeSelectionRevision;
@@ -279,7 +279,7 @@ export const useQuotaStore = create<QuotaStore>()(
           const targets = current.filter((providerId) => !absent.includes(providerId));
           if (absent.length > 0) recordNotConfigured(key, absent);
           if (targets.length === 0) updateScope(key, () => ({ isLoading: pendingIn(key) }));
-          const answered = await Promise.all(targets.map((providerId) => get().fetchProviderQuota(providerId, invalidate, machine)));
+          const answered = await Promise.all(targets.map((providerId) => get().fetchProviderQuota(providerId, invalidate, machine, manual)));
           if (generation !== quotaGeneration) return false;
           return absent.length > 0 || answered.some(Boolean);
         } catch (error) {
@@ -290,15 +290,19 @@ export const useQuotaStore = create<QuotaStore>()(
         }
       },
 
-      fetchAllQuotas: async (machine = null) => {
-        await get().fetchQuotas(quotaProviderIds(quotaScopeOf(get(), machine).extensionProviders), { machine });
+      fetchAllQuotas: async (machine = null, manual = false) => {
+        await get().fetchQuotas(quotaProviderIds(quotaScopeOf(get(), machine).extensionProviders), { machine, manual });
       },
 
-      fetchProviderQuota: async (providerId, invalidate = false, machine = null) => {
+      fetchProviderQuota: async (providerId, invalidate = false, machine = null, manual = false) => {
         const key = quotaScopeKey(machine);
         const requests = requestsOf(key);
         const existing = requests.get(providerId);
-        if (existing && !invalidate) return existing.promise;
+        if (existing && !invalidate) {
+          if (!manual || existing.manual) return existing.promise;
+          const generation = quotaGeneration;
+          return existing.promise.then(() => generation === quotaGeneration && get().fetchProviderQuota(providerId, false, machine, true));
+        }
         if (existing) {
           existing.controller.abort();
           requests.delete(providerId);
@@ -307,7 +311,7 @@ export const useQuotaStore = create<QuotaStore>()(
         const controller = new AbortController();
         const promise = Promise.resolve().then(async () => {
           try {
-            const result = await fetchQuota(providerId, { signal: controller.signal, machine });
+            const result = await fetchQuota(providerId, { signal: controller.signal, machine, refresh: manual });
             if (generation !== quotaGeneration) return false;
             if (!result.ok && result.configured) {
               const message = result.error || 'Failed to fetch quota';
@@ -345,12 +349,12 @@ export const useQuotaStore = create<QuotaStore>()(
             }
           }
         });
-        requests.set(providerId, { controller, promise });
+        requests.set(providerId, { controller, promise, manual });
         updateScope(key, (scope) => ({ isLoading: true, isFetchingProvider: { ...scope.isFetchingProvider, [providerId]: true } }));
         return promise;
       },
 
-      ensureLoadedForRuntime: async ({ refresh = false, allProviders = false, visibleOnly = false, machine = null } = {}) => {
+      ensureLoadedForRuntime: async ({ refresh = false, allProviders = false, visibleOnly = false, machine = null, manual = false } = {}) => {
         const runtimeKey = getRuntimeKey();
         if (isTransientRuntimeKey(runtimeKey)) return;
         if (!useConfigStore.getState().isInitialized) return;
@@ -363,8 +367,10 @@ export const useQuotaStore = create<QuotaStore>()(
         if (running) {
           await running;
           if (generation !== quotaGeneration) return;
-          if (!allProviders) return;
-          missingProvidersOnly = true;
+          if (!manual) {
+            if (!allProviders) return;
+            missingProvidersOnly = true;
+          }
         }
 
         const load = (async () => {
@@ -386,7 +392,7 @@ export const useQuotaStore = create<QuotaStore>()(
             if (!missingProvidersOnly) updateScope(key, () => ({ loadedRuntimeKey: runtimeKey, lastUpdated: Date.now() }));
             return;
           }
-          const answered = await get().fetchQuotas(providerIds, { machine });
+          const answered = await get().fetchQuotas(providerIds, { machine, manual });
           if (answered && generation === quotaGeneration) updateScope(key, () => ({ loadedRuntimeKey: runtimeKey }));
         })().finally(() => { if (generation === quotaGeneration && runtimeLoads.get(key) === load) runtimeLoads.delete(key); });
         runtimeLoads.set(key, load);

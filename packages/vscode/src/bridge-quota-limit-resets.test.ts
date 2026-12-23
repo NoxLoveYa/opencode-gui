@@ -17,6 +17,19 @@ describe('VS Code bridge api:quota:limitResets:get', () => {
     assert.deepEqual(asked, ['codex']);
   });
 
+  test('passes a person\'s refresh on to the read', async () => {
+    const asked: Array<boolean | undefined> = [];
+
+    for (const payload of [{ providerId: 'claude' }, { providerId: 'claude', refresh: true }]) {
+      await handleQuotaLimitResetsBridge('resets', 'api:quota:limitResets:get', payload, async (_providerId, options) => {
+        asked.push(options?.refresh);
+        return LIST;
+      });
+    }
+
+    assert.deepEqual(asked, [undefined, true]);
+  });
+
   test('answers a failed read as a failure, never as an empty list', async () => {
     const response = await handleQuotaLimitResetsBridge('resets', 'api:quota:limitResets:get', { providerId: 'claude' }, async () => {
       throw new Error('API error: 429');

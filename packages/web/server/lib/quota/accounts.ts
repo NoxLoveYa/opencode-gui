@@ -40,10 +40,10 @@ type AccountState =
   | { status: 'fresh' | 'expired' | 'missing' | 'unsupported' | 'transient'; reading: Reading | null }
   | { status: 'cooldown'; reading: Reading | null; retryAt?: number };
 type AccountUsage = AccountState & { providerId: string; id: string; integrationId: string; label: string };
-type AccountReader = (credential: { accessToken: string; accountId: string | null }, deadline: AbortSignal) => Promise<
-  { status: 'fresh'; usage: ProviderUsage; planLabel: string | null }
-  | { status: 'expired' | 'unsupported' | 'transient' }
-  | { status: 'cooldown'; until: number; retryAt: number | undefined }
+type AccountReader = (credential: { accessToken: string; accountId: string | null }, deadline: AbortSignal, refresh: boolean) => Promise<
+  { status: 'fresh'; usage: ProviderUsage; planLabel: string | null; fetchedAt?: number; shared?: boolean }
+  | { status: 'expired' | 'unsupported' | 'transient'; shared?: boolean }
+  | { status: 'cooldown'; until: number; retryAt: number | undefined; shared?: boolean }
 >;
 
 const FRESH_MS = 3 * 60 * 1000;
@@ -70,16 +70,17 @@ const readAccount = (
     (!refresh || cached.state.status === 'cooldown')) return cached.state;
   if (deadline.aborted) return { status: 'transient', reading };
 
-  const promise = read(credential, deadline).catch(() => ({ status: 'transient' as const })).then((result): AccountState => {
+  const promise = read(credential, deadline, refresh).catch(() => ({ status: 'transient' as const, shared: false })).then((result): AccountState => {
     const now = Date.now();
     const state: AccountState = result.status === 'fresh'
-      ? { status: result.status, reading: { fetchedAt: now, usage: result.usage, planLabel: result.planLabel } }
+      ? { status: result.status, reading: { fetchedAt: result.fetchedAt ?? now, usage: result.usage, planLabel: result.planLabel } }
       : result.status === 'cooldown' && result.retryAt !== undefined && result.retryAt > now
         ? { status: result.status, reading, retryAt: result.retryAt }
         : { status: result.status, reading };
-    const validUntil = result.status === 'fresh' ? now + FRESH_MS
-      : result.status === 'cooldown' ? result.until
-        : now + RETRY_MS;
+    const validUntil = result.shared ? now
+      : result.status === 'fresh' ? now + FRESH_MS
+        : result.status === 'cooldown' ? result.until
+          : now + RETRY_MS;
     readings.delete(key);
     readings.set(key, { state, validUntil });
     if (readings.size > MAX_READINGS) {

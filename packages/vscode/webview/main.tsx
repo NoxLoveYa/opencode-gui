@@ -1197,7 +1197,7 @@ const handleLocalApiRequest = async (input: RequestInfo | URL, url: URL, init: R
   if (quotaMatch && method === 'GET') {
     const providerId = decodeURIComponent(quotaMatch[1]);
     try {
-      const data = await sendBridgeMessage(quotaMatch[2] ? 'api:quota:limitResets:get' : 'api:quota:get', { providerId });
+      const data = await sendBridgeMessage(quotaMatch[2] ? 'api:quota:limitResets:get' : 'api:quota:get', { providerId, refresh: url.searchParams.get('refresh') === '1' });
       return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

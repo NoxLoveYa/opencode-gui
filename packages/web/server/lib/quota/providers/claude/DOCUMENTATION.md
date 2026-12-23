@@ -6,7 +6,8 @@ This folder owns Claude credential discovery, OAuth usage parsing and the
 credential-scoped rate-limit cache. `limit-resets.ts` shapes the account's
 limit resets from the reset list payload and holds the Claude Code client name
 that only the reset list read and the claim send; the VS Code extension host
-imports it too. `limit-reset-claim.ts` reads that list for the `limit-resets`
+imports it too. `usage-pacing.ts` holds how often one login may be asked, for
+both runtimes. `limit-reset-claim.ts` reads that list for the `limit-resets`
 route and spends one reset for the `limit-reset/use` route. The usage read in
 `index.ts` never sends the Claude Code name. The quota registry and shared formatters
 belong to the parent module. Its Claude semantics are documented in
@@ -42,10 +43,11 @@ individual entries and fields are validated when read.
 
 ### Why cached usage belongs to a credential fingerprint
 
-The last successful payload survives Anthropic rate limiting, but a hash of
-both tokens keeps another account from receiving those values. The cooldown
-belongs to the access token and is shared with the expanded account read
-(`../../utils/cooldown.js`), so refreshed credentials can be tried immediately.
+The last successful payload survives Anthropic rate limiting, but it is keyed by
+a hash of the access token (reset lists, and VS Code, by a hash of both tokens),
+so another account never receives those values. The 429 pause belongs to the
+access token and is shared by every reader (`../../utils/cooldown.js`), so
+refreshed credentials can be tried immediately.
 
 Only the selected OpenCode credential carries its stored account label. Local
 Claude Code credentials and environment tokens name their source without

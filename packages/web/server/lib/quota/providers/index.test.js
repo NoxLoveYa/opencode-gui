@@ -8,7 +8,7 @@ const CLAUDE_AGENT = { 'claude-agent': { type: 'oauth' } };
 const { readOpenCodeCredentials } = vi.hoisted(() => ({ readOpenCodeCredentials: vi.fn() }));
 vi.mock('../../opencode/auth.js', () => ({ readOpenCodeCredentials }));
 
-import { resetClaudeQuotaCache } from './claude/index.js';
+import { forgetClaudeUsage } from './claude/index.js';
 import { configureClaudeCredentialEnvironment } from './claude/auth.js';
 import { fetchQuotaForProvider, listConfiguredQuotaProviders } from './index.js';
 
@@ -19,7 +19,7 @@ describe('quota provider registry', () => {
   });
 
   afterEach(() => {
-    resetClaudeQuotaCache();
+    forgetClaudeUsage();
     configureClaudeCredentialEnvironment(() => process.env);
     vi.unstubAllGlobals();
   });

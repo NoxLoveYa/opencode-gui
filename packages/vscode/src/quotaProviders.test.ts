@@ -70,6 +70,7 @@ configureOpenCodeCredentials({ list: async () => baseCredentialList() });
 
 import { activateQuotaGiftReset, fetchClinePassQuota, fetchHyperQuota, fetchKiloQuota, fetchKimiQuota, fetchOllamaCloudQuota, fetchQuotaForProvider, fetchXaiQuota, fetchZenmuxQuota, listConfiguredQuotaProviders } from './quotaProviders';
 import { fetchQuotaLimitResets } from './usageLimitResets';
+import { forgetClaudeUsage } from './claudeUsageCache';
 
 type MockResponseInit = { ok?: boolean; status?: number };
 
@@ -120,6 +121,7 @@ let ORIGINAL_FETCH: typeof globalThis.fetch;
 
 beforeEach(() => {
   ORIGINAL_FETCH = globalThis.fetch;
+  forgetClaudeUsage();
 });
 
 afterEach(() => {
@@ -2158,12 +2160,13 @@ describe('Claude quota provider (VS Code parity)', () => {
     Date.now = () => now;
     try {
       await fetchQuotaForProvider('claude');
-      now = readAt + 60_000;
+      now = readAt + 180_000;
       const limited = await fetchQuotaForProvider('claude');
+      assert.equal(responses.length, 0);
       assert.equal(limited.ok, true);
       assert.equal(limited.fetchedAt, readAt);
-      now = readAt + 120_000;
-      expires = readAt + 90_000;
+      now = readAt + 240_000;
+      expires = readAt + 210_000;
       const expired = await fetchQuotaForProvider('claude');
       assert.equal(expired.ok, false);
       assert.equal(expired.fetchedAt, readAt);
@@ -2206,18 +2209,27 @@ describe('Claude quota provider (VS Code parity)', () => {
       return response;
     }) as typeof fetch;
 
-    const initial = await fetchQuotaForProvider('claude');
-    const rateLimited = await fetchQuotaForProvider('claude');
-    const duringCooldown = await fetchQuotaForProvider('claude');
+    const realNow = Date.now;
+    const readAt = realNow();
+    let now = readAt;
+    Date.now = () => now;
+    try {
+      const initial = await fetchQuotaForProvider('claude');
+      now = readAt + 180_000;
+      const rateLimited = await fetchQuotaForProvider('claude');
+      const duringCooldown = await fetchQuotaForProvider('claude');
 
-    assert.equal(initial.ok, true);
-    assert.equal(rateLimited.ok, true);
-    assert.equal(duringCooldown.ok, true);
-    assert.equal(duringCooldown.usage?.windows['5h']?.usedPercent, 12);
-    assert.equal(requestCount, 2);
+      assert.equal(initial.ok, true);
+      assert.equal(rateLimited.ok, true);
+      assert.equal(duringCooldown.ok, true);
+      assert.equal(duringCooldown.usage?.windows['5h']?.usedPercent, 12);
+      assert.equal(requestCount, 2);
+    } finally {
+      Date.now = realNow;
+    }
   });
 
-  test('asks Anthropic again on the next refresh after Retry-After: 0', async () => {
+  test('waits a minute after Retry-After: 0 before asking again', async () => {
     configureOpenCodeCredentials({
       list: async () => [{ ...oauth('anthropic'), value: { type: 'oauth', methodID: 'test', access: 'zero-wait-token', refresh: 'zero-wait-refresh', expires: Date.now() + 3_600_000 } }],
     });
@@ -2232,17 +2244,155 @@ describe('Claude quota provider (VS Code parity)', () => {
       requestCount += 1;
       return response;
     });
+    const realNow = Date.now;
+    const readAt = realNow();
+    let now = readAt;
+    Date.now = () => now;
     try {
       await fetchQuotaForProvider('claude');
+      now = readAt + 180_000;
       const rateLimited = await fetchQuotaForProvider('claude');
+      now = readAt + 239_000;
+      await fetchQuotaForProvider('claude');
+      assert.equal(requestCount, 2);
+      now = readAt + 240_000;
       const next = await fetchQuotaForProvider('claude');
 
       assert.equal(rateLimited.usage?.windows['5h']?.usedPercent, 12);
       assert.equal(requestCount, 3);
       assert.equal(next.usage?.windows['5h']?.usedPercent, 40);
     } finally {
+      Date.now = realNow;
       configureOpenCodeCredentials({ list: async () => baseCredentialList() });
     }
+  });
+});
+
+describe('Claude usage sharing (VS Code parity)', () => {
+  const realNow = Date.now;
+  const start = realNow();
+  let now = start;
+  let token = 'shared-token';
+  let utilization = 12;
+  let limited = false;
+  let usageAsked = 0;
+  let listAsked = 0;
+  let whileAsking: (() => void) | undefined;
+  const atMinute = (minutes: number) => { now = start + minutes * 60_000; };
+
+  beforeEach(() => {
+    atMinute(0);
+    token = 'shared-token';
+    utilization = 12;
+    limited = false;
+    usageAsked = 0;
+    listAsked = 0;
+    whileAsking = undefined;
+    Date.now = () => now;
+    configureOpenCodeCredentials({
+      list: async () => [{ ...oauth('anthropic'), value: { type: 'oauth', methodID: 'test', access: token, refresh: `${token}-refresh`, expires: 0 } }],
+    });
+    stubFetchReturning(async (url) => {
+      if (url.includes('cedar_ember')) listAsked += 1;
+      else usageAsked += 1;
+      whileAsking?.();
+      if (limited) return new Response(null, { status: 429, headers: { 'retry-after': '0' } });
+      return mockResponse({
+        limits: [{ kind: 'session', percent: utilization, resets_at: '2999-01-01T00:00:00Z', scope: null }],
+        cedar_ember: { grants: [{ resets_left: 1, ends_at: '2999-02-01T00:00:00Z', clears: ['seven_day', 'seven_day_overage_included'], paused: false }] },
+      });
+    });
+  });
+
+  afterEach(() => {
+    Date.now = realNow;
+    configureOpenCodeCredentials({ list: async () => baseCredentialList() });
+  });
+
+  test('shares one request between concurrent readers and dates reused numbers by it', async () => {
+    await Promise.all([fetchQuotaForProvider('claude'), fetchQuotaForProvider('claude', { refresh: true })]);
+    assert.equal(usageAsked, 1);
+
+    atMinute(2);
+    const reused = await fetchQuotaForProvider('claude');
+    assert.equal(usageAsked, 1);
+    assert.equal(reused.fetchedAt, start);
+
+    atMinute(2.5);
+    await fetchQuotaForProvider('claude');
+    assert.equal(usageAsked, 2);
+  });
+
+  test('a refresh asks again only once the numbers are 30 seconds old', async () => {
+    await fetchQuotaForProvider('claude');
+    atMinute(29 / 60);
+    await fetchQuotaForProvider('claude', { refresh: true });
+    assert.equal(usageAsked, 1);
+    atMinute(0.5);
+    await fetchQuotaForProvider('claude', { refresh: true });
+    assert.equal(usageAsked, 2);
+  });
+
+  test('pauses every reader for 1, 2, 4, 8, then 10 minutes of refusals in a row, until one read succeeds', async () => {
+    limited = true;
+    let due = 0;
+    for (const [index, wait] of [1, 2, 4, 8, 10, 10].entries()) {
+      atMinute(due);
+      await fetchQuotaForProvider('claude', { refresh: true });
+      atMinute(due + wait - 1 / 60);
+      await fetchQuotaForProvider('claude', { refresh: true });
+      await assert.rejects(fetchQuotaLimitResets('claude', { refresh: true }), /rate limiting/);
+      assert.deepEqual([usageAsked, listAsked], [index + 1, 0]);
+      due += wait;
+    }
+
+    limited = false;
+    atMinute(due);
+    await fetchQuotaForProvider('claude');
+    limited = true;
+    atMinute(due + 1);
+    await fetchQuotaForProvider('claude', { refresh: true });
+    atMinute(due + 2);
+    await fetchQuotaForProvider('claude', { refresh: true });
+    assert.equal(usageAsked, 9);
+  });
+
+  test('never answers with the old account once the login changes during a read', async () => {
+    whileAsking = () => { token = 'other-token'; };
+    const stale = await fetchQuotaForProvider('claude');
+    assert.equal(stale.ok, false);
+    assert.equal(stale.usage, null);
+
+    whileAsking = undefined;
+    const current = await fetchQuotaForProvider('claude');
+    assert.equal(current.ok, true);
+    assert.equal(usageAsked, 2);
+  });
+
+  test('keeps the reset list for 15 minutes unless a window has filled up since', async () => {
+    const first = await fetchQuotaLimitResets('claude');
+    atMinute(14);
+    await fetchQuotaLimitResets('claude');
+    assert.equal(listAsked, 1);
+    atMinute(15);
+    await fetchQuotaLimitResets('claude');
+    assert.equal(listAsked, 2);
+
+    utilization = 100;
+    atMinute(16);
+    await fetchQuotaForProvider('claude');
+    atMinute(17);
+    await fetchQuotaLimitResets('claude');
+    atMinute(17 + 29 / 60);
+    await fetchQuotaLimitResets('claude', { refresh: true });
+    atMinute(18);
+    await fetchQuotaLimitResets('claude');
+    assert.equal(listAsked, 3);
+
+    limited = true;
+    atMinute(19);
+    assert.deepEqual(await fetchQuotaLimitResets('claude', { refresh: true }), first);
+    assert.equal(listAsked, 4);
   });
 });
 

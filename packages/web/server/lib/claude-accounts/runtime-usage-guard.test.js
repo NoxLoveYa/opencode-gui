@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchClaudeUsageForToken, resetClaudeQuotaCache } from '../quota/providers/claude/index.js';
+import { fetchClaudeUsageForToken, forgetClaudeUsage } from '../quota/providers/claude/index.js';
 import { createClaudeAccountsRuntime } from './runtime.js';
 import { createClaudeAccountStore } from './store.js';
 import { MANUAL_HOLD_MS, MAX_LIVE_READING_AGE_MS } from './usage-guard.js';
@@ -19,7 +19,7 @@ let configDir;
 
 beforeEach(() => {
   // The real usage reader keeps a rate-limit cooldown per token; the tokens repeat from test to test.
-  resetClaudeQuotaCache();
+  forgetClaudeUsage();
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-usage-guard-'));
   homeDir = path.join(root, 'home');
   dataDir = path.join(root, 'data');
@@ -122,7 +122,7 @@ const createHarness = ({ settings = ON, usage = {}, savedFetch, openCode = creat
   const store = createClaudeAccountStore({ dataDir, platform });
   /** The calls that asked for the usage of one account's token. */
   const readsOf = (name) => fetchSaved.mock.calls.filter(([credential]) => nameOfToken(credential.accessToken) === name);
-  return { runtime, store, state, events, logger, openCode, fetchSaved, settingsReads, readsOf, advance: (ms) => { clock.at += ms; } };
+  return { runtime, store, state, events, logger, openCode, fetchSaved, settingsReads, readsOf, now: () => clock.at, advance: (ms) => { clock.at += ms; } };
 };
 
 const seed = (store, ...names) => {
@@ -388,6 +388,97 @@ describe('the live account\'s usage (the audit repro: a cached payload passed of
     await runtime.usageGuard.tick();
     expect(network).toHaveBeenCalledTimes(2);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('rate-limited, retry-after 300s, next try in 300s'));
+  });
+});
+
+describe('a pause that may have outlasted the rate limit', () => {
+  /**
+   * The real reader for every account, so the pause is the shared one, and one round a minute.
+   * `limited` and `broken` say which account answers 429 or 500 in which minute. `askedLive`: the minutes `a` was asked.
+   */
+  const scenario = ({ percent = 10, limited, broken = () => false, retryAfter = '0', openCode }) => {
+    let minute = -1;
+    const askedLive = [];
+    const network = vi.fn(async (_url, init) => {
+      const name = nameOfToken(new Headers(init.headers).get('authorization'));
+      if (name === 'a') askedLive.push(minute);
+      if (broken(name, minute)) return errorResponse(500);
+      if (limited(name, minute)) return errorResponse(429, { 'retry-after': retryAfter });
+      return new Response(JSON.stringify({ limits: [{ kind: 'session', percent: name === 'a' ? percent : 10, resets_at: null, scope: null }] }));
+    });
+    const harness = createHarness({ openCode, savedFetch: (credential, options) => fetchClaudeUsageForToken(credential, { ...options, fetchImpl: network }) });
+    seed(harness.store, 'a', 'b', 'c');
+    writeLive(login('a'), account('a'));
+    const runTo = async (last) => {
+      while (minute < last) {
+        if (minute >= 0) harness.advance(60_000);
+        minute += 1;
+        await harness.runtime.usageGuard.tick();
+      }
+    };
+    const wait = (minutes) => {
+      minute += minutes;
+      harness.advance(minutes * 60_000);
+    };
+    const otherReader = () => fetchClaudeUsageForToken({ accessToken: login('a').accessToken }, { fetchImpl: network, now: harness.now });
+    const announced = () => harness.events.map(({ properties }) => properties.reason === 'unreadable' && properties.kind);
+    return { runTo, wait, otherReader, announced, askedLive };
+  };
+
+  it.each([
+    ['there is an account to move to', () => false],
+    ['there is none', (name) => name !== 'a'],
+  ])('neither switches nor warns when the limit has ended and %s, and frees the other readers', async (_case, broken) => {
+    const { runTo, otherReader, announced, askedLive } = scenario({ broken, limited: (_name, minute) => minute >= 1 && minute < 11 });
+
+    await runTo(11);
+
+    expect(announced()).toEqual([]);
+    expect(liveToken()).toBe(login('a').accessToken);
+    // Paused until minute 18 by the refusal at 10; the check at 11 ended that.
+    expect(askedLive).toEqual([0, 3, 4, 6, 10, 11]);
+    expect(await otherReader()).toMatchObject({ ok: true });
+    expect(askedLive).toEqual([0, 3, 4, 6, 10, 11, 11]);
+  });
+
+  it('switches as before while the limit is still on, and the refused check leaves the pause and its step alone', async () => {
+    const { runTo, wait, otherReader, announced, askedLive } = scenario({ percent: 87, limited: (name, minute) => name === 'a' && minute >= 1 });
+
+    await runTo(4);
+
+    expect(announced()).toEqual(['switched']);
+    expect(liveToken()).toBe(login('b').accessToken);
+    expect(askedLive).toEqual([0, 1, 2, 4, 4]);
+    expect(await otherReader()).toMatchObject({ errorKind: 'rate-limited', retryAfterMs: 4 * 60_000 });
+    wait(4);
+    // The fourth refusal in a row, not the fifth.
+    expect(await otherReader()).toMatchObject({ errorKind: 'rate-limited', retryAfterMs: 8 * 60_000 });
+  });
+
+  it('does not ask past a Retry-After Anthropic sent', async () => {
+    const { runTo, announced, askedLive } = scenario({ retryAfter: '1200', limited: (name, minute) => name === 'a' && minute >= 1 });
+
+    await runTo(11);
+
+    expect(announced()).toEqual(['switched']);
+    expect(askedLive).toEqual([0, 3]);
+  });
+
+  it('asks past a pause twice at most in one unreadable spell: before warning, and before a switch', async () => {
+    const openCode = createOpenCode();
+    openCode.client.credential.activate.mockRejectedValue(new Error('503'));
+    const { runTo, announced, askedLive } = scenario({
+      openCode,
+      broken: (name, minute) => name !== 'a' && minute < 12,
+      limited: (name, minute) => name === 'a' && minute >= 1,
+    });
+
+    await runTo(40);
+
+    expect(announced()).toEqual(['unprotected']);
+    // 11 and 13 are the two checks; the switch keeps failing and being tried after that.
+    expect(askedLive).toEqual([0, 3, 4, 6, 10, 11, 13, 18, 28, 38]);
+    expect(openCode.client.credential.activate.mock.calls.length).toBeGreaterThan(2);
   });
 });
 
