@@ -1457,7 +1457,7 @@ describe('how often the live account is read, and how long its reading is truste
     ]);
   });
 
-  it('trusts a far-below reading for ten minutes and not a second longer, then warns, and the long failure switches', async () => {
+  it('trusts a far-below reading for ten and a half minutes and not a second longer, then warns, and the long failure switches', async () => {
     const harness = createHarness({ readings: { crd_a: farUsage() } });
     expect(await harness.guard.tick()).toMatchObject({ outcome: 'below' });
     harness.state.readings.crd_a = FAILS('rate-limited', { retryAfterMs: 300_000 });
@@ -1484,7 +1484,7 @@ describe('how often the live account is read, and how long its reading is truste
     expect(harness.announced).toEqual([{ kind: 'unprotected', reason: 'unreadable' }]);
   });
 
-  it('warns after ten minutes without a good read of a far-below account, once', async () => {
+  it('warns after ten and a half minutes without a good read of a far-below account, once', async () => {
     const harness = createHarness({ readings: { crd_a: farUsage(), ...OTHERS_UNREADABLE } });
     await harness.guard.tick();
     harness.state.readings.crd_a = FAILS('network');

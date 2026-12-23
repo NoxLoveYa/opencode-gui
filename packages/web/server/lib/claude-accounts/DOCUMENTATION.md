@@ -365,9 +365,12 @@ switch anything; the failures have to go on. Rounds keep coming every minute dur
 that time, also while a long 429 pause keeps the live account from being asked
 (the scheduler does not depend on the read gates), and a round asks to come back
 sooner when the period is due before the next one. The page's "not protected" notice
-does not wait for the three minutes. A far-below reading is trusted for ten minutes,
-so one 429 there warns and switches nothing; if the failures go on past the ten
-minutes, they have lasted more than three by then and the switch follows at once.
+does not wait for the three minutes. A far-below reading is trusted for ten and a
+half minutes, so one 429 there warns and switches nothing; if the failures go on
+past that, they have lasted more than three minutes by then and the switch follows
+at once. The extra half minute is for a reading another reader took between two
+guard rounds: with ten minutes it ran out one round earlier than the guard's own,
+and a 10-minute limit caused more switches than before readings were shared.
 
 The target needs a reading from the last three minutes (a candidate that can be
 read gets a fresh read through the usual gate; one that cannot is skipped) and may
