@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export type Cooldown = { until: number; retryAt: number | undefined };
+export type Cooldown = { until: number; retryAt: number | undefined; askedUntil?: number | undefined };
 
 const MAX_CREDENTIALS = 256;
 const cooldowns = new Map<string, Cooldown>();
@@ -76,14 +76,17 @@ export const startCooldown = (
   const reported = retryAfterAt(response, now);
   const key = keyOf(providerId, accessToken);
   let until = Math.min(reported ?? now + fallbackMs, now + maxMs);
+  let asked = reported ?? now;
   if (doublingUpToMs !== undefined) {
     const running = activeCooldown(providerId, accessToken, now);
     const refusals = (refusalsInARow.get(key) ?? 0) + (running ? 0 : 1);
     remember(refusalsInARow, key, Math.max(1, refusals));
     const backoff = now + Math.min(fallbackMs * 2 ** Math.max(0, refusals - 1), doublingUpToMs);
     until = Math.min(Math.max(reported ?? now, running?.until ?? backoff), now + maxMs);
+    asked = Math.max(asked, running?.askedUntil ?? now);
   }
-  const cooldown = { until, retryAt: reported !== undefined && reported > now && until > now ? until : undefined };
+  const askedUntil = asked > now ? Math.min(asked, now + maxMs) : undefined;
+  const cooldown = { until, retryAt: reported !== undefined && reported > now && until > now ? until : undefined, askedUntil };
   cooldowns.delete(key);
   if (until > now) remember(cooldowns, key, cooldown);
   return cooldown;
@@ -91,6 +94,10 @@ export const startCooldown = (
 
 export const endRefusals = (providerId: string, accessToken: string) => {
   refusalsInARow.delete(keyOf(providerId, accessToken));
+};
+
+export const endCooldown = (providerId: string, accessToken: string) => {
+  cooldowns.delete(keyOf(providerId, accessToken));
 };
 
 export const clearCooldowns = (providerId: string) => {

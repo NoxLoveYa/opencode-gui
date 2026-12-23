@@ -102,9 +102,11 @@ answer 403 `enterprise_mode`; Use and limit failover stay allowed.
   usage is unknown and the user is told. If it stays
   unknown for three minutes of the guard trying, the guard moves to an account known
   to be under, when there is one (see *Why a usage guard besides failover* and *Why
-  unreadable usage switches*).
+  unreadable usage switches*). Before either, the live account may be asked once
+  past its 429 pause (*Why one check past a pause*).
 - Every failed read of the live account is logged with its kind, the Retry-After
-  and the wait chosen (a 429 pause once, not once a round), and so is every
+  and the wait chosen (a 429 pause once, not once a round; the check past a pause
+  not at all), and so is every
   change between protected and unprotected,
   with the reason. A log line holds a kind and an error code, never a message that
   could carry a token.
@@ -268,7 +270,8 @@ from that time. A failing usage API (5xx, network) doubles the wait, up to ten
 minutes for a saved account and 90 seconds for the live one. A 429 pauses the
 token for every reader, and the guard waits for the end of that pause: each round
 it asks its own reader again, which sends nothing while the pause runs and
-notices one that ended early (a renewed token, a claimed limit reset).
+notices one that ended early (a renewed token, a claimed limit reset, a check past
+the pause that succeeded). The exception is *Why one check past a pause*, below.
 
 The live account is read by the guard itself, with the live token, and not through
 the quota module's `fetchQuota`. That one answers the last good reading while
@@ -366,12 +369,6 @@ does not wait for the three minutes. A far-below reading is trusted for ten minu
 so one 429 there warns and switches nothing; if the failures go on past the ten
 minutes, they have lasted more than three by then and the switch follows at once.
 
-A 429 pause doubles, so a limit that ends between two tries is noticed at the
-next one (tries at minutes 0, 1, 3, 7, 15 and 25 of a limit). The live reading
-can go stale in that time and the guard move to a readable account although the
-limit has ended. Staying on a paused live account was weighed and kept out: it
-trades that protective switch for a "not protected" notice.
-
 The target needs a reading from the last three minutes (a candidate that can be
 read gets a fresh read through the usual gate; one that cannot is skipped) and may
 not be within 5 points of either threshold. The half hour of an ordinary switch is
@@ -391,6 +388,24 @@ minutes, each time reading the other as known to be under from an older reading.
 After such a switch no other one of this kind is made for 15 minutes. A switch
 because an account is over a threshold stays allowed during that time.
 
+### Why one check past a pause
+
+A 429 pause doubles, so a limit that ends between two tries (minutes 0, 1, 3, 7,
+15 and 25 of a limit) is noticed only at the next one. The live reading goes stale
+in that time, and the guard would leave, or call unprotected, an account that can
+be read again. So once a target is chosen, and before the "not protected" warning
+while a pause runs, the guard asks the live account once past the pause. A reading
+is used like any other, the threshold path included; a failure changes nothing and
+the guard acts as it would have. There is at most one such check per unreadable
+spell before a switch and one before a warning, and none while a `Retry-After`
+Anthropic sent still runs. Shorter pauses were the alternative: they send more
+requests during every limit, not only when the guard is about to act.
+
+A reading another reader made and the guard reused keeps the time it was asked
+for, so it stops being trusted sooner than one the guard would have asked for
+itself. A limit still on at that moment switches or warns, although a few rounds
+later it would have been over.
+
 ### Why the live read slows down far from a threshold
 
 The guard read the live account every minute whatever its usage, and the usage API
@@ -399,13 +414,13 @@ account then sat 5 minutes unread, the "not protected" warning showed, and the
 fail-safe switched accounts for a rate limit alone. Reading less often where nothing
 is at stake removes most of those reads: an account 15 or more points below its
 thresholds is read every 3 minutes and trusted for 10, so a single 429 there
-changes nothing, while an account within 5 points still gets 20 seconds. A fixed
+changes nothing, while an account within 5 points is read every minute. A fixed
 slower cadence was weighed and dropped: it leaves the near-threshold case, which is
 the only one where money can be spent in minutes, as slow as the idle one.
 
 The page's own poll hit the same endpoint with the same token, and its cached
 answer on a 429 hid the failures. Both readers now keep their good payload per
-token and the page reuses one under 3 minutes old, so there is one reader while the
+token and the page reuses one under 150 seconds old, so there is one reader while the
 guard is on duty and the page reads by itself when it is not.
 ### Why a sign-in sometimes makes its login live
 

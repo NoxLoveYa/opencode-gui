@@ -622,12 +622,12 @@ export const createClaudeAccountsRuntime = ({
   };
   const readingsOf = ({ usage, readAt }: { usage: ProviderUsage; readAt: number }): UsageFetchResult => ({ ok: true, readAt, fiveHour: readingOf(usage.windows['5h']), weekly: weeklyReadingOf(usage) });
 
-  const fetchUsageOf = async (credentialId: string, { live, maxAgeMs }: { live: boolean; maxAgeMs: number }): Promise<UsageFetchResult> => {
+  const fetchUsageOf = async (credentialId: string, { live, maxAgeMs, ignorePause }: { live: boolean; maxAgeMs: number; ignorePause: boolean }): Promise<UsageFetchResult> => {
     if (live) {
       const swapper = getServices();
       const before = await swapper.peekLiveAccess();
       if (before.matchedCredentialId !== credentialId || !before.access) return { ok: false, errorKind: 'moved' };
-      const result = await fetchSavedUsage(before.access, { now, maxAgeMs });
+      const result = await fetchSavedUsage(before.access, { now, maxAgeMs, ignorePause });
       if (!result.ok) return usageFailureOf(result);
       const after = await swapper.peekLive();
       return after.matchedCredentialId === credentialId ? readingsOf(result) : { ok: false, errorKind: 'moved' };

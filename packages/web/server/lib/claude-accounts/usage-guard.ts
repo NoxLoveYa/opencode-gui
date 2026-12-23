@@ -143,7 +143,7 @@ export interface UsageGuardDependencies {
   isAvailable: () => boolean;
   listAccounts: () => Promise<GuardAccount[]>;
   peekLive: () => Promise<{ credentialId: string | null; unsaved: boolean }>;
-  fetchUsage: (credentialId: string, options: { live: boolean; maxAgeMs: number }) => Promise<UsageFetchResult>;
+  fetchUsage: (credentialId: string, options: { live: boolean; maxAgeMs: number; ignorePause: boolean }) => Promise<UsageFetchResult>;
   switchTo: (credentialId: string, options: { expectLiveCredentialId: string }) => Promise<{ skipped: boolean }>;
   announce?: (event: GuardEvent) => void;
   loadReadings?: () => Record<string, UsageReading>;
@@ -179,6 +179,7 @@ export const createUsageGuard = ({
   let lastFailSafeAt = -Infinity;
   let unknownSince: number | null = null;
   let unknownCredential: string | null = null;
+  const checkedSpells = new Map<'switch' | 'notice', number>();
   let lastLiveRoundAt = -Infinity;
   let notice: { clearAt: number | null } | null = null;
   let unprotected: 'unreadable' | 'unsaved' | null = null;
@@ -197,17 +198,18 @@ export const createUsageGuard = ({
     unprotected = null;
   };
 
-  const readUsage = async (credentialId: string, { live, settings }: { live: boolean; settings: GuardSettings }): Promise<UsageReading | null> => {
+  const readUsage = async (credentialId: string, { live, settings, ignorePause = false }: { live: boolean; settings: GuardSettings; ignorePause?: boolean }): Promise<UsageReading | null> => {
     const gate = gates.get(credentialId);
-    if (gate && now() < gate.nextAt) return usage.get(credentialId) ?? null;
+    if (!ignorePause && gate && now() < gate.nextAt) return usage.get(credentialId) ?? null;
 
     const interval = (entry: UsageReading | null | undefined) => (live ? liveFetchInterval(entry, settings) : MIN_FETCH_INTERVAL_MS);
-    const result: UsageFetchResult = await fetchUsage(credentialId, { live, maxAgeMs: interval(usage.get(credentialId)) })
+    const result: UsageFetchResult = await fetchUsage(credentialId, { live, maxAgeMs: interval(usage.get(credentialId)), ignorePause })
       .catch((error: Error): UsageFetchResult => ({
         ok: false,
         errorKind: 'network',
         cause: z.string().safeParse(hasErrorCode(error) ? error.code : undefined).data ?? 'threw',
       }));
+    if (ignorePause && !result.ok) return null;
     const at = now();
     const paused = !result.ok && result.errorKind === 'rate-limited' ? result.retryAfterMs ?? 0 : 0;
     const pauseKnown = paused > 0 && (gate?.pausedUntil ?? 0) > at;
@@ -242,6 +244,12 @@ export const createUsageGuard = ({
       if (!pauseKnown) logger.warn(`[claude-accounts] usage guard could not read the live account's usage: ${result.errorKind}${asked}${cause}, next try in ${seconds(paused || nextAt - at)}`);
     }
     return usage.get(credentialId) ?? null;
+  };
+
+  const readableAfterAll = async (before: 'switch' | 'notice', credentialId: string, settings: GuardSettings): Promise<boolean> => {
+    if (unknownSince === null || checkedSpells.get(before) === unknownSince) return false;
+    checkedSpells.set(before, unknownSince);
+    return hasData(await readUsage(credentialId, { live: true, settings, ignorePause: true }));
   };
 
   const clearTimeOf = (accounts: GuardAccount[], settings: GuardSettings): number | null => {
@@ -340,10 +348,13 @@ export const createUsageGuard = ({
         const remaining = unknownSince + MAX_LIVE_READING_AGE_MS - now();
         const failSafe = remaining <= 0 ? await chooseFailSafeTarget(accounts, currentId, settings) : null;
         if (failSafe) {
+          if (await readableAfterAll('switch', currentId, settings)) return evaluate(settings, accounts, attempt);
           const result = await switchAway({ settings, accounts, attempt, currentId, target: failSafe, window: null });
           if (result.outcome === 'switch-failed') setUnprotected('unreadable');
           return result;
         }
+        const paused = (gates.get(currentId)?.pausedUntil ?? 0) > now();
+        if (unprotected === null && paused && await readableAfterAll('notice', currentId, settings)) return evaluate(settings, accounts, attempt);
         setUnprotected('unreadable');
         return remaining > 0 && remaining < MIN_FETCH_INTERVAL_MS ? { outcome: 'live-unknown', nextPollMs: remaining } : { outcome: 'live-unknown' };
       }

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { buildResult, reportedNumber } from '../../utils/index.js';
 import type { ProviderUsage, QuotaResult } from '../../utils/contracts.js';
 import { readOpenCodeCredentials } from '../../../opencode/auth.js';
-import { activeCooldown, clearCooldowns, endRefusals, startCooldown } from '../../utils/cooldown.js';
+import { activeCooldown, clearCooldowns, endCooldown, endRefusals, startCooldown } from '../../utils/cooldown.js';
 import type { Cooldown } from '../../utils/cooldown.js';
 import type { LegacyAuthFile } from '../../../opencode/auth.js';
 import { CLAUDE_ACCESS_EXPIRED_ERROR, CLAUDE_HOME_UNREADABLE_ERROR, CLAUDE_SESSION_EXPIRED_ERROR, claudeAccessState, claudeAccountSource, claudeLoginExpiry, findClaudeCredential, isClaudeConnected, readClaudeCredentialContext } from './auth.js';
@@ -323,11 +323,12 @@ export interface ClaudeTokenUsageOptions {
   fetchImpl?: typeof fetch;
   now?: () => number;
   maxAgeMs?: number;
+  ignorePause?: boolean;
 }
 
 export const fetchClaudeUsageForToken = async (
   credential: { accessToken: string; expiresAt?: number | null | undefined },
-  { fetchImpl, now = Date.now, maxAgeMs = 0 }: ClaudeTokenUsageOptions = {},
+  { fetchImpl, now = Date.now, maxAgeMs = 0, ignorePause = false }: ClaudeTokenUsageOptions = {},
 ): Promise<ClaudeTokenUsageResult> => {
   const { accessToken, expiresAt } = credential;
   if (expiresAt !== undefined && expiresAt !== null && Number.isFinite(expiresAt) && expiresAt > 0 && expiresAt <= now()) {
@@ -335,11 +336,15 @@ export const fetchClaudeUsageForToken = async (
   }
   const recent = freshPayload(accessToken, maxAgeMs, now());
   if (recent) return { ok: true, usage: recent.usage, readAt: recent.readAt };
-  const coolingDownMs = cooldownRemaining(accessToken, now());
-  if (coolingDownMs > 0) return { ok: false, errorKind: 'rate-limited', retryAfterMs: coolingDownMs };
+  const at = now();
+  const cooldown = activeCooldown(providerId, accessToken, at);
+  if (cooldown && (!ignorePause || (cooldown.askedUntil ?? at) > at)) {
+    return { ok: false, errorKind: 'rate-limited', retryAfterMs: cooldown.until - at };
+  }
   const outcome = await readUsageShared(accessToken, { fetchImpl, now });
   switch (outcome.kind) {
     case 'ok':
+      if (ignorePause) endCooldown(providerId, accessToken);
       return { ok: true, usage: outcome.usage, readAt: outcome.requestedAt };
     case 'rate-limited':
       return { ok: false, errorKind: 'rate-limited', retryAfterMs: outcome.retryAfterMs };

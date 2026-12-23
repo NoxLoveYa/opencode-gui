@@ -175,8 +175,9 @@ describe('one hour of every reader of one Claude login', () => {
     const counts = await simulate({ percent: 10, limited: tenMinuteLimit });
     report('429 far', counts);
 
-    // Refused at minutes 0, 1, 3 and 7 of the limit, then not asked again until minute 15.
-    expect(counts.liveRateLimited).toBe(4);
+    // Refused at minutes 0, 1, 3 and 7 of the limit, then not asked again until minute 15,
+    // except for the guard's one check before it warns or switches.
+    expect(counts.liveRateLimited).toBe(5);
     expect(counts.guardFailures).toBeLessThanOrEqual(4);
     expect(counts.unprotected).toBeLessThanOrEqual(1);
     // The fail-safe still moves off a login it has not been able to read, once.
@@ -187,7 +188,7 @@ describe('one hour of every reader of one Claude login', () => {
     const counts = await simulate({ percent: 87, limited: tenMinuteLimit });
     report('429 near', counts);
 
-    expect(counts.liveRateLimited).toBe(4);
+    expect(counts.liveRateLimited).toBe(5);
     expect(counts.unprotected).toBeLessThanOrEqual(1);
     expect(counts.switches).toBeLessThanOrEqual(1);
   });
