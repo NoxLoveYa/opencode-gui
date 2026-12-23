@@ -2357,18 +2357,58 @@ describe('Claude usage sharing (VS Code parity)', () => {
     assert.equal(usageAsked, 9);
   });
 
-  test('never answers with the old account once the login changes during a read', async () => {
-    whileAsking = () => { token = 'other-token'; };
-    const stale = await fetchQuotaForProvider('claude');
-    assert.equal(stale.ok, false);
-    assert.equal(stale.usage, null);
-
-    whileAsking = undefined;
-    const current = await fetchQuotaForProvider('claude');
-    assert.equal(current.ok, true);
+  test('reads once more with the current login when it changes during a read, and never shows the old numbers', async () => {
+    whileAsking = () => {
+      utilization = token === 'shared-token' ? 12 : 40;
+      token = 'renewed-token';
+    };
+    const renewed = await fetchQuotaForProvider('claude');
+    assert.equal(renewed.ok, true);
+    assert.equal(renewed.usage?.windows['5h']?.usedPercent, 40);
     assert.equal(usageAsked, 2);
   });
 
+  test('reports an account change when the login changes again during that second read', async () => {
+    whileAsking = () => { token = `${token}-next`; };
+    const stale = await fetchQuotaForProvider('claude');
+    assert.equal(stale.ok, false);
+    assert.equal(stale.usage, null);
+    assert.equal(usageAsked, 2);
+  });
+
+  test('sends one request for readers of the reset list at the same moment', async () => {
+    const [first, ...others] = await Promise.all(Array.from({ length: 5 }, () => fetchQuotaLimitResets('claude')));
+    assert.equal(listAsked, 1);
+    for (const other of others) assert.deepEqual(other, first);
+
+    atMinute(15);
+    await fetchQuotaLimitResets('claude');
+    assert.equal(listAsked, 2);
+  });
+
+  test('asks again when the clock was set back, for usage and for the reset list', async () => {
+    await fetchQuotaForProvider('claude');
+    await fetchQuotaLimitResets('claude');
+
+    atMinute(-60);
+    await fetchQuotaForProvider('claude', { refresh: true });
+    await fetchQuotaLimitResets('claude');
+
+    assert.deepEqual([usageAsked, listAsked], [2, 2]);
+  });
+
+  test('keeps the reset lists of the newest 16 logins only', async () => {
+    const listAs = async (n: number) => {
+      token = `login-${n}`;
+      await fetchQuotaLimitResets('claude');
+    };
+
+    for (let n = 0; n <= 16; n += 1) await listAs(n);
+    await listAs(1);
+    assert.equal(listAsked, 17);
+    await listAs(0);
+    assert.equal(listAsked, 18);
+  });
   test('keeps the reset list for 15 minutes unless a window has filled up since', async () => {
     const first = await fetchQuotaLimitResets('claude');
     atMinute(14);

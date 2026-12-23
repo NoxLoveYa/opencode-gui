@@ -11,7 +11,7 @@ import { CLAUDE_COOLDOWN, LIMIT_RESETS_KEPT_MS, MANUAL_REUSE_MAX_AGE_MS } from '
 import { activeCooldown, endRefusals, startCooldown } from '../../web/server/lib/quota/utils/cooldown.js';
 import { claudeAccountMarkerOf } from '../../web/server/lib/quota/utils/account-marker.js';
 import { findClaudeLogin } from './claudeLogin';
-import { cachedClaudeResetList, claudeWindowFullSince, rememberClaudeResetList } from './claudeUsageCache';
+import { cachedClaudeResetList, claudeWindowFullSince, isClaudeReadFresh, rememberClaudeResetList } from './claudeUsageCache';
 import { readOpenCodeCredentials } from './opencodeAuth';
 import { requestCodexUsage, requestUsageWithDeadline, type UsageResponse } from './usageRequest';
 
@@ -21,17 +21,9 @@ const NO_CLAIM_ACCOUNT = '';
 
 const claudeListOf = (limitResets: UsageLimitResets['limitResets']): UsageLimitResets => ({ limitResets, account: NO_CLAIM_ACCOUNT });
 
-const readClaudeLimitResets = async (credential: { accessToken: string; refreshToken: string | null }, refresh: boolean): Promise<UsageLimitResets> => {
-  const { accessToken } = credential;
-  const account = claudeAccountMarkerOf(credential);
-  const kept = cachedClaudeResetList(account);
-  if (kept && Date.now() - kept.readAt < (refresh ? MANUAL_REUSE_MAX_AGE_MS : LIMIT_RESETS_KEPT_MS)
-    && !claudeWindowFullSince(account, kept.readAt)) return claudeListOf(kept.limitResets);
-  const rateLimited = () => {
-    if (!kept) throw new Error('Anthropic is rate limiting requests. Try again in a few minutes.');
-    return claudeListOf(kept.limitResets);
-  };
-  if (activeCooldown('claude', accessToken)) return rateLimited();
+const claudeListReads = new Map<string, Promise<UsageLimitResets>>();
+
+const requestClaudeLimitResets = async (accessToken: string, account: string, rateLimited: () => UsageLimitResets): Promise<UsageLimitResets> => {
   const requestedAt = Date.now();
   const response = await requestUsageWithDeadline(CLAUDE_LIMIT_RESETS_URL, {
     method: 'GET',
@@ -53,6 +45,25 @@ const readClaudeLimitResets = async (credential: { accessToken: string; refreshT
   const limitResets = claudeLimitResetsOf(payload, Date.now());
   rememberClaudeResetList(account, limitResets, requestedAt);
   return claudeListOf(limitResets);
+};
+
+const readClaudeLimitResets = async (credential: { accessToken: string; refreshToken: string | null }, refresh: boolean): Promise<UsageLimitResets> => {
+  const { accessToken } = credential;
+  const account = claudeAccountMarkerOf(credential);
+  const kept = cachedClaudeResetList(account);
+  if (kept && isClaudeReadFresh(kept.readAt, refresh ? MANUAL_REUSE_MAX_AGE_MS : LIMIT_RESETS_KEPT_MS)
+    && !claudeWindowFullSince(account, kept.readAt)) return claudeListOf(kept.limitResets);
+  const rateLimited = () => {
+    if (!kept) throw new Error('Anthropic is rate limiting requests. Try again in a few minutes.');
+    return claudeListOf(kept.limitResets);
+  };
+  if (activeCooldown('claude', accessToken)) return rateLimited();
+  let read = claudeListReads.get(account);
+  if (!read) {
+    read = requestClaudeLimitResets(accessToken, account, rateLimited).finally(() => claudeListReads.delete(account));
+    claudeListReads.set(account, read);
+  }
+  return read;
 };
 
 const codexFieldsOf = async (response: UsageResponse) => codexLimitResetFieldsOf(await response.json());

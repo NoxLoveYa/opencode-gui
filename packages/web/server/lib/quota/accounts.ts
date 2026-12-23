@@ -43,7 +43,7 @@ type AccountUsage = AccountState & { providerId: string; id: string; integration
 type AccountReader = (credential: { accessToken: string; accountId: string | null }, deadline: AbortSignal, refresh: boolean) => Promise<
   { status: 'fresh'; usage: ProviderUsage; planLabel: string | null; fetchedAt?: number; shared?: boolean }
   | { status: 'expired' | 'unsupported' | 'transient'; shared?: boolean }
-  | { status: 'cooldown'; until: number; retryAt: number | undefined; shared?: boolean }
+  | { status: 'cooldown'; until: number; retryAt: number | undefined; shared?: boolean; kept?: Reading | null }
 >;
 
 const FRESH_MS = 3 * 60 * 1000;
@@ -72,12 +72,13 @@ const readAccount = (
 
   const promise = read(credential, deadline, refresh).catch(() => ({ status: 'transient' as const, shared: false })).then((result): AccountState => {
     const now = Date.now();
+    const lastReading = result.status === 'cooldown' ? result.kept ?? reading : reading;
     const state: AccountState = result.status === 'fresh'
       ? { status: result.status, reading: { fetchedAt: result.fetchedAt ?? now, usage: result.usage, planLabel: result.planLabel } }
       : result.status === 'cooldown' && result.retryAt !== undefined && result.retryAt > now
-        ? { status: result.status, reading, retryAt: result.retryAt }
-        : { status: result.status, reading };
-    const validUntil = result.shared ? now
+        ? { status: result.status, reading: lastReading, retryAt: result.retryAt }
+        : { status: result.status, reading: lastReading };
+    const validUntil = result.shared ? 0
       : result.status === 'fresh' ? now + FRESH_MS
         : result.status === 'cooldown' ? result.until
           : now + RETRY_MS;

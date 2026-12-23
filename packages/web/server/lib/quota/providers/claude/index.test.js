@@ -13,6 +13,8 @@ vi.mock('./auth.js', async (importOriginal) => ({
 }));
 
 import { setOutboundProxyUrl } from '../../../outbound-proxy.js';
+import { startCooldown } from '../../utils/cooldown.js';
+import { CLAUDE_COOLDOWN } from './usage-pacing.js';
 import { fetchClaudeUsageForToken, fetchQuota, forgetClaudeUsage, isConfigured } from './index.js';
 
 const CREDENTIAL = {
@@ -802,5 +804,104 @@ describe('the pause after Anthropic refuses a token', () => {
 
     expect((await read()).retryAfterMs).toBe(60_000);
     expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('a read that a limit reset, a longer pause or a clock change overtakes', () => {
+  const token = { accessToken: CREDENTIAL.accessToken, expiresAt: Date.now() + 3_600_000 };
+  const AFTER_RESET = { limits: [{ kind: 'session', percent: 0, resets_at: '2026-08-14T19:10:00Z', scope: null }] };
+
+  /** A request that stays unanswered until the test answers it. */
+  const held = () => {
+    let answer;
+    const promise = new Promise((resolve) => { answer = resolve; });
+    return { respond: () => promise, answer: (response) => answer(response) };
+  };
+
+  it('never lets a late answer from before a limit reset replace the newer reading', async () => {
+    const before = held();
+    const retry = held();
+    const fetchImpl = vi.fn()
+      .mockImplementationOnce(before.respond)
+      .mockResolvedValueOnce(jsonResponse(AFTER_RESET))
+      .mockImplementationOnce(retry.respond);
+    const read = (options) => fetchClaudeUsageForToken(token, { fetchImpl, ...options });
+
+    const overtaken = read();
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+    forgetClaudeUsage();
+    await read();
+    before.answer(jsonResponse(PAYLOAD));
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(3));
+
+    expect(await read({ maxAgeMs: 60_000 })).toMatchObject({ ok: true, usage: { windows: { '5h': { usedPercent: 0 } } } });
+    retry.answer(jsonResponse(AFTER_RESET));
+    await overtaken;
+  });
+
+  it('ignores a 429 for a request sent before a limit reset', async () => {
+    const before = held();
+    const fetchImpl = vi.fn()
+      .mockImplementationOnce(before.respond)
+      .mockResolvedValueOnce(errorResponse(500))
+      .mockResolvedValue(jsonResponse(PAYLOAD));
+    const read = () => fetchClaudeUsageForToken(token, { fetchImpl });
+
+    const overtaken = read();
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+    forgetClaudeUsage();
+    before.answer(errorResponse(429, { 'retry-after': '600' }));
+
+    expect(await overtaken).toEqual({ ok: false, errorKind: 'http' });
+    expect(await read()).toMatchObject({ ok: true });
+  });
+
+  it('answers a panel read the reset overtook with the reading taken after it', async () => {
+    const before = held();
+    const fetchMock = vi.fn().mockImplementationOnce(before.respond).mockResolvedValue(jsonResponse(AFTER_RESET));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = fetchQuota();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    forgetClaudeUsage();
+    before.answer(jsonResponse(PAYLOAD));
+
+    expect(await pending).toMatchObject({ ok: true, usage: { windows: { '5h': { usedPercent: 0 } } } });
+  });
+
+  it('ends its own pause after a good direct check, and keeps a Retry-After that arrived while it ran', async () => {
+    let longerPause = false;
+    let refuse = true;
+    const fetchImpl = vi.fn(async () => {
+      if (refuse) return errorResponse(429);
+      // The reset list of the same token is refused with a longer wait while this read runs.
+      if (longerPause) startCooldown('claude', token.accessToken, errorResponse(429, { 'retry-after': '600' }), CLAUDE_COOLDOWN);
+      return jsonResponse(PAYLOAD);
+    });
+    const read = (options) => fetchClaudeUsageForToken(token, { fetchImpl, ...options });
+
+    await read();
+    refuse = false;
+    await read({ ignorePause: true });
+    expect(await read()).toMatchObject({ ok: true });
+
+    refuse = true;
+    await read();
+    refuse = false;
+    longerPause = true;
+    await read({ ignorePause: true });
+    expect(await read()).toMatchObject({ ok: false, errorKind: 'rate-limited' });
+  });
+
+  it('asks again when the clock was set back, whatever time the kept reading carries', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(PAYLOAD));
+    vi.stubGlobal('fetch', fetchMock);
+    const time = clock();
+    await fetchQuota();
+
+    time.advance(-60 * 60_000);
+    await fetchQuota({ refresh: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

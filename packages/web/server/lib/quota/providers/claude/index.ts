@@ -7,6 +7,7 @@ import { buildResult, reportedNumber } from '../../utils/index.js';
 import type { ProviderUsage, QuotaResult } from '../../utils/contracts.js';
 import { readOpenCodeCredentials } from '../../../opencode/auth.js';
 import { activeCooldown, clearCooldowns, endCooldown, endRefusals, startCooldown } from '../../utils/cooldown.js';
+import { rememberNewest } from '../../utils/remember-newest.js';
 import type { Cooldown } from '../../utils/cooldown.js';
 import type { LegacyAuthFile } from '../../../opencode/auth.js';
 import { CLAUDE_ACCESS_EXPIRED_ERROR, CLAUDE_HOME_UNREADABLE_ERROR, CLAUDE_SESSION_EXPIRED_ERROR, claudeAccessState, claudeAccountSource, claudeLoginExpiry, findClaudeCredential, isClaudeConnected, readClaudeCredentialContext } from './auth.js';
@@ -42,21 +43,9 @@ const cooldownRemaining = (accessToken: string, at: number) => {
   return cooldown ? cooldown.until - at : 0;
 };
 
-const MAX_REMEMBERED_PAYLOADS = 16;
-
-const rememberPayload = (accessToken: string, payload: RememberedPayload) => {
-  const key = tokenKeyOf(accessToken);
-  payloads.delete(key);
-  payloads.set(key, payload);
-  for (const oldest of payloads.keys()) {
-    if (payloads.size <= MAX_REMEMBERED_PAYLOADS) break;
-    payloads.delete(oldest);
-  }
-};
-
 const freshPayload = (accessToken: string, maxAgeMs: number, at: number) => {
   const entry = payloads.get(tokenKeyOf(accessToken));
-  return entry && at - entry.readAt < maxAgeMs ? entry : null;
+  return entry && entry.readAt <= at && at - entry.readAt < maxAgeMs ? entry : null;
 };
 
 export const claudeWindowFullSince = (accessToken: string, since: number) => {
@@ -200,7 +189,7 @@ const joinUsageRead = (accessToken: string, options: ReadOptions, keep: () => bo
     outcome: requestClaudeUsage(accessToken, options)
       .then((outcome) => {
         if (outcome.kind === 'ok' && startedIn === epoch && keepers.some((wanted) => wanted())) {
-          rememberPayload(accessToken, { usage: outcome.usage, readAt: outcome.requestedAt, complete: outcome.complete });
+          rememberNewest(payloads, key, { usage: outcome.usage, readAt: outcome.requestedAt, complete: outcome.complete });
         }
         return outcome;
       })
@@ -229,14 +218,18 @@ export const readClaudeAccountUsage = async ({ accessToken }: { accessToken: str
   const fresh = (usage: ProviderUsage, fetchedAt: number) => ({ status: 'fresh', usage, planLabel: null, fetchedAt, shared: true } as const);
   const recent = freshPayload(accessToken, refresh ? MANUAL_REUSE_MAX_AGE_MS : PANEL_REUSE_MAX_AGE_MS, Date.now());
   if (recent?.complete) return fresh(recent.usage, recent.readAt);
+  const paused = (cooldown: Cooldown) => {
+    const kept = payloads.get(tokenKeyOf(accessToken));
+    return { status: 'cooldown', ...cooldown, shared: true, kept: kept?.complete ? { usage: kept.usage, planLabel: null, fetchedAt: kept.readAt } : null } as const;
+  };
   const cooldown = activeCooldown(providerId, accessToken);
-  if (cooldown) return { status: 'cooldown', ...cooldown, shared: true } as const;
+  if (cooldown) return paused(cooldown);
   const outcome = await Promise.race([readUsageShared(accessToken, {}, () => !deadline.aborted), abandonedAt(deadline)]);
   switch (outcome.kind) {
     case 'ok':
       return outcome.complete ? fresh(outcome.usage, outcome.requestedAt) : { status: 'transient' } as const;
     case 'rate-limited':
-      return { status: 'cooldown', ...outcome.cooldown, shared: true } as const;
+      return paused(outcome.cooldown);
     case 'expired':
       return { status: 'expired' } as const;
     case 'denied':
@@ -304,8 +297,7 @@ const selectionOf = (context: ClaudeCredentialContext) =>
 
 export const fetchQuota = async ({ refresh = false }: { refresh?: boolean | undefined } = {}): Promise<QuotaResult> => {
   const context = readClaudeCredentialContext();
-  const startedIn = epoch;
-  const isCurrent = () => epoch === startedIn && sameSelection(readClaudeCredentialContext(), context);
+  const isCurrent = () => sameSelection(readClaudeCredentialContext(), context);
   const result = await fetchQuotaFor(context, isCurrent, refresh);
   const current = readClaudeCredentialContext();
   if (result.error === ACCOUNT_CHANGED_ERROR || !sameSelection(current, context)) {
@@ -344,7 +336,7 @@ export const fetchClaudeUsageForToken = async (
   const outcome = await readUsageShared(accessToken, { fetchImpl, now });
   switch (outcome.kind) {
     case 'ok':
-      if (ignorePause) endCooldown(providerId, accessToken);
+      if (ignorePause && (activeCooldown(providerId, accessToken, now())?.askedUntil ?? 0) <= now()) endCooldown(providerId, accessToken);
       return { ok: true, usage: outcome.usage, readAt: outcome.requestedAt };
     case 'rate-limited':
       return { ok: false, errorKind: 'rate-limited', retryAfterMs: outcome.retryAfterMs };
