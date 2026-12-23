@@ -11,6 +11,7 @@ import { claudeUsageEpoch, claudeWindowFullSince, forgetClaudeUsage } from './in
 import { CLAUDE_COOLDOWN, LIMIT_RESETS_KEPT_MS, MANUAL_REUSE_MAX_AGE_MS } from './usage-pacing.js';
 import { activeCooldown, endRefusals, startCooldown } from '../../utils/cooldown.js';
 import { claudeAccountMarkerOf } from '../../utils/account-marker.js';
+import { rememberNewest } from '../../utils/remember-newest.js';
 import { CLAUDE_CODE_USER_AGENT, CLAUDE_LIMIT_RESETS_URL, claudeGrantToSpendOf, claudeLimitResetsOf, claudeUsagePayloadOf, resetClaudeClientVersionWarning, warnWhenClaudeRefusesClientVersion } from './limit-resets.js';
 
 const PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile';
@@ -40,10 +41,13 @@ const unconfirmed = (detail: string) => new QuotaRouteError(502, 'RESET_UNCONFIR
 const RATE_LIMITED_ERROR = 'Anthropic is rate limiting requests. Try again in a few minutes.';
 const unsettledClaims = new Map<string, { requestId: string; until: number }>();
 const lists = new Map<string, { limitResets: UsageLimitReset[]; readAt: number }>();
+type ResetList = { limitResets: UsageLimitReset[]; account: string };
+const listReads = new Map<string, Promise<ResetList | null>>();
 
 export const resetClaudeLimitResetClaims = () => {
   unsettledClaims.clear();
   lists.clear();
+  listReads.clear();
   resetClaudeClientVersionWarning();
 };
 
@@ -93,31 +97,46 @@ const lastListOf = (account: string) => {
   return { limitResets: last.limitResets.filter(({ expiresAt }) => expiresAt === null || expiresAt > now), account };
 };
 
-export const listClaudeLimitResets = async ({ refresh = false }: { refresh?: boolean | undefined } = {}): Promise<{ limitResets: UsageLimitReset[]; account: string }> => {
-  const credential = await currentCredential();
-  const account = claudeAccountMarkerOf(credential);
-  const readAt = lists.get(account)?.readAt;
-  const kept = lastListOf(account);
-  if (kept && readAt !== undefined && Date.now() - readAt < (refresh ? MANUAL_REUSE_MAX_AGE_MS : LIMIT_RESETS_KEPT_MS)
-    && !claudeWindowFullSince(credential.accessToken, readAt)) return kept;
-  if (activeCooldown('claude', credential.accessToken)) {
-    if (!kept) throw failed(RATE_LIMITED_ERROR);
-    return kept;
-  }
+// Null when a reset was claimed while this ran: the answer may still list the spent reset.
+const requestResetList = async (credential: ClaudeCredential, account: string, kept: ResetList | null): Promise<ResetList | null> => {
   const startedIn = claudeUsageEpoch();
   const requestedAt = Date.now();
   const response = await request(CLAUDE_LIMIT_RESETS_URL, credential, READ_TIMEOUT_MS);
-  if (startedIn !== claudeUsageEpoch()) return listClaudeLimitResets({ refresh });
+  if (startedIn !== claudeUsageEpoch()) return null;
   if (response.status === 429) {
     startCooldown('claude', credential.accessToken, response, CLAUDE_COOLDOWN);
     if (kept) return kept;
   }
   const payload = claudeUsagePayloadOf(await answered(response, 'Reading the resets'));
+  if (startedIn !== claudeUsageEpoch()) return null;
   endRefusals('claude', credential.accessToken);
   warnWhenClaudeRefusesClientVersion(payload);
   const limitResets = claudeLimitResetsOf(payload, Date.now());
-  lists.set(account, { limitResets, readAt: requestedAt });
+  rememberNewest(lists, account, { limitResets, readAt: requestedAt });
   return { limitResets, account };
+};
+
+export const listClaudeLimitResets = async ({ refresh = false }: { refresh?: boolean | undefined } = {}): Promise<ResetList> => {
+  const credential = await currentCredential();
+  const account = claudeAccountMarkerOf(credential);
+  const readAt = lists.get(account)?.readAt;
+  const kept = lastListOf(account);
+  const age = readAt === undefined ? -1 : Date.now() - readAt;
+  if (kept && readAt !== undefined && age >= 0 && age < (refresh ? MANUAL_REUSE_MAX_AGE_MS : LIMIT_RESETS_KEPT_MS)
+    && !claudeWindowFullSince(credential.accessToken, readAt)) return kept;
+  if (activeCooldown('claude', credential.accessToken)) {
+    if (!kept) throw failed(RATE_LIMITED_ERROR);
+    return kept;
+  }
+  let read = listReads.get(account);
+  if (!read) {
+    const started: Promise<ResetList | null> = requestResetList(credential, account, kept).finally(() => {
+      if (listReads.get(account) === started) listReads.delete(account);
+    });
+    read = started;
+    listReads.set(account, read);
+  }
+  return await read ?? listClaudeLimitResets({ refresh });
 };
 
 export const claimClaudeLimitReset = async (target: { kind: UsageLimitReset['kind']; model?: string | undefined; account: string }) => {
@@ -145,6 +164,7 @@ export const claimClaudeLimitReset = async (target: { kind: UsageLimitReset['kin
   } finally {
     forgetClaudeUsage();
     lists.clear();
+    listReads.clear();
   }
   if (repeated && response?.status === 429) throw unconfirmed(' (rate limited)');
   if (response && [401, 403, 429].includes(response.status)) await answered(response, 'Using the reset');

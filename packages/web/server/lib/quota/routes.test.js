@@ -8,8 +8,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { configureOpenCodeCredentials } from '../opencode/auth.js';
 import { attachExtensionQuotaProvider, detachExtensionQuotaProvider } from './extension-registry.js';
 import { configureClaudeCredentialEnvironment } from './providers/claude/auth.js';
-import { fetchQuota as readClaudeUsage, forgetClaudeUsage } from './providers/claude/index.js';
-import { resetClaudeLimitResetClaims } from './providers/claude/limit-reset-claim.js';
+import { fetchClaudeUsageForToken, fetchQuota as readClaudeUsage, forgetClaudeUsage } from './providers/claude/index.js';
+import { claimClaudeLimitReset, listClaudeLimitResets, resetClaudeLimitResetClaims } from './providers/claude/limit-reset-claim.js';
+import { claudeAccountMarkerOf } from './utils/account-marker.js';
 import { QuotaRouteError } from './route-error.js';
 import { registerQuotaRoutes } from './routes.js';
 import { markHubRequest } from '../upstreams/own-origin.js';
@@ -149,6 +150,64 @@ describe('stored Work Status account usage', () => {
     expect(upstream).toHaveBeenCalledTimes(2);
   });
 
+  it('shows the reading another reader of the token took while Claude refuses it for now', async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    const rows = [oauth('paused-seen', 'anthropic', 'oauth')];
+    configure(async () => rows);
+    let answer = () => Response.json({ five_hour: { utilization: 20 } });
+    vi.stubGlobal('fetch', async () => answer());
+    await accountUsage();
+    // A login the expanded view never read, and one whose only shared reading lacks a meter.
+    rows.push(oauth('paused-unseen', 'anthropic', 'oauth'), oauth('paused-incomplete', 'anthropic', 'oauth'));
+    clock.mockReturnValue(now + 30 * 60_000);
+    const otherReader = (id) => fetchClaudeUsageForToken({ accessToken: `fixture-${id}` });
+    answer = () => Response.json({ five_hour: { utilization: 85 } });
+    await otherReader('paused-seen');
+    await otherReader('paused-unseen');
+    answer = () => Response.json({ five_hour: { utilization: 85 }, spend: { enabled: true } });
+    await otherReader('paused-incomplete');
+    clock.mockReturnValue(now + 33 * 60_000);
+    answer = () => new Response(null, { status: 429 });
+    // One login is already paused when the view asks; the others meet the refusal in the view's own request.
+    await otherReader('paused-unseen');
+
+    const byId = accountsById(await accountUsage());
+    for (const id of ['paused-seen', 'paused-unseen']) {
+      expect(byId[id]).toMatchObject({ status: 'cooldown', reading: { fetchedAt: now + 30 * 60_000, usage: { windows: { '5h': { usedPercent: 85 } } } } });
+    }
+    expect(byId['paused-incomplete']).toMatchObject({ status: 'cooldown', reading: null });
+  });
+  it('asks Claude itself when the reading another reader took lacks a meter', async () => {
+    configure(async () => [oauth('incomplete-shared', 'anthropic', 'oauth')]);
+    const upstream = vi.fn()
+      .mockResolvedValueOnce(Response.json({ five_hour: { utilization: 10 }, spend: { enabled: true } }))
+      .mockResolvedValueOnce(Response.json({ five_hour: { utilization: 20 } }));
+    vi.stubGlobal('fetch', upstream);
+    await fetchClaudeUsageForToken({ accessToken: 'fixture-incomplete-shared' });
+
+    expect(accountsById(await accountUsage())['incomplete-shared']).toMatchObject({ status: 'fresh', reading: { usage: { windows: { '5h': { usedPercent: 20 } } } } });
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps no Claude answer of its own: a newer shared reading and a clock set back both show', async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    configure(async () => [oauth('no-own-copy', 'anthropic', 'oauth')]);
+    let percent = 20;
+    vi.stubGlobal('fetch', async () => Response.json({ five_hour: { utilization: percent } }));
+    const shown = async () => accountsById(await accountUsage())['no-own-copy'].reading.usage.windows['5h'].usedPercent;
+    expect(await shown()).toBe(20);
+
+    clock.mockReturnValue(now + 150_000);
+    percent = 30;
+    await fetchClaudeUsageForToken({ accessToken: 'fixture-no-own-copy' });
+    expect(await shown()).toBe(30);
+
+    clock.mockReturnValue(now - 60 * 60_000);
+    percent = 95;
+    expect(await shown()).toBe(95);
+  });
   it('reports the cooldown deadline and keeps it fixed when asked to refresh early', async () => {
     const now = Math.floor(Date.now() / 1000) * 1000;
     const codexRetryAt = now + 30_000 + 30 * 60_000;
@@ -704,18 +763,6 @@ describe('limit reset use route', () => {
     expect(JSON.stringify(asked[1])).not.toContain('cedar_ember');
   });
 
-  it('warns once when Anthropic hides limit resets from the pinned Claude Code version', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const hidden = { body: { ...usage([], null), cedar_ember: { eligible: false, ineligible_reason: 'cli_version', grants: [] } } };
-    upstreamAnswering(hidden, hidden);
-
-    expect((await list('claude')).body.limitResets).toEqual([]);
-    await list('claude');
-
-    expect(warn).toHaveBeenCalledTimes(1);
-    warn.mockRestore();
-  });
-
   it('answers a failed list read as a failure, never as an empty list', async () => {
     upstreamAnswering({ status: 429, body: {} });
 
@@ -723,21 +770,6 @@ describe('limit reset use route', () => {
 
     expect(response.status).toBe(502);
     expect(response.body.code).toBe('RESET_FAILED');
-  });
-
-  it('keeps the last Claude list through a 429 and asks Anthropic again only after the shared cooldown', async () => {
-    const asked = upstreamAnswering({ body: usage([grant({})], 'full_nov_2026') }, { status: 429, body: {} });
-
-    const first = await list('claude');
-    const limited = await list('claude');
-    const cooling = await list('claude');
-    const usageDuringCooldown = await readClaudeUsage();
-
-    expect(limited.status).toBe(200);
-    expect(limited.body).toEqual(first.body);
-    expect(cooling.body).toEqual(first.body);
-    expect(usageDuringCooldown.error).toBe('Rate limited. Retrying soon.');
-    expect(asked.length).toBe(2);
   });
 
   it('spends the reset Anthropic uses next, as Claude Code, in the account the token belongs to', async () => {
@@ -919,6 +951,123 @@ describe('limit reset use route', () => {
       vi.useRealTimers();
     });
 
+    it('warns once when Anthropic hides limit resets from the pinned Claude Code version', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const hidden = { body: { ...usage([], null), cedar_ember: { eligible: false, ineligible_reason: 'cli_version', grants: [] } } };
+      const asked = upstreamAnswering(hidden, hidden);
+
+      expect((await list('claude')).body.limitResets).toEqual([]);
+      at(15 * 60);
+      await list('claude');
+
+      expect(asked).toHaveLength(2);
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
+    it('keeps the last Claude list through a 429 and asks Anthropic again only after the shared cooldown', async () => {
+      const asked = upstreamAnswering(listRead(), { status: 429, body: {} });
+
+      const first = await list('claude');
+      at(15 * 60);
+      const limited = await list('claude');
+      expect(asked).toHaveLength(2);
+      const cooling = await list('claude');
+      const usageDuringCooldown = await readClaudeUsage();
+
+      expect(limited.status).toBe(200);
+      expect(limited.body).toEqual(first.body);
+      expect(cooling.body).toEqual(first.body);
+      expect(usageDuringCooldown.error).toBe('Rate limited. Retrying soon.');
+      expect(asked).toHaveLength(2);
+    });
+
+    // An upstream whose chosen list request is answered only when the test releases it.
+    const claimableUpstream = ({ holdBody = false, heldStatus = 200 } = {}) => {
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      const asked = [];
+      let claimed = false;
+      vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+        asked.push(url);
+        if (url.endsWith('/profile')) return Response.json({ organization: { uuid: ORGANIZATION } });
+        if (init.method === 'POST') {
+          claimed = true;
+          return Response.json({ result: 'reset' });
+        }
+        const answer = usage(claimed ? [] : [grant({})], claimed ? null : 'full_nov_2026');
+        if (asked.length > 1) return Response.json(answer);
+        if (!holdBody) {
+          await gate;
+          return Response.json(answer, { status: heldStatus });
+        }
+        const response = Response.json(answer);
+        const json = response.json.bind(response);
+        response.json = async () => { await gate; return json(); };
+        return response;
+      }));
+      return { asked, release };
+    };
+    const claimWeekly = () => claimClaudeLimitReset({ kind: 'weekly', account: claudeAccountMarkerOf({ accessToken: 'claude-token', refreshToken: null }) });
+    const pause = () => new Promise((resolve) => setImmediate(resolve));
+
+    it.each([
+      ['whose body arrives after a reset is used', { holdBody: true }],
+      ['refused with a 429 after a reset is used', { heldStatus: 429 }],
+    ])('asks again for a read %s, and never keeps the spent reset', async (_case, options) => {
+      const upstream = claimableUpstream(options);
+
+      const overtaken = listClaudeLimitResets();
+      await vi.waitFor(() => expect(upstream.asked).toHaveLength(1));
+      await pause();
+      await claimWeekly();
+      // A reader after the claim does not wait for the read from before it.
+      expect((await listClaudeLimitResets()).limitResets).toEqual([]);
+      upstream.release();
+
+      expect((await overtaken).limitResets).toEqual([]);
+      const sent = upstream.asked.length;
+      at(14 * 60);
+      expect((await listClaudeLimitResets()).limitResets).toEqual([]);
+      expect(upstream.asked).toHaveLength(sent);
+    });
+
+    it('sends one request for readers of the list at the same moment, also the ones a claim overtakes', async () => {
+      const upstream = claimableUpstream();
+
+      const readers = Array.from({ length: 5 }, () => listClaudeLimitResets());
+      await vi.waitFor(() => expect(upstream.asked).toHaveLength(1));
+      await claimWeekly();
+      upstream.release();
+
+      for (const { limitResets } of await Promise.all(readers)) expect(limitResets).toEqual([]);
+      // The held read, the claim's three requests and one read after it.
+      expect(upstream.asked).toHaveLength(5);
+    });
+
+    it('reads the list again when the clock was set back', async () => {
+      const asked = upstreamAnswering(listRead(), listRead());
+
+      await list('claude');
+      at(-60 * 60);
+      await list('claude');
+
+      expect(asked).toHaveLength(2);
+    });
+
+    it('keeps the lists of the newest 16 logins only', async () => {
+      const asked = upstreamAnswering(...Array.from({ length: 18 }, listRead));
+      const listAs = async (n) => {
+        fs.writeFileSync(path.join(home, 'claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: `claude-token-${n}` } }));
+        await listClaudeLimitResets();
+      };
+
+      for (let n = 0; n <= 16; n += 1) await listAs(n);
+      await listAs(1);
+      expect(asked).toHaveLength(17);
+      await listAs(0);
+      expect(asked).toHaveLength(18);
+    });
     it('reads it again after 15 minutes, or after 30 seconds when a person asks', async () => {
       const asked = upstreamAnswering(listRead(), listRead(), listRead());
 
