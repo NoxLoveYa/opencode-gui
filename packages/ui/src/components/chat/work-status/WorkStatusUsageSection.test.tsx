@@ -157,11 +157,13 @@ test('provider folds are independent, remembered, and leave the active headline 
   const results = [result('claude', 'Claude', 27), codex, result('openrouter', 'OpenRouter', null)];
   const dropdownProviderIds = results.map(({ providerId }) => providerId);
   const requests: string[] = [];
+  const askedFresh: string[] = [];
   const network = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(input instanceof Request ? input.url : input.toString(), dom.location.href);
     if (isRemoteLogo(url)) return new Response(null, { status: 404 });
     const path = url.pathname;
     requests.push(path);
+    if (url.searchParams.get('refresh') === '1') askedFresh.push(path);
     if (path === '/api/quota/providers') return Response.json({ providers: dropdownProviderIds });
     const answer = results.find(({ providerId }) => path === `/api/quota/${providerId}`);
     if (answer) return Response.json(answer);
@@ -266,6 +268,7 @@ test('provider folds are independent, remembered, and leave the active headline 
 
     await click(button('button[aria-label="Refresh usage"]'));
     expect(requests.sort()).toEqual(['/api/quota/claude', '/api/quota/claude/limit-resets', '/api/quota/codex', '/api/quota/codex/limit-resets', '/api/quota/openrouter', '/api/quota/providers']);
+    expect(askedFresh.sort()).toEqual(['/api/quota/claude', '/api/quota/claude/limit-resets', '/api/quota/codex', '/api/quota/codex/limit-resets', '/api/quota/openrouter']);
     expect(codexBody.hidden).toBe(true);
     expect(headline()).toBe('5-Hour42%');
 

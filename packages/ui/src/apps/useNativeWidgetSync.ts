@@ -106,15 +106,15 @@ export const useNativeWidgetSync = ({ enabled }: { enabled: boolean }): void => 
       }, WRITE_DEBOUNCE_MS);
     };
 
-    const loadQuotas = (refresh: boolean) => {
+    const loadQuotas = (refresh: boolean, manual = false) => {
       if (!installed.usage) return Promise.resolve();
-      return useQuotaStore.getState().ensureLoadedForRuntime({ refresh });
+      return useQuotaStore.getState().ensureLoadedForRuntime({ refresh, manual });
     };
 
     const refreshPlaced = async (): Promise<boolean> => {
       const quotasBefore = quotaScopeOf(useQuotaStore.getState()).lastUpdated;
       const [, sessions] = await Promise.allSettled([
-        loadQuotas(true),
+        loadQuotas(true, true),
         installed.sessions ? useGlobalSessionsStore.getState().refreshSessionHead() : Promise.resolve(true),
       ]);
       const quotasAfter = quotaScopeOf(useQuotaStore.getState()).lastUpdated;

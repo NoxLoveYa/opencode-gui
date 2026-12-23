@@ -307,8 +307,8 @@ export const WorkStatusUsageSection: React.FC<{ visible?: boolean; directory: st
                 className="size-6 shrink-0 text-muted-foreground"
                 onClick={() => {
                   if (showAccounts) refresh();
-                  void fetchQuotas(dropdownProviderIds, { machine });
-                  if (usageExpanded) void limitResets.refresh();
+                  void fetchQuotas(dropdownProviderIds, { machine, manual: true });
+                  if (usageExpanded) void limitResets.refresh(undefined, true);
                 }}
                 aria-label={t('settings.usage.sidebar.actions.refreshAria')}
                 disabled={refreshing || (showAccounts && !usageExpanded)}

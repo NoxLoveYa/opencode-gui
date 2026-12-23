@@ -1067,7 +1067,10 @@ The list is not part of the usage result. `hooks/useLimitResets.ts`
 reads it for Claude and Codex from the session's machine
 (`GET /api/quota/<provider>/limit-resets`) only while someone looks at it: when
 the panel is visible and the Usage section is open, when the section's refresh
-is pressed while it is open, and after a spend. Usage polling never asks for it,
+is pressed while it is open, and after a spend. The section's refresh sends
+`?refresh=1` with its usage and list reads, polls and opening the panel do not,
+and the server decides how recent an answer may be
+(`packages/web/server/lib/quota/DOCUMENTATION.md`). Usage polling never asks for it,
 because the Claude list is only given to a request that names itself Claude
 Code. A failed read keeps the provider's last list for that machine, and another
 machine's list never shows. The icons belong to a provider's compact group,

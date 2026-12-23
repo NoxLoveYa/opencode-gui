@@ -263,7 +263,10 @@ refreshes share one request per provider, except after a provider-account switch
 which passes `invalidate` to ask again rather than join a request that still
 describes the account being switched away from. Runtime reset aborts those
 requests, and generation checks prevent their completions from changing the next
-runtime.
+runtime. A refresh a person pressed (`manual`) sends `?refresh=1`, so the server
+reuses only a reading a few seconds old; polls, opening a panel, focus and
+visibility do not. A manual refresh that finds an automatic request running asks
+again after it.
 
 `invalidate` also decides what happens to the last sample when a refresh fails.
 A periodic refresh keeps the previous numbers, because that sample belongs to

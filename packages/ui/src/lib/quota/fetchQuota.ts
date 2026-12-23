@@ -101,6 +101,8 @@ export type ConfiguredQuotaProviders =
 
 export const quotaDirectory = (machine: string | null) => (machine ? `/nodes/${machine}@settings` : null);
 
+const askedByPerson = (refresh: boolean) => (refresh ? { query: { refresh: '1' } } : {});
+
 const failureCodeSchema = z.object({ code: z.string() });
 
 const machineUnavailable = async (response: Response): Promise<QuotaMachineUnavailable | null> => {
@@ -137,7 +139,7 @@ export const fetchConfiguredQuotaProviders = async (machine: string | null, time
 
 export const fetchQuota = async (
   providerId: QuotaProviderId,
-  { signal, timeoutMs = 30_000, machine = null }: { signal?: AbortSignal; timeoutMs?: number; machine?: string | null } = {},
+  { signal, timeoutMs = 30_000, machine = null, refresh = false }: { signal?: AbortSignal; timeoutMs?: number; machine?: string | null; refresh?: boolean } = {},
 ): Promise<ProviderResult> => {
   const controller = new AbortController();
   const abort = () => controller.abort(new DOMException('The operation was aborted.', 'AbortError'));
@@ -152,7 +154,7 @@ export const fetchQuota = async (
   });
   const readResult = async () => {
     controller.signal.throwIfAborted();
-    const response = await runtimeFetch(`/api/quota/${encodeURIComponent(providerId)}`, { signal: controller.signal, directory: quotaDirectory(machine) });
+    const response = await runtimeFetch(`/api/quota/${encodeURIComponent(providerId)}`, { signal: controller.signal, directory: quotaDirectory(machine), ...askedByPerson(refresh) });
     const payload = await response.json();
     if (!response.ok) {
       const failure = z.object({ error: z.string() }).safeParse(payload);
@@ -270,8 +272,8 @@ export const spendLimitReset = (
 
 export type LimitResetList = { limitResets: UsageLimitReset[]; account: string };
 
-export const fetchLimitResets = async (providerId: QuotaProviderId, { machine = null, signal }: { machine?: string | null; signal?: AbortSignal } = {}): Promise<LimitResetList> => {
-  const response = await runtimeFetch(`/api/quota/${encodeURIComponent(providerId)}/limit-resets`, { signal, directory: quotaDirectory(machine) });
+export const fetchLimitResets = async (providerId: QuotaProviderId, { machine = null, signal, refresh = false }: { machine?: string | null; signal?: AbortSignal; refresh?: boolean } = {}): Promise<LimitResetList> => {
+  const response = await runtimeFetch(`/api/quota/${encodeURIComponent(providerId)}/limit-resets`, { signal, directory: quotaDirectory(machine), ...askedByPerson(refresh) });
   if (!response.ok) {
     const failure = z.object({ error: z.string(), code: z.string().optional() }).safeParse(await response.json().catch(() => null));
     throw new QuotaActionError(failure.success ? failure.data.error : `Failed to read the limit resets (${response.status})`, response.status, failure.data?.code);
