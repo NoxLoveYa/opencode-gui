@@ -200,7 +200,6 @@ export const createUsageGuard = ({
 
   const readUsage = async (credentialId: string, { live, settings, ignorePause = false }: { live: boolean; settings: GuardSettings; ignorePause?: boolean }): Promise<UsageReading | null> => {
     let gate = gates.get(credentialId);
-    // A gate set after now means the clock was set back, and its time cannot be trusted.
     if (!ignorePause && gate && now() >= gate.setAt && now() < gate.nextAt) return usage.get(credentialId) ?? null;
 
     const interval = (entry: UsageReading | null | undefined) => (live ? liveFetchInterval(entry, settings) : MIN_FETCH_INTERVAL_MS);
@@ -223,7 +222,6 @@ export const createUsageGuard = ({
     };
     let result = await ask(interval(usage.get(credentialId)));
     if (result.ok && !ignorePause) {
-      // Another reader's reading was accepted at the previous reading's interval, and may be too old for its own.
       const shared: UsageReading = { fiveHour: result.fiveHour, weekly: result.weekly, readAt: result.readAt ?? now() };
       if (now() - shared.readAt >= interval(shared)) {
         keep(result);

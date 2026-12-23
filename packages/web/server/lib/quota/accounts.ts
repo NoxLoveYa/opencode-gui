@@ -78,7 +78,6 @@ const readAccount = (
       : result.status === 'cooldown' && result.retryAt !== undefined && result.retryAt > now
         ? { status: result.status, reading: lastReading, retryAt: result.retryAt }
         : { status: result.status, reading: lastReading };
-    // Not `now`: a clock set back would make a shared answer valid again.
     const validUntil = result.shared ? 0
       : result.status === 'fresh' ? now + FRESH_MS
         : result.status === 'cooldown' ? result.until

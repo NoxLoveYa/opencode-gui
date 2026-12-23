@@ -10,7 +10,6 @@ export const rememberClaudeUsage = (account: string, usage: ProviderUsage, fetch
   usageRead = { account, usage, fetchedAt };
 };
 
-/** A time after now means the clock was set back, so the age is unknown. */
 export const isClaudeReadFresh = (readAt: number, maxAgeMs: number) => readAt <= Date.now() && Date.now() - readAt < maxAgeMs;
 
 export const cachedClaudeUsage = (account: string) =>

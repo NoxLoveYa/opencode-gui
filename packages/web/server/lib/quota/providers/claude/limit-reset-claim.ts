@@ -97,7 +97,6 @@ const lastListOf = (account: string) => {
   return { limitResets: last.limitResets.filter(({ expiresAt }) => expiresAt === null || expiresAt > now), account };
 };
 
-// Null when a reset was claimed while this ran: the answer may still list the spent reset.
 const requestResetList = async (credential: ClaudeCredential, account: string, kept: ResetList | null): Promise<ResetList | null> => {
   const startedIn = claudeUsageEpoch();
   const requestedAt = Date.now();

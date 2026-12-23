@@ -45,7 +45,6 @@ const cooldownRemaining = (accessToken: string, at: number) => {
 
 const freshPayload = (accessToken: string, maxAgeMs: number, at: number) => {
   const entry = payloads.get(tokenKeyOf(accessToken));
-  // A reading dated after now means the clock was set back; its age is unknown.
   return entry && entry.readAt <= at && at - entry.readAt < maxAgeMs ? entry : null;
 };
 
@@ -337,7 +336,6 @@ export const fetchClaudeUsageForToken = async (
   const outcome = await readUsageShared(accessToken, { fetchImpl, now });
   switch (outcome.kind) {
     case 'ok':
-      // Another request may have got a Retry-After while this one ran.
       if (ignorePause && (activeCooldown(providerId, accessToken, now())?.askedUntil ?? 0) <= now()) endCooldown(providerId, accessToken);
       return { ok: true, usage: outcome.usage, readAt: outcome.requestedAt };
     case 'rate-limited':
