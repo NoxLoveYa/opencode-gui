@@ -121,7 +121,7 @@ Watched upstream issues, checked on every new tag (status with
 ## Patches over OpenCode's bugs
 
 The bundled server carries patches in `packages/web/scripts/prepare-opencode-server.mjs` and `packages/web/opencode-server/` (reasons in `packages/web/opencode-server/DOCUMENTATION.md`). On every new tag, read
-`git diff vPINNED..vNEWEST -- packages/core/src/filesystem/watcher.ts packages/core/src/filesystem/location-watcher.ts packages/core/src/vcs.ts packages/core/src/mcp/stdio.ts packages/core/src/mcp/pool.ts packages/core/src/session/execution/subagent-report.ts packages/cli/script/build.ts`
+`git diff vPINNED..vNEWEST -- packages/core/src/filesystem/watcher.ts packages/core/src/filesystem/location-watcher.ts packages/core/src/vcs.ts packages/core/src/mcp/stdio.ts packages/core/src/mcp/pool.ts packages/core/src/session/execution/subagent-report.ts packages/core/src/util/wildcard.ts packages/cli/script/build.ts`
 and say for each patch whether it stays:
 
 - **Deleted folder** (`fs.watch` wrapper in `windows-folder-watch.mjs`): goes when `watcher.ts` itself closes
@@ -135,6 +135,11 @@ and say for each patch whether it stays:
   cause. The build cannot see a `HEAD` watch that moved to another path while
   the old text stayed, so check that `location-watcher.ts` still subscribes
   with `type: "file"`.
+- **Wildcard matcher** (`wildcardMatchPlugin` in
+  `packages/web/scripts/prepare-opencode-server.mjs` + `packages/web/opencode-server/wildcard-match.mjs`):
+  goes when `packages/core/src/util/wildcard.ts` stops turning `*` into `.*`
+  in a regular expression, which freezes the server on a long script full of
+  asterisks. Bundling fails when the function's text changes.
 - **MCP pooling defaults and chat `cwd` pooling** (`mcpPoolCwdPlugin` in
   `packages/web/scripts/prepare-opencode-server.mjs` + `packages/web/opencode-server/mcp-pool-cwd.mjs`):
   rewrites `makeEntry` so non-legacy local stdio MCP servers under the managed
