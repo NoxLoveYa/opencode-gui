@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,7 +10,7 @@ export const wildcardMatchPlugin = (installs) => ({
   setup(build) {
     build.onResolve({ filter: /^openchamber:wildcard-match$/ }, () => ({ path: replacement }));
     build.onLoad({ filter: /[/\\]@opencode[/\\]core[/\\]dist[/\\]chunks[/\\][^/\\]+\.js$/ }, async (args) => {
-      const install = path.resolve(args.path, '../../..');
+      const install = fs.realpathSync.native(path.resolve(args.path, '../../..'));
       if (!installs.has(install)) installs.set(install, false);
       const code = await Bun.file(args.path).text();
       const match = code.match(/(function \w+\(input, pattern, ignoreCase = process\.platform === "win32"\) \{\n)([\s\S]*?)\n\}/);
