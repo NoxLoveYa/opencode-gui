@@ -93,7 +93,7 @@ export const createReminders = <Handle>(deps: ReminderDeps<Handle>) => {
     const now = deps.now();
     for (const [key, entry] of [...entries]) {
       if (entry.dueAt > now) continue;
-      if (!deps.isPending(entry)) {
+      if (!deps.isPending(entry) || isSquadWorker(entry.sessionId)) {
         entries.delete(key);
         continue;
       }

@@ -275,7 +275,7 @@ export function handleEvent(
     if (payload.type === "session.revert.committed") {
       getImperativeSessionMessageLoader()?.invalidateSession({ directory: resolvedDirectory, sessionID: payload.properties.sessionID })
     }
-    notifyBlockingRequestWithoutStore(payload, directory)
+    notifyBlockingRequestWithoutStore(payload, directory, childStores, batch)
     if (payload.type === "mcp.status.changed") scheduleMcpStatusRefresh(directory)
     const result = reduceGlobalEvent(payload)
     if (result?.type === "refresh") {
@@ -318,7 +318,7 @@ export function handleEvent(
       )
       return
     }
-    notifyPermissionAsked(permission, resolvedDirectory)
+    notifyPermissionAsked(permission, resolvedDirectory, childStores, batch)
   }
 
   if (payload.type === "permission.replied") {
@@ -336,7 +336,7 @@ export function handleEvent(
     const { form } = payload.properties
     const pending = getDirectoryEventState(store, batch).form[form.sessionID]?.some((item) => item.id === form.id)
     if (!pending && !reposted) dropFormDraftsForRequest(expectedRuntimeKey, form.sessionID, form.id)
-    notifyFormCreated(form, resolvedDirectory)
+    notifyFormCreated(form, resolvedDirectory, childStores, batch)
   }
 
   if (payload.type === "form.settled") {

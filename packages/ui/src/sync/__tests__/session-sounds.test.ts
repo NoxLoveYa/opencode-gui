@@ -342,6 +342,23 @@ describe("agent start and tool sounds through the event stream", () => {
     })
   }
 
+  // A pool's workers are linked to the session that owns the squad, or to none when a run started them.
+  for (const store of [true, false]) {
+    const where = store ? "an open directory" : "a directory without a store"
+
+    test(`a squad worker created and started in one flush announces nothing, in ${where}`, () => {
+      flush([
+        created("ses_worker", { parentID: "ses_a", metadata: { openchamber: { kind: "workflow-agent", parentID: "ses_a", poolId: "pool_1" } } }),
+        busy("ses_worker"),
+        created("ses_run_worker", { metadata: { openchamber: { kind: "workflow-agent", poolId: "pool_1" } } }),
+        busy("ses_run_worker"),
+        delta("ses_run_worker"),
+      ], { store })
+      flush([delta("ses_worker"), delta("ses_run_worker")], { store })
+      expect(heard).toEqual([])
+    })
+  }
+
   test("a status the host reported, or one without a start, announces nothing", () => {
     flush([busy("ses_a", "host")])
     flush([{ type: "session.status", properties: { sessionID: "ses_a", status: { type: "busy" } } }])
@@ -510,6 +527,41 @@ describe("turn end sounds through the event stream", () => {
       expect(heard).toEqual(["done:ses_a:1000"])
     })
   }
+
+  for (const store of [true, false]) {
+    const where = store ? "an open directory" : "a directory without a store"
+
+    test(`a squad worker created in the same flush as its requests announces none, unlike a subagent, in ${where}`, () => {
+      flush([
+        { type: "session.created", properties: { info: session("ses_worker", { parentID: "ses_a", metadata: { openchamber: { poolId: "pool_1" } } }) } },
+        { type: "session.created", properties: { info: session("ses_new_child", { parentID: "ses_a" }) } },
+        { type: "permission.asked", properties: permission("per_worker", "ses_worker") },
+        { type: "form.created", properties: { form: form("frm_worker", "ses_worker") } },
+        { type: "permission.asked", properties: permission("per_child", "ses_new_child") },
+        { type: "form.created", properties: { form: form("frm_child", "ses_new_child") } },
+      ], { store })
+      expect(announcedRequests).toEqual(["per_child", "frm_child"])
+    })
+  }
+
+  test("in VS Code, a squad worker created in the same flush as its requests announces none", () => {
+    // SAFETY: the sync layer reads only the runtime flag here.
+    registerRuntimeAPIs({ runtime: { platform: "vscode", isDesktop: false, isVSCode: true, label: "VS Code" } } as RuntimeAPIs)
+    setSessionMode("ask")
+    const getSessionMode = spyOn(usePermissionStore.getState(), "getSessionMode").mockReturnValue("ask")
+    try {
+      flush([
+        { type: "session.created", properties: { info: session("ses_worker", { metadata: { openchamber: { poolId: "pool_1" } } }) } },
+        { type: "permission.asked", properties: permission("per_worker", "ses_worker") },
+        { type: "form.created", properties: { form: form("frm_worker", "ses_worker") } },
+        { type: "permission.asked", properties: permission("per_main") },
+      ], { store: false })
+      expect(announcedRequests).toEqual(["per_main"])
+    } finally {
+      getSessionMode.mockRestore()
+      registerRuntimeAPIs(null)
+    }
+  })
 
   test("a whole turn in one flush plays one end sound", async () => {
     flush([busy("ses_a"), ...succeeded("ses_a", 1000)])

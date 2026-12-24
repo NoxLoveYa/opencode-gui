@@ -1,17 +1,16 @@
-import { z } from "zod"
 import type { Part } from "@/lib/opencode/model"
 import type { SyncEvent } from "@/lib/opencode/events"
 import { agentActivity, toolSoundOf } from "@/lib/sounds/agentActivity"
 import { pendingInDirectoryStore, setReminderPendingChecker, setReminderViewChecker } from "@/lib/sounds/reminders"
 import { soundSignals } from "@/lib/sounds/signals"
-import { setSquadWorkerChecker } from "@/lib/sounds/squadWorkers"
+import { isSquadWorkerRecord, setSquadWorkerChecker } from "@/lib/sounds/squadWorkers"
 import { setSubagentChecker } from "@/lib/sounds/turnEnd"
 import { isBtwSession } from "@/lib/sessionBtwMetadata"
 import { useGlobalSessionsStore } from "@/stores/useGlobalSessionsStore"
 import type { ChildStoreManager } from "./child-store"
 import type { DirectoryEventBatch } from "./directory-event-batch"
 import { getDirectoryState } from "./sync-refs"
-import { isSubagentSession } from "./sync-request-notifications"
+import { isSquadWorkerSession, isSubagentSession } from "./sync-request-notifications"
 import { isViewedInCurrentSession } from "./viewed-sessions"
 
 // A reminder for a request that waits for the user ends once the user sees its session.
@@ -28,8 +27,7 @@ setSubagentChecker((sessionId) => {
   return Boolean(session?.parentID) && !isBtwSession(session)
 })
 
-const squadLink = z.object({ openchamber: z.object({ poolId: z.string().min(1) }) })
-setSquadWorkerChecker((sessionId) => squadLink.safeParse(useGlobalSessionsStore.getState().entityById.get(sessionId)?.metadata).success)
+setSquadWorkerChecker((sessionId) => isSquadWorkerRecord(useGlobalSessionsStore.getState().entityById.get(sessionId)))
 
 /**
  * The "agent starts working" sounds. A turn begins at the status event OpenCode
@@ -51,6 +49,7 @@ export const noteAgentActivity = (
     case "session.status": {
       const { sessionID, turnStart } = payload.properties
       if (turnStart?.source !== "live") return
+      if (soundSignals.turnStartsWanted() && isSquadWorkerSession(sessionID, directory, childStores, batch)) return
       agentActivity.turnStarted(sessionID, { isSubagent: () => isSubagentSession(sessionID, directory, childStores, batch) })
       return
     }
