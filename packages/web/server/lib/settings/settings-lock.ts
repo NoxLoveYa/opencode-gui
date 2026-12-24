@@ -5,7 +5,9 @@ import { withSourceControlFileLock } from '../source-control/file-lock.js';
 
 const currentLock = new AsyncLocalStorage<{ path: string; held: boolean }>();
 
-export const withSettingsFileLock = async <Result>(settingsFilePath: string, operation: () => Promise<Result>) => {
+export const SETTINGS_LOCK_WAIT_MS = 10_000;
+
+export const withSettingsFileLock = async <Result>(settingsFilePath: string, operation: () => Promise<Result>, waitMs = SETTINGS_LOCK_WAIT_MS) => {
   await fs.mkdir(path.dirname(settingsFilePath), { recursive: true, mode: 0o700 });
   return withSourceControlFileLock(`${settingsFilePath}.lock`, () => {
     const lock = { path: settingsFilePath, held: true };
@@ -16,7 +18,7 @@ export const withSettingsFileLock = async <Result>(settingsFilePath: string, ope
         lock.held = false;
       }
     });
-  }, { waitMs: 10_000 });
+  }, { waitMs });
 };
 
 export const withSettingsRecoveryLock = <Result>(settingsFilePath: string, operation: () => Promise<Result>) => {
