@@ -125,6 +125,7 @@ export function createSystemdUpdate(
           void finish(job, restartName);
           return restartName;
         }
+        job.release.discardStaged(job.version);
         job.release.lock.assignUnit(job.managerFlags, name);
         install = runSystemdJob(processes, job.managerFlags, name, job.environment, job.release.installScript(job.version, job.command));
         await install.started;

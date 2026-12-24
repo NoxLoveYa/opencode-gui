@@ -52,6 +52,7 @@ export function openRetainedRelease(packagePath: string, packageManager: string)
   return {
     lock: createReleaseLock(sibling('lock')),
     discardStalePrevious: () => discard(previous),
+    discardStaged: (version: string) => discard(next(version)),
     installScript: (version: string, command: string) => [
       `${retain} || exit 1`,
       `if ! { ${command}; }; then ${restore}; exit 1; fi`,

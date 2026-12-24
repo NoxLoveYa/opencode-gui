@@ -65,6 +65,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -94,7 +95,7 @@ describe('systemd update', () => {
     });
   }
 
-  it('keeps a change made to another pnpm global package while the restart was held', async () => {
+  const heldPnpmUpdate = async () => {
     const tree = path.join(root, 'pnpm', 'global');
     packagePath = path.join(tree, 'v11', 'abc', 'node_modules', '@openchamber', 'web');
     const other = path.join(tree, 'v11', 'def', 'node_modules', 'other', 'index.js');
@@ -108,6 +109,11 @@ describe('systemd update', () => {
     expect(install.run()).toBe(0);
     install.ends(0);
     await update.settled();
+    return { update, other };
+  };
+
+  it('keeps a change made to another pnpm global package while the restart was held', async () => {
+    const { update, other } = await heldPnpmUpdate();
 
     fs.writeFileSync(other, 'after');
     await update.start();
@@ -118,6 +124,31 @@ describe('systemd update', () => {
     expect((await job(2)).script).toContain('systemctl --user restart');
     expect(liveFile()).toBe('2.0.0');
     expect(fs.readFileSync(other, 'utf8')).toBe('after');
+  });
+
+  it('never restarts into an earlier copy when the retry unit ends without running its script', async () => {
+    const { update, other } = await heldPnpmUpdate();
+
+    fs.writeFileSync(other, 'after');
+    await update.start();
+    (await job(1)).ends(1);
+    await vi.waitFor(() => expect(jobs.length > 2 || !update.isPending()).toBe(true));
+    expect(fs.readFileSync(other, 'utf8')).toBe('after');
+    expect(jobs).toHaveLength(2);
+    expect(update.markFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispatches no install while the earlier copy cannot be set aside', async () => {
+    const { update } = await heldPnpmUpdate();
+    const rename = fs.renameSync;
+    const refused = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(from).endsWith('.openchamber-next-2.0.0')) throw new Error('EPERM');
+      rename(from, to);
+    });
+    await expect(update.start()).rejects.toThrow('EPERM');
+    expect(refused).toHaveBeenCalled();
+    await update.settled();
+    expect(jobs).toHaveLength(1);
   });
 
   const untilRestart = async (update) => {
