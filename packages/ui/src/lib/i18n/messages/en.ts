@@ -118,7 +118,7 @@ import { tooltipsWorkspaceI18n } from './tooltips-workspace.i18n';
 import { tooltipsPanelI18n } from './tooltips-panel.i18n';
 import { tooltipsChatI18n } from './tooltips-chat.i18n';
 
-export const dict = {
+const appDict = {
   'agents.builtin.build': 'Build',
   'agents.builtin.plan': 'Plan',
   'agents.builtin.general': 'General',
@@ -182,7 +182,6 @@ export const dict = {
   'chat.liveActivity.usedSubagent': 'Used {count} subagent',
   'chat.liveActivity.usedSubagents': 'Used {count} subagents',
   'sessions.sidebar.projectAction.active': 'Project action active',
-  ...settingsDict,
   ...selectionApprovalI18n.en,
   ...pendingSteerI18n.en,
   'gitView.operation.title': 'Git operation',
@@ -291,7 +290,6 @@ export const dict = {
   ...workStatusAccountsI18n.en,
   ...workStatusLayoutI18n.en,
   ...compactionSettingsI18n.en,
-  ...soundsI18n.en,
   ...usageAccountSourceI18n.en,
   ...heapSnapshotI18n.en,
   ...consoleBudgetsI18n.en,
@@ -4267,6 +4265,12 @@ export const dict = {
   'helpDialog.item.searchPromptHistory': "Search prompt history (chat input)",
 
 } as const;
+
+export const dict: typeof appDict & typeof settingsDict & typeof soundsI18n.en = {
+  ...appDict,
+  ...settingsDict,
+  ...soundsI18n.en,
+};
 
 export type I18nKey = keyof typeof dict;
 export type LocaleDictionary = Record<I18nKey, string>;
