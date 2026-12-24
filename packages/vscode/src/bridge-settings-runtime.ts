@@ -496,10 +496,15 @@ export const persistSettings = async (changes: Record<string, unknown>, ctx?: Br
   }
 
   const deadline = performance.now() + SAVE_DEADLINE_MS;
-  const save = pendingSave.then(() => {
+  const requireTimeLeft = () => {
     const timeLeft = Math.floor(deadline - performance.now());
-    if (timeLeft <= 0) throw new Error('Saving settings timed out behind earlier saves; nothing was written. Retry in a moment.');
+    if (timeLeft <= 0) throw new Error('Saving settings timed out before it could start; nothing was written. Retry in a moment.');
+    return timeLeft;
+  };
+  const save = pendingSave.then(() => {
+    const lockWaitMs = Math.min(requireTimeLeft(), SETTINGS_LOCK_WAIT_MS);
     return withSettingsFileLock(OPENCHAMBER_SHARED_SETTINGS_PATH, async () => {
+      requireTimeLeft();
       const snapshot = readSharedSettingsFromDisk(ctx, true);
       const missing = missingGlobalStateSettings(snapshot, ctx);
       const persistedCurrent = { ...missing, ...withoutRetiredSettings(snapshot.document) };
@@ -511,7 +516,7 @@ export const persistSettings = async (changes: Record<string, unknown>, ctx?: Br
       await writeSharedSettingsToDisk(next, snapshot, [...Object.keys(missing), ...Object.keys(restChanges), ...keysToClear]);
       if (ctx?.context && snapshot.preferences.status !== 'unreadable') migratedGlobalState = true;
       return next;
-    }, Math.min(timeLeft, SETTINGS_LOCK_WAIT_MS));
+    }, lockWaitMs);
   });
   pendingSave = save.catch(() => {});
   const persistable = await save;

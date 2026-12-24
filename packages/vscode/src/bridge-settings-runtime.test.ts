@@ -118,6 +118,16 @@ if (!home) {
       assert.equal(fs.existsSync(preferencesPath), false);
     });
 
+    test('a save that gets the lock after its deadline rejects without writing', async () => {
+      const late = persistSettings({ fontSize: 130 });
+      await Promise.resolve();
+      skippedMs = SAVE_DEADLINE_MS;
+
+      await assert.rejects(late, /timed out/);
+      assert.equal(fs.existsSync(preferencesPath), false);
+      assert.equal((await persistSettings({ themeId: 'flexoki-light' })).themeId, 'flexoki-light');
+    });
+
     test('a save that fails rejects only its caller and the next one still runs', async () => {
       // SAFETY: persistSettings only reads `context.globalState.get` and `.update`, stubbed here.
       const failingContext = {

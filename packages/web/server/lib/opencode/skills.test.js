@@ -1,12 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import yaml from 'yaml';
+import { OPENCODE_CONFIG_DIR } from './config-files.js';
 import { createSkill, discoverSkills, getSkillSources, mergeDiscoveredSkills, renameSkill, updateSkill } from './skills.js';
 
+const isolatedHome = await vi.hoisted(async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const home = mkdtempSync(join(tmpdir(), 'oc-skills-home-'));
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  delete process.env.XDG_CONFIG_HOME;
+  delete process.env.XDG_CACHE_HOME;
+  delete process.env.OPENCODE_CONFIG_DIR;
+  return home;
+});
+
 describe('skills', () => {
+  it('runs against its own home and OpenCode directories, never the real ones', () => {
+    expect(os.homedir()).toBe(isolatedHome);
+    expect(OPENCODE_CONFIG_DIR).toBe(path.join(isolatedHome, '.config', 'opencode'));
+  });
+
   it('merges locally discovered skills missing from OpenCode live discovery', () => {
     const merged = mergeDiscoveredSkills(
       [
