@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { assertRuntimeNodeEnv, bundleDefines } from './opencode-bundle-env.mjs';
 import { retryKindPlugin } from './retry-kind-plugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -686,6 +687,7 @@ export const bundleOpenCodeServer = async ({
   const sqliteClients = new Set();
   const rewrittenPluginOptions = new Set();
   const pacoteGitFallbacks = new Set();
+  const define = bundleDefines(serverVersion);
   const result = await Bun.build({
     entrypoints: [entry],
     outdir: outputDir,
@@ -696,10 +698,7 @@ export const bundleOpenCodeServer = async ({
     sourcemap: 'none',
     naming: { entry: '[name].mjs', chunk: 'chunks/[name]-[hash].mjs', asset: 'chunks/[name]-[hash].[ext]' },
     conditions: ['node'],
-    define: {
-      __OPENCODE_SERVER_VERSION__: JSON.stringify(serverVersion),
-      'process.env.WS_NO_BUFFER_UTIL': JSON.stringify('1'),
-    },
+    define,
     plugins: [
       claudeAgentSdkPlugin(claudeAgentSdkEntry),
       chatCardsPlugin(chatCards),
@@ -725,6 +724,7 @@ export const bundleOpenCodeServer = async ({
     for (const message of result.logs) console.error(message);
     throw new Error('Bundling the OpenCode server failed');
   }
+  await assertRuntimeNodeEnv(result.outputs);
   if (headWatches.size === 0) throw new Error('Failed to rewrite the HEAD watch');
   if (wildcardMatches.size === 0) throw new Error('Failed to rewrite the wildcard matcher');
   if (quietSubagentReports.size !== 3) throw new Error('Failed to patch OpenCode subagent reports and recovery');
@@ -761,10 +761,7 @@ export const bundleOpenCodeServer = async ({
     sourcemap: 'none',
     naming: { entry: '[name].mjs' },
     conditions: ['node'],
-    define: {
-      __OPENCODE_SERVER_VERSION__: JSON.stringify(serverVersion),
-      'process.env.WS_NO_BUFFER_UTIL': JSON.stringify('1'),
-    },
+    define,
     plugins: [claudeAgentSdkPlugin(claudeAgentSdkEntry), workerUrlPlugin(new Set()), nativeLoaderPlugin],
   });
   if (!workerResult.success) {
