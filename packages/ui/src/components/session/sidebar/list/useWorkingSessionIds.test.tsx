@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@/lib/opencode/model';
 import { replaceGlobalSessionStatusById } from '@/sync/global-session-status';
+import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import type { SessionGroup, SessionNode } from '../types';
 import type { ProjectSection } from '../projects/sessionProjectRender';
@@ -22,6 +23,11 @@ const BUSY = new Map([
   ['a-busy', { status: { type: 'busy' as const }, directory: '/a' }],
   ['b-busy', { status: { type: 'busy' as const }, directory: '/b' }],
 ]);
+// SAFETY: the unread rule only reads identity, parent and times.
+const finished = (id: string, viewed?: number): Session => ({ id, time: { created: 1, updated: 2, idle: 2, viewed } } as Session);
+const setSessions = (...sessions: Session[]): void => {
+  useGlobalSessionsStore.setState({ entityById: new Map(sessions.map((session) => [session.id, session])) });
+};
 const PROJECTS_BLOCK: SessionSidebarBlock = { kind: 'projects' };
 const NONE: ReadonlySet<string> = new Set();
 
@@ -58,11 +64,23 @@ describe('useWorkingSessionIds', () => {
   });
   afterEach(() => {
     replaceGlobalSessionStatusById(new Map());
+    setSessions();
     useSessionDisplayStore.setState({ showWorkingInCollapsedProjects: true });
   });
 
   test('lists the working sessions of the folded projects only', async () => {
     const view = await renderWorkingIds({});
+    expect(sorted(view.read())).toEqual(['a-busy']);
+    await view.unmount();
+  });
+
+  test('keeps a finished session of a folded project until it is seen', async () => {
+    const sections = [section('a', ['a-busy', 'a-unread', 'a-read']), section('b', ['b-unread'])];
+    setSessions(finished('a-unread'), finished('a-read', 2), finished('b-unread'));
+    const view = await renderWorkingIds({ sections });
+    expect(sorted(view.read())).toEqual(['a-busy', 'a-unread']);
+
+    await act(async () => setSessions(finished('a-unread', 2), finished('a-read', 2), finished('b-unread')));
     expect(sorted(view.read())).toEqual(['a-busy']);
     await view.unmount();
   });
