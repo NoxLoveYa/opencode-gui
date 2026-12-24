@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { resetGlobalBlockingRequests, useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests';
 import { createReminders, isRequestPending, pendingInDirectoryStore, setReminderPendingChecker, type WaitingRequest } from './reminders';
 import type { SoundSignals } from './signals';
+import { setSquadWorkerChecker } from './squadWorkers';
 
 const request = (overrides: Partial<WaitingRequest> = {}): WaitingRequest => ({
   kind: 'permission',
@@ -223,6 +224,22 @@ describe('reminders', () => {
     advance(10_000);
     expect(log.filter((line) => line.startsWith('reminder'))).toEqual(['reminder:per_1:1:60000', 'reminder:per_2:1:60000']);
     expect(timerCount()).toBe(0);
+  });
+
+  test('a reminder queued before its session turned out to be a squad worker ends without a sound', () => {
+    let known = false;
+    const installed = setSquadWorkerChecker((sessionId) => known && sessionId === 'ses_1');
+    try {
+      const { reminders, log, advance, timerCount } = setup();
+      reminders.announce(request());
+      known = true;
+      advance(600_000);
+      expect(log.filter((line) => line.startsWith('reminder'))).toEqual([]);
+      expect(reminders.pendingCount).toBe(0);
+      expect(timerCount()).toBe(0);
+    } finally {
+      setSquadWorkerChecker(installed);
+    }
   });
 
   test('a runtime reset drops every entry and its timer', () => {

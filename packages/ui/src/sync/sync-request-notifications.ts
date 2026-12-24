@@ -16,7 +16,8 @@ import { getPermissionToastKey, showPermissionNeededToast } from "./permission-t
 import { type DirectoryEventBatch, getDirectoryEventState } from "./directory-event-batch"
 import { isViewedInCurrentSession } from "./viewed-sessions"
 import { resolveCachedSessionDirectory } from "./event-routing-index"
-import { soundReminders } from "@/lib/sounds/reminders"
+import { soundReminders, type WaitingRequest } from "@/lib/sounds/reminders"
+import { isSquadWorkerRecord } from "@/lib/sounds/squadWorkers"
 import { turnEndTracker } from "@/lib/sounds/turnEnd"
 import { agentActivity } from "@/lib/sounds/agentActivity"
 import { isBtwSession } from "@/lib/sessionBtwMetadata"
@@ -120,8 +121,19 @@ export const isSubagentSession = (
   return Boolean(session?.parentID) && !isBtwSession(session)
 }
 
-export const notifyPermissionAsked = (permission: PermissionRequest, directory: string): void => {
-  soundReminders.announce({ kind: "permission", requestId: permission.id, sessionId: permission.sessionID, directory })
+export const isSquadWorkerSession = (
+  sessionID: string,
+  directory: string,
+  childStores: ChildStoreManager,
+  batch?: DirectoryEventBatch,
+): boolean => isSquadWorkerRecord(findSessionRecord(sessionID, directory, childStores, batch))
+
+const announceRequest = (request: WaitingRequest, childStores: ChildStoreManager, batch?: DirectoryEventBatch): void => {
+  if (!isSquadWorkerSession(request.sessionId, request.directory, childStores, batch)) soundReminders.announce(request)
+}
+
+export const notifyPermissionAsked = (permission: PermissionRequest, directory: string, childStores: ChildStoreManager, batch?: DirectoryEventBatch): void => {
+  announceRequest({ kind: "permission", requestId: permission.id, sessionId: permission.sessionID, directory }, childStores, batch)
   showPermissionNeededToast({
     permission,
     directory,
@@ -132,10 +144,10 @@ export const notifyPermissionAsked = (permission: PermissionRequest, directory: 
   })
 }
 
-export const notifyFormCreated = (form: FormRequest, directory: string): void => {
+export const notifyFormCreated = (form: FormRequest, directory: string, childStores: ChildStoreManager, batch?: DirectoryEventBatch): void => {
   const sessionID = form.sessionID
   // The sound has its own "play when" setting, so it does not follow the toast's viewed check below.
-  soundReminders.announce({ kind: "form", requestId: form.id, sessionId: sessionID, directory })
+  announceRequest({ kind: "form", requestId: form.id, sessionId: sessionID, directory }, childStores, batch)
   const toastKey = getFormToastKey(sessionID, form.id)
   if (isViewedInCurrentSession(directory, sessionID) || !toastKey || pendingFormToastIds.has(toastKey)) return
   pendingFormToastIds.add(toastKey)
@@ -169,25 +181,25 @@ export const notifyWaitingPage = (event: Extract<SyncEvent, { type: "openchamber
 // VS Code keeps its extension-host auto-accept path, which runs on the store branch only,
 // and shows no toast here; the sound still says that a request waits, unless the
 // session's mode would have the host answer it.
-export const notifyBlockingRequestWithoutStore = (payload: SyncEvent, directory: string): void => {
+export const notifyBlockingRequestWithoutStore = (payload: SyncEvent, directory: string, childStores: ChildStoreManager, batch?: DirectoryEventBatch): void => {
   if (isVSCodeRuntime()) {
     if (payload.type === "permission.asked") {
       const { id, sessionID } = payload.properties
       if (usePermissionStore.getState().getSessionMode(sessionID) === "ask") {
-        soundReminders.announce({ kind: "permission", requestId: id, sessionId: sessionID, directory })
+        announceRequest({ kind: "permission", requestId: id, sessionId: sessionID, directory }, childStores, batch)
       }
     } else if (payload.type === "form.created") {
       const { id, sessionID } = payload.properties.form
-      soundReminders.announce({ kind: "form", requestId: id, sessionId: sessionID, directory })
+      announceRequest({ kind: "form", requestId: id, sessionId: sessionID, directory }, childStores, batch)
     }
     return
   }
   if (payload.type === "permission.asked") {
-    notifyPermissionAsked(payload.properties, directory)
+    notifyPermissionAsked(payload.properties, directory, childStores, batch)
     return
   }
   if (payload.type === "form.created") {
-    notifyFormCreated(payload.properties.form, directory)
+    notifyFormCreated(payload.properties.form, directory, childStores, batch)
   }
 }
 
