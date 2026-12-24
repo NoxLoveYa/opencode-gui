@@ -39,6 +39,15 @@ export function openRetainedRelease(packagePath: string, packageManager: string)
     return `mv ${live} ${ready} && { mv ${kept} ${live} || { mv ${ready} ${live}; false; }; } && touch ${ready}`;
   };
   const run = (script: string) => spawnSync('/bin/sh', ['-c', script], { stdio: ['ignore', 'ignore', 'inherit'] }).status === 0;
+  const isStaged = (version: string) => {
+    try {
+      const readyAt = fs.statSync(next(version)).mtimeMs;
+      return [tree, ...fs.readdirSync(tree).map(name => path.join(tree, name))]
+        .every(entry => fs.lstatSync(entry).mtimeMs <= readyAt);
+    } catch {
+      return false;
+    }
+  };
 
   return {
     lock: createReleaseLock(sibling('lock')),
@@ -60,15 +69,8 @@ export function openRetainedRelease(packagePath: string, packageManager: string)
       fs.renameSync(previous, tree);
     },
 
-    isReady(version: string) {
-      try {
-        const readyAt = fs.statSync(next(version)).mtimeMs;
-        return [tree, ...fs.readdirSync(tree).map(name => path.join(tree, name))]
-          .every(entry => fs.lstatSync(entry).mtimeMs <= readyAt);
-      } catch {
-        return false;
-      }
-    },
+    isStaged,
+    isReady: (version: string) => tree === packagePath && isStaged(version),
 
     activate(version: string) {
       fs.renameSync(tree, previous);
