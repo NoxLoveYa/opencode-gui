@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createTrackedItemsPersistence } from './persistence.js';
 
@@ -52,12 +53,15 @@ describe('tracked item persistence', () => {
   });
 
   it('writes the unchanged envelope through a sibling temporary file', async () => {
-    const fs = { writeFile: vi.fn(async () => {}), rename: vi.fn(async () => {}) };
+    const handle = { writeFile: vi.fn(async () => {}), sync: async () => {}, close: async () => {} };
+    const fs = { open: vi.fn(async () => handle), rename: vi.fn(async () => {}), rm: vi.fn(async () => {}) };
     const persistence = createTrackedItemsPersistence({ dataDir: '/data', fs });
     const items = [{ key: 'linear|OPE-1', item, state: { future: true }, fetchedAt: 123 }];
     await persistence.save(items);
-    const temporary = `/data/tracked-items.json.${process.pid}.tmp`;
-    expect(fs.writeFile).toHaveBeenCalledWith(temporary, JSON.stringify({ version: 1, items }), 'utf8');
-    expect(fs.rename).toHaveBeenCalledWith(temporary, '/data/tracked-items.json');
+    const target = path.join('/data', 'tracked-items.json');
+    const [temporary] = fs.open.mock.calls[0];
+    expect(temporary.startsWith(`${target}.tmp-`)).toBe(true);
+    expect(handle.writeFile).toHaveBeenCalledWith(JSON.stringify({ version: 1, items }), 'utf8');
+    expect(fs.rename).toHaveBeenCalledWith(temporary, target);
   });
 });

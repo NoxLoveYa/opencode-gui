@@ -26,6 +26,7 @@ const createMemoryFs = () => {
       sync: async () => {},
       close: async () => {},
     })),
+    chmod: vi.fn(async () => {}),
     rename: vi.fn(async () => {}),
     rm: vi.fn(async () => {}),
     // The file is not a link: the store resolves it before writing.
