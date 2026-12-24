@@ -87,7 +87,7 @@ export function createSystemdUpdate(
 
   const finish = async (job: SystemdUpdateJob, restartName: string) => {
     try {
-      if (!job.release.isReady(job.version)) {
+      if (!job.release.isStaged(job.version)) {
         job.release.recover();
         markFailed();
         return;

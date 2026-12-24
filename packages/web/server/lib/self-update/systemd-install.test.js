@@ -24,13 +24,13 @@ const job = async (index) => {
   return jobs[index];
 };
 
-function createUpdate({ command = installCommand() } = {}) {
+function createUpdate({ command = installCommand(), packageManager = 'npm' } = {}) {
   const readUpdateShells = vi.fn(async () => 'idle');
   const markFailed = vi.fn();
   const update = createSystemdUpdate(readUpdateShells, markFailed, processes);
   const start = (nextCommand = command) => update.start({
     managerFlags: ['--user'], serviceUnit: 'openchamber@wsl.service', serverPid: process.pid,
-    release: openRetainedRelease(packagePath, 'npm'), version: '2.0.0', command: nextCommand, environment: ['--setenv=PATH=/usr/bin:/bin'],
+    release: openRetainedRelease(packagePath, packageManager), version: '2.0.0', command: nextCommand, environment: ['--setenv=PATH=/usr/bin:/bin'],
   });
   const settled = () => vi.waitFor(() => expect(update.isPending()).toBe(false));
   return { ...update, start, settled, readUpdateShells, markFailed };
@@ -93,6 +93,32 @@ describe('systemd update', () => {
       expect(update.getRestartError()).toBeNull();
     });
   }
+
+  it('keeps a change made to another pnpm global package while the restart was held', async () => {
+    const tree = path.join(root, 'pnpm', 'global');
+    packagePath = path.join(tree, 'v11', 'abc', 'node_modules', '@openchamber', 'web');
+    const other = path.join(tree, 'v11', 'def', 'node_modules', 'other', 'index.js');
+    for (const folder of [packagePath, path.dirname(other)]) fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(packagePath, 'lazy.js'), '1.0.0\n');
+    fs.writeFileSync(other, 'before');
+    const update = createUpdate({ packageManager: 'pnpm' });
+    update.readUpdateShells.mockResolvedValueOnce('busy');
+    await update.start();
+    const install = await job(0);
+    expect(install.run()).toBe(0);
+    install.ends(0);
+    await update.settled();
+
+    fs.writeFileSync(other, 'after');
+    await update.start();
+    const retry = await job(1);
+    expect(fs.readFileSync(other, 'utf8')).toBe('after');
+    expect(retry.run()).toBe(0);
+    retry.ends(0);
+    expect((await job(2)).script).toContain('systemctl --user restart');
+    expect(liveFile()).toBe('2.0.0');
+    expect(fs.readFileSync(other, 'utf8')).toBe('after');
+  });
 
   const untilRestart = async (update) => {
     await update.start();
@@ -257,12 +283,12 @@ describe('retained release', () => {
     expect(release.retain()).toBe(true);
     expect(spawnSync('/bin/sh', ['-c', installCommand()]).status).toBe(0);
     expect(release.stash('2.0.0')).toBe(true);
-    expect(release.isReady('2.0.0')).toBe(true);
-    expect(release.isReady('3.0.0')).toBe(false);
+    expect(release.isStaged('2.0.0')).toBe(true);
+    expect(release.isStaged('3.0.0')).toBe(false);
     const later = new Date(Date.now() + 5000);
     fs.mkdirSync(path.join(root, 'lib', 'node_modules', 'other'));
     fs.utimesSync(path.join(root, 'lib', 'node_modules'), later, later);
-    expect(release.isReady('2.0.0')).toBe(false);
+    expect(release.isStaged('2.0.0')).toBe(false);
   });
 });
 

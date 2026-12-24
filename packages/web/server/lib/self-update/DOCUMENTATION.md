@@ -120,8 +120,9 @@ proof of a restart and does not count.
       restart*). The running server checks again when the unit ends and
       restarts only on a confirmed idle result. A late refusal leaves the
       original process running on its own files. Completion polls return
-      `UPDATE_RESTART_FAILED`, and a retry restarts into the release already
-      set aside instead of installing it again. Polls report the running
+      `UPDATE_RESTART_FAILED`. With npm, a retry restarts into the release
+      already set aside; with pnpm, bun and yarn it installs again (*Why the
+      old release stays in place until the restart*). Polls report the running
       version until the new process answers them.
     - `systemd-run --wait` tracks each transient unit. A slow start is not a
       failure: after five seconds the route answers and keeps tracking. If the
@@ -223,8 +224,15 @@ running server during the install itself. Installing elsewhere and moving the
 result was rejected: pnpm shims and lock files record absolute paths, and each
 manager needs its own redirection. The unit of swapping is the package folder
 for npm, which nests dependencies inside it, and the shared `node_modules` (or
-pnpm's `global` folder) for the others. If another global package changed in the
-meantime, the release set aside is stale and the retry installs again.
+pnpm's `global` folder) for the others.
+
+A later attempt reuses the release set aside only when the swapped folder is the
+package's own, as with npm, and nothing at its top level changed since. A shared
+folder holds every global package, and its copy is never reused: an update
+inside another package leaves the top level untouched, so activating the copy
+would undo it. The retry installs again, and its install script deletes the old
+copy first. Comparing the whole tree was rejected: an install costs less than
+getting that comparison wrong.
 
 The copy gets its `previous` name by a rename, so a folder under that name is
 always complete. When an install unit is killed (out of memory, a cancelled
