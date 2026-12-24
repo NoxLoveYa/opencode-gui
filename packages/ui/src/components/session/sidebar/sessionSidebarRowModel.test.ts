@@ -806,10 +806,10 @@ describe('buildSessionSidebarRowModel', () => {
     input.expandedParents = new Set(['project:active:parent']);
     input.sessionOrderIndex = new Map([['root', 0], ['parent', 1], ['last', 2]]);
     const guidesOf = () => buildSessionSidebarRowModel(input).rows.flatMap((row) => (
-      row.kind === 'session' ? [`${row.node.session.id}:${(row.treeGuides ?? []).map(({ level, end }) => `${level}${end ? '└' : '│'}`).join(' ')}`] : []
+      row.kind === 'session' ? [`${row.node.session.id}:${(row.treeGuides ?? []).map(({ level, end }) => `${level}${end ? 'â””' : 'â”‚'}`).join(' ')}`] : []
     ));
 
-    expect(guidesOf()).toEqual(['root:', 'parent:1│', 'child:1│ 2└', 'last:1└']);
+    expect(guidesOf()).toEqual(['root:', 'parent:1â”‚', 'child:1â”‚ 2â””', 'last:1â””']);
   });
 
   test('Show more inside an open session keeps the worktree guide line running', () => {
@@ -819,16 +819,16 @@ describe('buildSessionSidebarRowModel', () => {
     input.expandedParents = new Set(['project:active:parent']);
     input.sessionOrderIndex = new Map([['root', 0], ['parent', 1], ['next', 2]]);
     const guideRows = buildSessionSidebarRowModel(input).rows.flatMap((row) => {
-      const guides = (row.treeGuides ?? []).map(({ level, end }) => `${level}${end ? '└' : '│'}`).join(' ');
+      const guides = (row.treeGuides ?? []).map(({ level, end }) => `${level}${end ? 'â””' : 'â”‚'}`).join(' ');
       if (row.kind === 'session') return [`${row.node.session.id}:${guides}`];
       if (row.kind === 'show-control') return [`show:${guides}`];
       return [];
     });
 
     expect(guideRows).toEqual([
-      'root:', 'parent:1│',
-      ...children.slice(0, 7).map((child) => `${child.session.id}:1│ 2│`),
-      'show:1│ 2└', 'next:1└',
+      'root:', 'parent:1â”‚',
+      ...children.slice(0, 7).map((child) => `${child.session.id}:1â”‚ 2â”‚`),
+      'show:1â”‚ 2â””', 'next:1â””',
     ]);
   });
 
@@ -838,13 +838,13 @@ describe('buildSessionSidebarRowModel', () => {
     input.sessionOrderIndex = new Map([['root', 0], ['parent', 1], ['next', 2]]);
     input.groupStatusByKey = new Map([['project-a:wt', { state: 'load-failed', directory: '/wt', canGrantAccess: false }]]);
     const guideRows = buildSessionSidebarRowModel(input).rows.flatMap((row) => {
-      const guides = (row.treeGuides ?? []).map(({ level, end }) => `${level}${end ? '└' : '│'}`).join(' ');
+      const guides = (row.treeGuides ?? []).map(({ level, end }) => `${level}${end ? 'â””' : 'â”‚'}`).join(' ');
       if (row.kind === 'session') return [`${row.node.session.id}:${guides}`];
       if (row.kind === 'status') return [`status:${guides}`];
       return [];
     });
 
-    expect(guideRows).toEqual(['root:', 'parent:1│', 'next:1│', 'status:1└']);
+    expect(guideRows).toEqual(['root:', 'parent:1â”‚', 'next:1â”‚', 'status:1â””']);
   });
 
   test('an expanded session lists its subagents but not its workflow agents or what they started', () => {
@@ -1109,10 +1109,10 @@ describe('buildSessionSidebarRowModel', () => {
     ] };
     input.expandedParents = new Set(['project:active:in-folder']);
     const rows = buildSessionSidebarRowModel(input).rows.filter((row) => row.kind === 'folder-header' || row.kind === 'session');
-    const guides = (row: (typeof rows)[number]) => (row.treeGuides ?? []).map(({ level, end }) => `${level}${end ? '└' : '│'}`).join(' ');
+    const guides = (row: (typeof rows)[number]) => (row.treeGuides ?? []).map(({ level, end }) => `${level}${end ? 'â””' : 'â”‚'}`).join(' ');
 
     expect(rows.map((row) => `${row.kind === 'session' ? row.node.session.id : row.displayName}@${row.depth}:${guides(row)}`)).toEqual([
-      'Outer@0:', 'Inner@1:1└', 'in-folder@2:2│', 'child@3:2│ 3└', 'Deepest@2:2└', 'Other@0:', 'top-level@0:',
+      'Outer@0:', 'Inner@1:1â””', 'in-folder@2:2â”‚', 'child@3:2â”‚ 3â””', 'Deepest@2:2â””', 'Other@0:', 'top-level@0:',
     ]);
   });
 
@@ -2311,7 +2311,7 @@ describe('a collapsed project that lists its working sessions', () => {
       );
       const input = args([project([
         group([inDirectory('main-busy', '/repo', undefined, [inDirectory('main-child', '/repo', 'main-busy')])], { branch: 'main' }),
-        group([inDirectory('worktree-busy', '/repo-feature')], { id: 'feature', label: 'feature', branch: 'feature/x', isMain: false, directory: '/repo-feature', worktree: null }),
+        group([inDirectory('worktree-busy', '/repo-feature')], { id: 'feature', label: 'feature', branch: 'feature/x', isMain: false, directory: '/repo-feature', worktree: { path: '/repo-feature', projectDirectory: '/repo', branch: 'feature/x', label: 'feature' } }),
       ])]);
       input.sessionRows = true;
       input.detailedZoneRows = true;
