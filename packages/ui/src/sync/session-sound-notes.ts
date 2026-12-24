@@ -1,8 +1,10 @@
+import { z } from "zod"
 import type { Part } from "@/lib/opencode/model"
 import type { SyncEvent } from "@/lib/opencode/events"
 import { agentActivity, toolSoundOf } from "@/lib/sounds/agentActivity"
 import { pendingInDirectoryStore, setReminderPendingChecker, setReminderViewChecker } from "@/lib/sounds/reminders"
 import { soundSignals } from "@/lib/sounds/signals"
+import { setSquadWorkerChecker } from "@/lib/sounds/squadWorkers"
 import { setSubagentChecker } from "@/lib/sounds/turnEnd"
 import { isBtwSession } from "@/lib/sessionBtwMetadata"
 import { useGlobalSessionsStore } from "@/stores/useGlobalSessionsStore"
@@ -25,6 +27,9 @@ setSubagentChecker((sessionId) => {
   const session = useGlobalSessionsStore.getState().entityById.get(sessionId)
   return Boolean(session?.parentID) && !isBtwSession(session)
 })
+
+const squadLink = z.object({ openchamber: z.object({ poolId: z.string().min(1) }) })
+setSquadWorkerChecker((sessionId) => squadLink.safeParse(useGlobalSessionsStore.getState().entityById.get(sessionId)?.metadata).success)
 
 /**
  * The "agent starts working" sounds. A turn begins at the status event OpenCode

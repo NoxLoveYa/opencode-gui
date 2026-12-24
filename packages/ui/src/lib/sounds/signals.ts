@@ -7,6 +7,7 @@ import { SOUND_EVENTS, type SoundEventId } from './events';
 import { decideSound } from './gate';
 import { effectiveGain, type SoundEventSettings, type SoundSettings } from './settings';
 import { useSoundSettingsStore } from './soundSettingsStore';
+import { isSquadWorker } from './squadWorkers';
 import { createThrottle, type SoundThrottle } from './throttle';
 
 const NOT_PLAYED = Promise.resolve(0);
@@ -204,20 +205,24 @@ export const createSoundSignals = (deps: SoundSignalsDeps) => {
     play(eventId);
   };
 
+  const playForSession = (sessionId: string, eventId: SoundEventId, options: EmitOptions): void => {
+    if (!isSquadWorker(sessionId)) play(eventId, options);
+  };
+
   return {
     typed: () => play('typing'),
     erased: () => play('erase'),
     sent: () => play('send'),
     copied: () => play('copy'),
     /** A main session's turn ended on its own; `turnStamp` is the server's record of that end. */
-    sessionDone: (sessionId: string, turnStamp?: number) => play('sessionDone', turnEndOptions(sessionId, turnStamp)),
+    sessionDone: (sessionId: string, turnStamp?: number) => playForSession(sessionId, 'sessionDone', turnEndOptions(sessionId, turnStamp)),
     /** A subagent session's turn ended on its own. */
-    subagentDone: (sessionId: string, turnStamp?: number) => play('subagentDone', turnEndOptions(sessionId, turnStamp)),
+    subagentDone: (sessionId: string, turnStamp?: number) => playForSession(sessionId, 'subagentDone', turnEndOptions(sessionId, turnStamp)),
     /**
      * A main session's turn failed. Failures coalesce across sessions: an
      * OpenCode restart fails every running turn at once, and one sound says so.
      */
-    turnFailed: (sessionId: string, turnStamp?: number) => play('error', { ...turnEndOptions(sessionId, turnStamp), key: 'failure-burst' }),
+    turnFailed: (sessionId: string, turnStamp?: number) => playForSession(sessionId, 'error', { ...turnEndOptions(sessionId, turnStamp), key: 'failure-burst' }),
     /** A permission request waits for the user. */
     permissionAsked: (requestId: string) => play('permission', requestOptions('permission', requestId)),
     /** A question, form or waiting page waits for the user. */
@@ -231,12 +236,12 @@ export const createSoundSignals = (deps: SoundSignalsDeps) => {
       // A start replayed after a reconnect is history.
       if (inReplayGrace()) return;
       const turn = `${sessionId}:${messageId}`;
-      play('agentStart', { key: turn, claim: { key: `agent-start:${turn}`, ttlMs: AGENT_START_CLAIM_TTL_MS } });
+      playForSession(sessionId, 'agentStart', { key: turn, claim: { key: `agent-start:${turn}`, ttlMs: AGENT_START_CLAIM_TTL_MS } });
     },
     /** A subagent session began its work. */
     subagentStarted: (sessionId: string) => {
       if (inReplayGrace()) return;
-      play('subagentStart', {
+      playForSession(sessionId, 'subagentStart', {
         key: sessionId,
         claim: { key: `subagent-start:${sessionId}`, ttlMs: SUBAGENT_START_CLAIM_TTL_MS },
       });

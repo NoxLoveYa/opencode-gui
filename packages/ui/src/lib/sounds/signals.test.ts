@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PlayRequest } from './engine';
 import { defaultSoundSettings, type SoundSettings } from './settings';
 import { createSoundSignals } from './signals';
+import { setSquadWorkerChecker } from './squadWorkers';
 import { createThrottle } from './throttle';
 
 type SetupOptions = {
@@ -51,6 +52,22 @@ const flush = async () => {
 };
 
 describe('sound signals', () => {
+  test('announce nothing for a squad worker', async () => {
+    setSquadWorkerChecker((sessionId) => sessionId === 'ses_worker');
+    try {
+      const { signals, played } = setup();
+      signals.sessionDone('ses_worker');
+      signals.turnFailed('ses_worker');
+      await flush();
+      expect(played).toHaveLength(0);
+      signals.sessionDone('ses_owner');
+      await flush();
+      expect(played).toHaveLength(1);
+    } finally {
+      setSquadWorkerChecker(() => false);
+    }
+  });
+
   test('play the event the way its row is set', () => {
     const { signals, played } = setup((settings) => { settings.volume = 50; settings.events.send.volume = 100; });
     signals.sent();

@@ -3,6 +3,7 @@ import type { State } from '@/sync/types';
 import { claimSound, hasSoundClaim } from './claims';
 import { soundSignals, type SoundSignals } from './signals';
 import { useSoundSettingsStore } from './soundSettingsStore';
+import { isSquadWorker } from './squadWorkers';
 
 export type WaitingRequest = {
   kind: 'permission' | 'form' | 'page';
@@ -139,6 +140,7 @@ export const createReminders = <Handle>(deps: ReminderDeps<Handle>) => {
   return {
     /** A request started waiting: play its sound and start its reminders. */
     announce: (request: WaitingRequest): void => {
+      if (isSquadWorker(request.sessionId)) return;
       if (request.kind === 'permission') deps.signals.permissionAsked(claimIdOf(request));
       else deps.signals.questionAsked(claimIdOf(request));
       track(request);
