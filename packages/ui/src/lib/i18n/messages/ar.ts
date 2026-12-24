@@ -30,6 +30,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -697,6 +698,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.activity.chatsEmpty': 'لا توجد محادثات بعد.',
   'sessions.sidebar.timeline.noSessionsYet': 'لا توجد جلسات بعد',
   'chat.chatInput.chooseProject': 'اختر مشروعًا',
+  'chat.chatInput.noProject': 'بدون مشروع',
   'sessions.sidebar.header.projectDisplay.label': 'إظهار المشاريع',
   'sessions.sidebar.header.projectDisplay.all': 'كل المشاريع',
   'sessions.sidebar.header.listGrouping.label': 'الجلسات',
@@ -874,8 +876,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': "سيتم حذف \"{folderName}\" مع {count} مجلدات فرعية. لن تُحذف الجلسات الموجودة فيه.",
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': "سيتم حذف \"{folderName}\". لن تُحذف الجلسات الموجودة فيه.",
   'sessions.sidebar.dialogs.deleteFolder.single': "سيتم حذف \"{folderName}\" نهائيًا.",
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': 'تعذّر حذف {count} جلسة.',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': 'تعذّر حذف {count} جلسات.',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': 'تمت إزالة كل الجلسات من {dateLabel}.',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'يُرجى المحاولة مجددًا بعد قليل.',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': 'سيؤدي هذا إلى إزالة شجرة العمل المحددة.',
@@ -898,6 +898,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.session.unshare.error': 'تعذّر إلغاء مشاركة الجلسة',
   'sessions.sidebar.session.delete.success': 'تم حذف الجلسة',
   'sessions.sidebar.session.delete.error': 'تعذّر حذف الجلسة',
+  'sessions.sidebar.session.delete.undo': 'تراجع',
   'sessions.sidebar.session.archive.success': 'تمت أرشفة الجلسة',
   'sessions.sidebar.session.archive.undo': 'تراجع',
   'sessions.sidebar.session.archive.error': 'تعذّرت أرشفة الجلسة',
@@ -953,7 +954,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': 'حذف الجلسات المؤرشفة في المجلد {folderName}',
   'sessions.sidebar.folderItem.deleteFolderAria': 'حذف المجلد {folderName}',
   'sessions.sidebar.folderItem.emptyFolder': 'مجلد فارغ',
-  'sessions.sidebar.sessionDialogs.ok': 'موافق',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'جلسة مرتبطة',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'جلسات مرتبطة',
   'sessions.sidebar.sessionDialogs.delete.note': 'تبقى مجلدات أشجار العمل كما هي. ستُزال أيضًا الجلسات الفرعية المرتبطة بالجلسات المحددة.',
@@ -2654,7 +2654,9 @@ export const dict: Record<I18nKey, string> = {
   'chat.questionCard.noLongerPending': 'لم يعد هذا السؤال بانتظار رد.',
   'chat.questionCard.tryAgain': 'حاول مرة أخرى بعد قليل.',
   'chat.textSelection.toast.noProject': 'لم يتم العثور على مشروع لهذه الجلسة',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'لا يوجد هنا مشروع مطابق لحفظ هذه الملاحظة فيه',
   'chat.textSelection.toast.addToNotesFailed': 'تعذّرت الإضافة إلى الملاحظات',
+  'chat.textSelection.toast.addToNotesTooLong': 'التحديد أطول من {limit} حرف. حدّد نصًا أقصر.',
   'chat.textSelection.toast.addToNotesSuccess': 'تمت إضافة النص المحدد إلى الملاحظات',
   'chat.textSelection.toast.addToNotesSummaryFailed': 'تعذّر تلخيص التحديد، فأُضيف النص المحدد إلى الملاحظات',
   'chat.textSelection.actions.read': 'قراءة',
@@ -2723,6 +2725,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.messageBody.tts.stopSpeaking': 'إيقاف القراءة',
   'chat.messageBody.tts.readAloud': 'القراءة بصوت عالٍ',
   'chat.messageBody.tts.readAloudWithProvider': 'القراءة بصوت عالٍ (صوت {provider})',
+  'chat.messageBody.tts.nothingToRead': 'لا يوجد ما يُقرأ بصوت عالٍ. تُتخطّى كتل الشيفرة والروابط.',
   'planView.tts.readAloud': 'قراءة الخطة بصوت عالٍ',
   'planView.tts.stopSpeaking': 'إيقاف القراءة',
   'filesView.tts.readAloud': 'قراءة الملف بصوت عالٍ',
@@ -2814,6 +2817,9 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': 'لا يستطيع {model} قراءة الصور. ستمرّر الرسالة مسار ملف بدلًا من {files}.',
   'chat.chatInput.toast.textModelImageSaveFailed': "تعذّر حفظ {files} ليتمكن الوكيل من فتحها. لم تُرسل الرسالة. حاول مجددًا أو اختر نموذجًا يستطيع قراءة هذه الملفات.",
   'chat.chatInput.toast.imageCopySaveFailed': 'تعذّر حفظ {files}.',
+  'chat.chatInput.uploading': 'جارٍ الرفع',
+  'chat.chatInput.toast.fileSaveFailed': 'تعذّر رفع {files}. حاول مرة أخرى.',
+  'chat.chatInput.toast.uploadLimit': 'رفض الخادم الرفع (413). اختر ملفًا أصغر أو ارفع حدّ حجم الملفات على الخادم أو الوكيل العكسي.',
   'chat.chatInput.toast.someFilesSkipped': "تم تخطي بعض الملفات:\n{summary}",
   'chat.chatInput.toast.sharedFileTooLarge': 'كبير جدًا',
   'chat.chatInput.toast.sharedFileBatchLimit': 'حد حجم المشاركة',
@@ -3525,6 +3531,7 @@ export const dict: Record<I18nKey, string> = {
   'updateDialog.fallback.runAsRoot': 'نفّذ على الخادم بحساب root:',
   'updateDialog.error.npmPermissionDenied': 'تعذّرت الكتابة في {directory}.',
   'updateDialog.desktopHostInstall': 'يتوفر OpenChamber {version}. حدّثه على الكمبيوتر الذي يعمل عليه.',
+  'updateDialog.containerInstall': 'يتوفر OpenChamber {version}. يعمل هذا الخادم داخل حاوية، ولا يستطيع OpenChamber التأكد من أنه سيبدأ مجددًا بعد التحديث. حدّثه من الكمبيوتر الذي يشغّل الحاوية: نزّل صورة بالإصدار الجديد أو ابنِها، ثم أعد إنشاء الحاوية. إذا كان OpenChamber مثبّتًا داخل الحاوية بمدير حزم، فثبّت الإصدار الجديد بمدير الحزم نفسه عبر docker exec، ثم شغّل docker restart.',
   'updateDialog.openCodeTooOld': 'يتطلب OpenChamber {version} الإصدار OpenCode {required}. يعمل هذا الخادم بالإصدار {current}. حدّث OpenCode أولًا.',
   'updateDialog.actions.copyCommand': 'نسخ الأمر',
   'updateDialog.actions.copied': 'تم النسخ!',
@@ -3672,6 +3679,7 @@ export const dict: Record<I18nKey, string> = {
   'contextFileOpen.failure.tooLargeSize': 'أكبر من {limit} · {size}',
   'contextFileOpen.failure.missing': 'لم يُعثر على {name}',
   'contextFileOpen.failure.unreadable': 'تعذّر فتح {name}',
+  'contextFileOpen.failure.ambiguous': 'يطابق أكثر من ملف {name}',
   'quota.window.5h': '5 ساعات',
   'quota.reset.inDuration': 'خلال {duration}',
   'quota.reset.lessThanMinute': 'أقل من دقيقة',
@@ -4130,6 +4138,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateCheckErrorsI18n.ar,
   ...secretRequestI18n.ar,
   ...folderGoneI18n.ar,
+  ...windowTransparencyFailureI18n.ar,
   ...questionsInChatI18n.ar,
   ...sessionNoticesI18n.ar,
   ...settingsHintsI18n.ar,

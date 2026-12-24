@@ -34,14 +34,14 @@ import { extractProxiedPorts, extractTerminalPreviewUrl, isTerminalPreviewUrlAva
 import { reachesDevServersThroughTunnel } from '@/lib/browser/devTunnel';
 import { useI18n } from '@/lib/i18n';
 import { PROJECT_ACTION_ICONS } from '@/lib/projectActions';
-import { applyTerminalModifier, terminalControlCharacter, terminalSequenceForKey, type TerminalModifier as Modifier, type TerminalQuickKey as MobileKey } from '@/lib/terminalInput';
+import { applyTerminalModifier, isTerminalPasteShortcut, terminalControlCharacter, terminalSequenceForKey, type TerminalModifier as Modifier, type TerminalQuickKey as MobileKey } from '@/lib/terminalInput';
 import { formatShortcutForDisplay } from '@/lib/shortcuts';
 import { observeTerminalSessions } from '@/lib/terminalSessionObserver';
 import { soundSignals } from '@/lib/sounds/signals';
 import { ContextPanelHeaderToolbar } from '@/components/layout/contextPanelHeaderSlot';
 import { useInContextPanelHeader } from '@/components/layout/contextPanelHeaderSlotContext';
 import { useZoneSurfaceDragOut } from '@/components/layout/zoneSurfaceDragContext';
-import { useZoneInteractive } from '@/components/layout/zoneInteractiveContext';
+import { useZoneInteractive, messageBoxKeepsFocus } from '@/components/layout/zoneInteractiveContext';
 import { ZoneMoveMenuItems } from '@/components/layout/ZoneMoveMenuItems';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
 import { useTerminalSelectionForChat } from '@/hooks/useTerminalSelectionForChat';
@@ -231,7 +231,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
         if (useTouchTerminalInput) {
             return;
         }
-        if (typeof document !== 'undefined' && !document.hasFocus()) {
+        if (typeof document !== 'undefined' && (!document.hasFocus() || messageBoxKeepsFocus())) {
             return;
         }
         terminalControllerRef.current?.focus();
@@ -1030,7 +1030,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
             return;
         }
 
-        if (activeModifier !== 'ctrl') return;
+        if (activeModifier !== 'ctrl' || isTerminalPasteShortcut(event)) return;
 
         const code = event.code ?? '';
         const upperKey =

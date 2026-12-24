@@ -332,6 +332,19 @@ locked until its promise settles. Completion can mark only the version that
 download started for as ready. Electron owns the installer record and its
 process-wide download lock.
 
+In the web runtime a failed server check sets `error`: the server's `error`,
+also in a 200 answer, the HTTP status, or a message that the answer held no
+valid result. Only the newest web check publishes; an older one that answers
+later resolves with the newest, because callers read the store afterwards. A
+failure also drops the last offer, because
+the server's install reads the saved channel again and a channel switch whose
+check failed would install a release the dialog does not show.
+`checkConnectedServerForUpdates` throws on the same failures, and the UI passes
+them through `getUpdateCheckErrorMessage`. About and the desktop instance menu
+then show the failure instead of Up to date.
+The desktop, VS Code and mobile store checks take only the poll interval or an
+app offer from that answer and still read a failure as no result.
+
 ### Why update checks keep the download lock
 
 A check can offer B while A is still downloading. Keeping the lock until A
@@ -915,11 +928,11 @@ of the session, one switch at a time. The composer shows the agent's model as
 soon as the agent changes, so what is sent matches what is shown; a person who
 wants another model on that agent picks it after choosing the agent. Picker
 changes make no session API writes,
-except while the session's turn waits for an automatic retry: the composer then
-switches the session to the unsent model pick at once
-(`sync/session-actions.ts` `applyModelPickToRetry`, driven by
-`hooks/useRetryModelPick.ts`), because OpenCode reloads the session's model
-before every attempt.
+except while the session's turn waits for an automatic retry or when resuming a
+goal (`sync/session-actions.ts` `applyModelPickToRetry`, driven by
+`hooks/useRetryModelPick.ts` and `lib/sessionGoalActions.ts`), because OpenCode
+reloads the session's model before every attempt and goal continuations keep
+the stored session model.
 
 ### Why only a pick moves an open session to another model
 
@@ -1260,6 +1273,15 @@ start or reconnect and also for a folder outside every project (a chat): only
 with no session open does startup load an unknown folder under the active
 project. Borrowing the active project's catalog for an open chat offered that
 project's agents, which the session cannot run (#5522).
+An agent id shown anywhere is named the same way: `agentLabelById` reads the
+catalog of the directory that agent runs in (the transcript, side chat, child or
+dispatch target) and keeps an id that catalog does not hold exactly as written.
+Until a catalog arrives a built-in keeps its translation; English only
+capitalizes the id, so there the id itself shows. `subagent` stands for a run
+that names no agent and is not an id. Two agents can share a display name, so
+the delete confirmation in Settings also names the id.
+OpenCode drops a switched-off agent from its catalog, so `knownAgentsByDirectory`
+remembers names seen since start for the Settings list only.
 A chat draft has no folder until its first character, so it reads the managed
 Chats root, on start or reconnect too, where its commands and skills already
 come from, and starts on the Chats defaults. The app's directory stays on the project, so opening a session in

@@ -30,6 +30,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -286,6 +287,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateCheckErrorsI18n['pt-BR'],
   ...secretRequestI18n['pt-BR'],
   ...folderGoneI18n['pt-BR'],
+  ...windowTransparencyFailureI18n['pt-BR'],
   ...questionsInChatI18n['pt-BR'],
   ...sessionNoticesI18n['pt-BR'],
   ...settingsHintsI18n['pt-BR'],
@@ -828,6 +830,7 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.activity.chatsEmpty": "Ainda não há conversas.",
   "sessions.sidebar.timeline.noSessionsYet": "Ainda sem sessões",
   "chat.chatInput.chooseProject": "Escolher projeto",
+  "chat.chatInput.noProject": "Sem projeto",
   "sessions.sidebar.header.projectDisplay.label": "Exibir projetos",
   "sessions.sidebar.header.projectDisplay.all": "Todos os projetos",
   "sessions.sidebar.header.listGrouping.label": "Sessões",
@@ -1000,8 +1003,6 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.dialogs.deleteFolder.withManySubfolders": "\"{folderName}\" será excluída junto com {count} subpastas. As sessões dentro dela não serão excluídas.",
   "sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders": "\"{folderName}\" será excluída. As sessões dentro dela não serão excluídas.",
   "sessions.sidebar.dialogs.deleteFolder.single": "\"{folderName}\" será excluída permanentemente.",
-  "sessions.sidebar.dialogs.deleteResult.singleFailedToDelete": "Não foi possível excluir {count} sessão.",
-  "sessions.sidebar.dialogs.deleteResult.manyFailedToDelete": "Não foi possível excluir {count} sessões.",
   "sessions.sidebar.dialogs.deleteResult.removedFromDate": "Se excluíram todas as sessões de {dateLabel}.",
   "sessions.sidebar.dialogs.deleteResult.tryAgain": "Volte a tentar em um momento.",
   "sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked": "Esta ação remove o worktree selecionado.",
@@ -1024,6 +1025,7 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.session.unshare.error": "Não é possível parar de compartilhar a sessão",
   "sessions.sidebar.session.delete.success": "Sessão excluída",
   "sessions.sidebar.session.delete.error": "Não foi possível excluir a sessão",
+  "sessions.sidebar.session.delete.undo": "Desfazer",
   "sessions.sidebar.session.archive.success": "Sessão arquivada",
   "sessions.sidebar.session.archive.undo": "Desfazer",
   "sessions.sidebar.session.archive.error": "Não foi possível arquivar a sessão",
@@ -1079,7 +1081,6 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.folderItem.deleteArchivedInFolderAria": "Excluir sessões archivadas em pasta {folderName}",
   "sessions.sidebar.folderItem.deleteFolderAria": "Excluir pasta {folderName}",
   "sessions.sidebar.folderItem.emptyFolder": "Esvaziar pasta",
-  "sessions.sidebar.sessionDialogs.ok": "Aceptar",
   "sessions.sidebar.sessionDialogs.linkedSessionSingle": "Sessão vinculada",
   "sessions.sidebar.sessionDialogs.linkedSessionPlural": "Sessões vinculadas",
   "sessions.sidebar.sessionDialogs.delete.note": "Os diretórios de worktree permanecem intactos. As subsessões vinculadas às sessões selecionadas também serão excluídas.",
@@ -2781,7 +2782,9 @@ export const dict: Record<I18nKey, string> = {
   "chat.questionCard.noLongerPending": "Esta pergunta não está mais aguardando uma resposta.",
   "chat.questionCard.tryAgain": "Tente novamente em instantes.",
   "chat.textSelection.toast.noProject": "Não foi encontrado projeto para esta sessão",
+  "chat.textSelection.toast.remoteNotesUnavailable": "Não há aqui um projeto correspondente para salvar esta nota",
   "chat.textSelection.toast.addToNotesFailed": "Não foi possível adicionar às notas",
+  "chat.textSelection.toast.addToNotesTooLong": "A seleção ultrapassa {limit} caracteres. Selecione menos texto.",
   "chat.textSelection.toast.addToNotesSuccess": "Texto selecionado adicionado às notas",
   "chat.textSelection.toast.addToNotesSummaryFailed": "Não foi possível resumir a seleção; o texto selecionado foi adicionado às notas",
   "chat.textSelection.actions.read": "Ler",
@@ -2848,6 +2851,7 @@ export const dict: Record<I18nKey, string> = {
   "chat.messageBody.tts.stopSpeaking": "Parar de falar",
   "chat.messageBody.tts.readAloud": "Ler em voz alta",
   "chat.messageBody.tts.readAloudWithProvider": "Ler em voz alta (voz {provider})",
+  "chat.messageBody.tts.nothingToRead": "Não há nada para ler em voz alta. Blocos de código e links são ignorados.",
   "planView.tts.readAloud": "Ler plano em voz alta",
   "planView.tts.stopSpeaking": "Parar de falar",
   "filesView.tts.readAloud": "Ler arquivo em voz alta",
@@ -2914,6 +2918,9 @@ export const dict: Record<I18nKey, string> = {
   "chat.chatInput.toast.imagesSentAsPathsForTextModel": "{model} não lê imagens. A mensagem vai passar um caminho de arquivo para {files}.",
   "chat.chatInput.toast.textModelImageSaveFailed": "Não foi possível salvar {files} para o agente abrir. A mensagem não foi enviada. Tente novamente ou escolha um modelo que consiga ler esses arquivos.",
   "chat.chatInput.toast.imageCopySaveFailed": "Não foi possível salvar {files}.",
+  "chat.chatInput.uploading": "Enviando",
+  "chat.chatInput.toast.fileSaveFailed": "Não foi possível enviar {files}. Tente novamente.",
+  "chat.chatInput.toast.uploadLimit": "O servidor recusou o envio (413). Escolha um arquivo menor ou aumente o limite de envio no servidor ou no proxy reverso.",
   "chat.chatInput.toast.someFilesSkipped": "Alguns arquivos foram omitidos:\n{summary}",
   "chat.chatInput.toast.sharedFileTooLarge": "muito grande",
   "chat.chatInput.toast.sharedFileBatchLimit": "limite de tamanho do compartilhamento",
@@ -3622,6 +3629,7 @@ export const dict: Record<I18nKey, string> = {
   "updateDialog.fallback.runAsRoot": "Execute no servidor como root:",
   "updateDialog.error.npmPermissionDenied": "Não é possível gravar em {directory}.",
   "updateDialog.desktopHostInstall": "OpenChamber {version} está disponível. Atualize no computador em que ele roda.",
+  "updateDialog.containerInstall": "OpenChamber {version} está disponível. Este servidor roda em um contêiner, e o OpenChamber não consegue confirmar que ele voltará a iniciar após uma atualização. Atualize-o no computador que executa o contêiner: baixe ou crie uma imagem com a nova versão e recrie o contêiner. Se o OpenChamber foi instalado dentro do contêiner com um gerenciador de pacotes, instale a nova versão com esse gerenciador usando docker exec e depois execute docker restart.",
   "updateDialog.openCodeTooOld": "O OpenChamber {version} precisa do OpenCode {required}. Este servidor tem a {current}. Atualize o OpenCode primeiro.",
   "updateDialog.actions.copyCommand": "Copiar comando",
   "updateDialog.actions.copied": "Copiado!",
@@ -3804,6 +3812,7 @@ export const dict: Record<I18nKey, string> = {
   "contextFileOpen.failure.tooLargeSize": "Mais de {limit} · {size}",
   "contextFileOpen.failure.missing": "{name} não foi encontrado",
   "contextFileOpen.failure.unreadable": "Não foi possível abrir {name}",
+  "contextFileOpen.failure.ambiguous": "Mais de um arquivo corresponde a {name}",
   "quota.window.5h": "5 horas",
   "quota.reset.inDuration": "em {duration}",
   "quota.reset.lessThanMinute": "menos de um minuto",

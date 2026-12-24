@@ -8,6 +8,7 @@ import type { SessionGroupFolderScope, SidebarMachineWork } from '../types';
 import type { WorktreeMetadata } from '@/types/worktree';
 
 export type MachineProjectEntry = {
+  machineIcon?: NodeMark['icon'];
   id: string;
   path: string;
   label: string;
@@ -37,6 +38,7 @@ export const unmatchedMachineProjects = (nodes: ReadonlyMap<string, NodeMark>, h
       path: key,
       label: project.name || formatDirectoryName(project.path, null) || project.path,
       online: node.reach === 'online',
+      machineIcon: node.icon,
       icon: project.icon,
       color: project.color,
     }];
@@ -67,7 +69,7 @@ export const machineSidebarsOf = (nodes: ReadonlyMap<string, NodeMark>): Machine
       const key = normalizePath(project.directory);
       if (key) idHere.set(project.projectId ?? createProjectIdFromPath(project.path), createProjectIdFromPath(key));
     }
-    if (idHere.size === 0) return [];
+    if (idHere.size === 0 && node.chatsRoots.length === 0) return [];
     const sections = node.sidebar?.sections ?? DEFAULT_SIDEBAR_SECTIONS;
     const projectIdsHere = (ids: readonly string[]) => ids.map((id) => idHere.get(id) ?? id);
     return [{

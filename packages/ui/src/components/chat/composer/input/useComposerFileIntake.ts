@@ -9,7 +9,7 @@ import type { useComposerLargePasteState } from './useComposerLargePasteState';
 import type { useComposerMobileShell } from './useComposerMobileShell';
 import React from 'react';
 import { useUIStore } from '@/stores/useUIStore';
-import { MAX_ATTACHMENT_BYTES, MAX_INLINE_ATTACHMENT_BYTES, useInputStore, type AddAttachedFileOptions } from '@/sync/input-store';
+import { MAX_SAVED_ATTACHMENT_BYTES, MAX_INLINE_ATTACHMENT_BYTES, useInputStore, type AddAttachedFileOptions } from '@/sync/input-store';
 import { getChatDraftIdentityKey, workDraftIdOfComposerKey, type ChatDraftIdentity } from '@/lib/chatDraftPersistence';
 import { resolveOpenWorkDraftIdentity } from './composerDraftIdentity';
 import { toast } from '@/components/ui';
@@ -54,19 +54,33 @@ export function useComposerFileIntake({
     const { largeTextPasteOfferIdRef, setLargeTextPasteOffer } = largePasteState;
     const { mobileShell } = mobileShellState;
 
-    const insertCitationAtSelection = React.useCallback((citationText: string, leadingText: string) => {
+    const keepSelectedText = React.useCallback(() => {
+        const editor = composerRef.current;
+        if (!editor) return;
+        const { start, end } = editor.getSelection();
+        if (start !== end) editor.setSelection(end);
+    }, [composerRef]);
+
+    const insertCitationAtSelection = React.useCallback((
+        citationText: string,
+        leadingText: string,
+        options?: { spaceAtEnd?: boolean },
+    ) => {
         if (!citationText && !leadingText) return;
+        keepSelectedText();
         const editor = composerRef.current;
         const currentMessage = editor?.getValue() ?? composerText.get();
-        const selectionStart = editor?.getSelection().start ?? currentMessage.length;
-        const selectionEnd = editor?.getSelection().end ?? currentMessage.length;
+        const caret = editor?.getSelection().end ?? currentMessage.length;
+        const after = currentMessage.slice(caret);
         const insertionText = withInlineInsertionBoundaries(
             buildImagePasteInsertion(leadingText, citationText),
-            currentMessage.slice(0, selectionStart),
-            currentMessage.slice(selectionEnd),
+            currentMessage.slice(0, caret),
+            after,
+            options,
         );
-        insertTextAtSelection(insertionText, getFileMentionInputSourceForInsertedText(insertionText));
-    }, [insertTextAtSelection, composerText, composerRef]);
+        const linkEnd = options?.spaceAtEnd && after ? insertionText.trimEnd().length : undefined;
+        insertTextAtSelection(insertionText, getFileMentionInputSourceForInsertedText(insertionText), linkEnd);
+    }, [insertTextAtSelection, keepSelectedText, composerText, composerRef]);
 
     const saveImageCopies = useUIStore((state) => state.attachmentSaveMode !== 'none');
 
@@ -194,6 +208,7 @@ export function useComposerFileIntake({
             if (!resolution.accepted) return;
             setLargeTextPasteOffer(null);
             void trackAttachWork(attachFilesWithCitationNow(documents, '', action === 'attach'));
+            keepSelectedText();
             if (typedText) insertTextAtSelection(typedText);
             if (resolution.restoreFocus) {
                 if (composerRef.current) composerRef.current.focus({ preventScroll: isCapacitorApp() });
@@ -202,7 +217,7 @@ export function useComposerFileIntake({
         };
         setLargeTextPasteOffer({ id: offerId, kind: 'documents', resolve });
         if (useUIStore.getState().isMobile && !mobileShell.expanded) mobileShell.expand();
-    }, [attachFilesWithCitationNow, insertTextAtSelection, largeTextPasteOfferIdRef, mobileShell, setLargeTextPasteOffer, trackAttachWork, composerRef]);
+    }, [attachFilesWithCitationNow, insertTextAtSelection, keepSelectedText, largeTextPasteOfferIdRef, mobileShell, setLargeTextPasteOffer, trackAttachWork, composerRef]);
 
     const attachSharedFiles = React.useCallback((
         files: File[],
@@ -250,7 +265,7 @@ export function useComposerFileIntake({
                 }, { shared: true, saveOnSend: 'reference' });
                 followDraft(used);
             } catch {
-                rejected.push({ name: file.name, reason: file.size > MAX_ATTACHMENT_BYTES ? 'too-large' : 'unreadable' });
+                rejected.push({ name: file.name, reason: file.size > MAX_SAVED_ATTACHMENT_BYTES ? 'too-large' : 'unreadable' });
             } finally {
                 reserved.delete(file.name);
             }
@@ -316,6 +331,7 @@ export function useComposerFileIntake({
                         if (!resolution.accepted) return;
                         finish(action === 'attach');
                         setLargeTextPasteOffer(null);
+                        keepSelectedText();
                         if (typedText) insertTextAtSelection(typedText);
                         if (resolution.restoreFocus) {
                             if (composerRef.current) composerRef.current.focus({ preventScroll: isCapacitorApp() });
@@ -329,7 +345,7 @@ export function useComposerFileIntake({
         })();
         void trackAttachWork(work.then(() => undefined, () => undefined));
         return work;
-    }, [addAttachedFile, composerRef, composerText, insertCitationAtSelection, insertTextAtSelection, largeTextPasteOfferIdRef, mobileShell, pendingPastedAttachmentFilenamesRef, setLargeTextPasteOffer, trackAttachWork]);
+    }, [addAttachedFile, composerRef, composerText, insertCitationAtSelection, insertTextAtSelection, keepSelectedText, largeTextPasteOfferIdRef, mobileShell, pendingPastedAttachmentFilenamesRef, setLargeTextPasteOffer, trackAttachWork]);
 
     const attachFilesWithCitation = React.useCallback((files: File[], leadingText: string = ''): Promise<void> => {
         const documents = files.filter((file) => isDocumentAttachmentFilename(file.name));

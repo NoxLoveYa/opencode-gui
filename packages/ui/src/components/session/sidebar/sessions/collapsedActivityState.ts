@@ -9,6 +9,7 @@ import { usePrWatchStore } from '@/sync/pr-watch';
 import { useExtensionWaitsStore } from '@/sync/extension-waits';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { isSessionUnread } from '@/sync/session-unread';
+import { getBtwSessionID } from '@/lib/sessionBtwMetadata';
 
 export type CollapsedActivityState = 'permission' | 'form' | 'failed' | 'active' | 'unread' | null;
 
@@ -92,16 +93,25 @@ type SessionActivityProps = {
   blockingSessionIds?: readonly string[];
 };
 
-const collectActivityIds = (nodes: readonly SessionNode[]) => {
+export const collectActivityIds = (nodes: readonly SessionNode[]) => {
   const active = new Set<string>();
   const unread = new Set<string>();
+  const openTurnCandidates = new Set<string>();
+  const linkedOwners = new Map<string, string>();
   const visit = (node: SessionNode, isSubtask: boolean): void => {
-    active.add(node.session.id);
-    if (!isSubtask) unread.add(node.session.id);
+    const sessionId = node.session.id;
+    active.add(sessionId);
+    openTurnCandidates.add(sessionId);
+    const linkedSessionId = getBtwSessionID(node.session);
+    if (linkedSessionId && linkedSessionId !== sessionId) {
+      openTurnCandidates.add(linkedSessionId);
+      linkedOwners.set(linkedSessionId, sessionId);
+    }
+    if (!isSubtask) unread.add(sessionId);
     node.children.forEach((child) => visit(child, true));
   };
   nodes.forEach((node) => visit(node, false));
-  return { active, unread };
+  return { active, unread, openTurnCandidates, linkedOwners };
 };
 
 const splitOpenTurnKeys = (keys: readonly string[]): string[] => keys.flatMap((key) => (key ? key.split('\n') : []));
@@ -114,9 +124,12 @@ const openTurnKeyWithin = (sessionIds: ReadonlySet<string>, candidates: Iterable
     .join('\n');
 };
 
-export const collectNodeSessionIds = (nodes: readonly SessionNode[]): ReadonlySet<string> => collectActivityIds(nodes).active;
-
-export const useOpenTurnSessionIds = (sessionIds: ReadonlySet<string>, enabled = true): ReadonlySet<string> => {
+/** The sessions with an open turn among those asked about; a linked session answers as its owner. */
+export const useOpenTurnSessionIds = (
+  sessionIds: ReadonlySet<string>,
+  enabled = true,
+  linkedOwners?: ReadonlyMap<string, string>,
+): ReadonlySet<string> => {
   const activeOpen = useGlobalSessionStatusStore(React.useCallback((state) => (
     enabled ? openTurnKeyWithin(sessionIds, state.activeSessionIds, []) : ''
   ), [enabled, sessionIds]));
@@ -137,9 +150,10 @@ export const useOpenTurnSessionIds = (sessionIds: ReadonlySet<string>, enabled =
   ), [activeOpen, enabled, imageOpen, prWatchOpen, sessionIds, shellOpen, workflowOpen]));
   return React.useMemo(
     () => (activeOpen || workflowOpen || shellOpen || imageOpen || prWatchOpen || extensionWaitOpen
-      ? new Set(splitOpenTurnKeys([activeOpen, workflowOpen, shellOpen, imageOpen, prWatchOpen, extensionWaitOpen]))
+      ? new Set(splitOpenTurnKeys([activeOpen, workflowOpen, shellOpen, imageOpen, prWatchOpen, extensionWaitOpen])
+        .map((sessionId) => linkedOwners?.get(sessionId) ?? sessionId))
       : EMPTY_IDS),
-    [activeOpen, extensionWaitOpen, imageOpen, prWatchOpen, shellOpen, workflowOpen],
+    [activeOpen, extensionWaitOpen, imageOpen, linkedOwners, prWatchOpen, shellOpen, workflowOpen],
   );
 };
 
@@ -160,7 +174,7 @@ export const useCollapsedSessionActivityState = ({
     () => (blockingSessionIds && blockingSessionIds.length > 0 ? new Set([...ids.active, ...blockingSessionIds]) : ids.active),
     [blockingSessionIds, ids.active],
   );
-  const openTurnIds = useOpenTurnSessionIds(ids.active, enabled);
+  const openTurnIds = useOpenTurnSessionIds(ids.openTurnCandidates, enabled, ids.linkedOwners);
   const running: CollapsedActivityState = openTurnIds.size > 0 ? 'active' : null;
   const outcome = useGlobalSessionsStore(React.useCallback((state): CollapsedActivityState => {
     if (!enabled) return null;

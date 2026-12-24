@@ -24,6 +24,7 @@ import { GIT_LAUNCH_DIRECTORY, gitArgsIn, launchesFrom } from './git-launch.js';
 import { assertLinkedRepositoryReachable, assertPathReachable, assertRepositoryReachable, directoryExists, execFileAsync, realpathOf } from './reachable-disk.js';
 import { spawnGit, type GitExecOptions, type GitProcess } from '../git-process/index.js';
 import { readWorktreeTopologyFingerprint } from './worktree-fingerprint.js';
+import { isUnbornHeadTarget } from './unborn-head.js';
 import { readIsLinkedWorktree } from './worktree-type.js';
 import { createWorktreeRegistry } from './worktree-registry.js';
 import { markCreateCommand, readCreateCommand, removeWithCreateCommandLock } from './create-command-lock.js';
@@ -1729,7 +1730,7 @@ const findBranchInUse = async (primaryWorktree: string, localBranchName: string)
   }) || null;
 };
 
-const isBranchKeptOnWorktreeRemoval = async (primaryWorktree: string, branchName: string) => {
+export const isBranchKeptOnWorktreeRemoval = async (primaryWorktree: string, branchName: string) => {
   if (await findBranchInUse(primaryWorktree, branchName)) return true;
   const { git } = await createRepositoryGitContext(primaryWorktree);
   return Object.values(await getRemoteDefaultBranches(git)).includes(branchName);
@@ -2665,7 +2666,7 @@ async function readStatus(normalizedDirectory: string, lightMode: boolean) {
       ? { directoryPath: normalizedDirectory, repoRoot: repository.repoRoot, git: await createGit(repository.repoRoot, gitOptions) }
       : await createRepositoryGitContext(normalizedDirectory, gitOptions);
 
-    const [status, { gitPaths, unborn }] = await Promise.all([
+    const [status, { gitPaths, unborn, headCommit }] = await Promise.all([
       readPorcelainStatus(git, ['-unormal']),
       repository.statusLayout ?? readStatusLayoutSeparately(repoRoot, git, () => runGitCommand(repoRoot, ['rev-parse', '--verify', '--quiet', 'HEAD'], { timeoutMs: GIT_PROBE_TIMEOUT_MS })),
     ]);
@@ -2896,7 +2897,7 @@ async function readStatus(normalizedDirectory: string, lightMode: boolean) {
     return {
       current: status.current,
       tracking,
-      unborn,
+      unborn, headCommit,
       ahead,
       behind,
       aheadBase,
@@ -5871,7 +5872,7 @@ export async function removeWorktree(directory: string, input: WorktreeRemovalIn
   await publishWorktreeTopologyChange(context.primaryWorktree);
 
   if (deleteLocalBranch) {
-    const branchName = String(input?.createdBranch || '').trim() || cleanBranchName(String(matchedEntry.branchRef || matchedEntry.branch || '').trim());
+    const branchName = cleanBranchName(String(matchedEntry.branchRef || matchedEntry.branch || '').trim());
     if (branchName && !(await isBranchKeptOnWorktreeRemoval(context.primaryWorktree, branchName))) {
       await runGitCommandOrThrow(
         context.primaryWorktree,
@@ -5956,9 +5957,9 @@ export async function listWorktreeArchives(directory: string) {
 
 const submoduleArchive = createSubmoduleArchive({
   runGit: runGitCommand,
-  readStateTree: worktreeSnapshots.readState,
-  commitState: worktreeSnapshots.commit,
-  stageAgain: worktreeSnapshots.stageAgainWhatNeitherIndexNorFilesHold,
+  getGitBinary,
+  gitEnv: buildGitEnv,
+  snapshots: worktreeSnapshots,
   commitEnv: snapshotCommitEnv,
   canonicalPath,
 });
@@ -6219,16 +6220,15 @@ export async function getLog(directory: string, options: LogOptions = {}) {
         return false;
       }
     };
-    if (!options.to && !(await checkRef('HEAD'))) {
-      const unborn = await git.raw(['symbolic-ref', '-q', 'HEAD']).then(() => true, () => false);
-      if (unborn) return { all: [], latest: null, total: 0 };
-    }
+    const targetIsUnborn = () => isUnbornHeadTarget((args) => runGitCommand(repoRoot, args), options.to);
+    if (!options.to && await targetIsUnborn()) return { all: [], latest: null, total: 0 };
 
     const resolvedFrom = await resolveBaseRefForLog(options.from, checkRef);
 
     if (options.to) {
       const probe = await runGitCommand(repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${options.to}^{commit}`]);
       if (!probe.success && probe.exitCode === 1) {
+        if (await targetIsUnborn()) return { all: [], latest: null, total: 0 };
         throw Object.assign(new Error(`Revision '${options.to}' not found`), { code: 'revision_not_found' });
       }
       if (!probe.success) throw new Error(probe.message || 'Failed to verify revision');

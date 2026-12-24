@@ -2,9 +2,9 @@ import React from 'react';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import type { ProjectSection } from '../projects/sessionProjectRender';
 import type { SessionSidebarBlock } from '../sessionSidebarBlocks';
-import { collectGroupActivityNodes, collectNodeSessionIds, useOpenTurnSessionIds, useUnreadSessionIds } from '../sessions/collapsedActivityState';
+import { collectGroupActivityNodes, collectActivityIds, useOpenTurnSessionIds, useUnreadSessionIds } from '../sessions/collapsedActivityState';
 
-const EMPTY_IDS: ReadonlySet<string> = new Set();
+const NOTHING_FOLDED = collectActivityIds([]);
 
 type WorkingSessionIdsArgs = {
   sections: readonly ProjectSection[];
@@ -34,15 +34,15 @@ export const useWorkingSessionIds = ({
 }: WorkingSessionIdsArgs): ReadonlySet<string> | undefined => {
   const enabled = useSessionDisplayStore((state) => state.showWorkingInCollapsedProjects)
     && !dragging && !singleProjectMode && !showOnlyMainWorkspace;
-  const foldedSessionIds = React.useMemo(() => {
-    if (!enabled || collapsedProjects.size === 0) return EMPTY_IDS;
+  const folded = React.useMemo(() => {
+    if (!enabled || collapsedProjects.size === 0) return NOTHING_FOLDED;
     const withHeader = projectIdsWithHeader(blocks, sections, timelineActive);
-    return collectNodeSessionIds(sections
+    return collectActivityIds(sections
       .filter((section) => collapsedProjects.has(section.project.id) && withHeader.has(section.project.id))
       .flatMap((section) => collectGroupActivityNodes(section.groups, { projectId: section.project.id, movedSessionIds, movedGroupKeys })));
   }, [blocks, collapsedProjects, enabled, movedGroupKeys, movedSessionIds, sections, timelineActive]);
-  const working = useOpenTurnSessionIds(foldedSessionIds, foldedSessionIds.size > 0);
-  const unread = useUnreadSessionIds(foldedSessionIds);
+  const working = useOpenTurnSessionIds(folded.openTurnCandidates, folded.active.size > 0, folded.linkedOwners);
+  const unread = useUnreadSessionIds(folded.active);
   const listed = React.useMemo(() => (unread.size === 0 ? working : new Set([...working, ...unread])), [unread, working]);
   return enabled ? listed : undefined;
 };

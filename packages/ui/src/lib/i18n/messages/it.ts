@@ -29,6 +29,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -277,6 +278,7 @@ export const dict = {
   ...updateCheckErrorsI18n.it,
   ...secretRequestI18n.it,
   ...folderGoneI18n.it,
+  ...windowTransparencyFailureI18n.it,
   ...questionsInChatI18n.it,
   ...sessionNoticesI18n.it,
   ...settingsHintsI18n.it,
@@ -768,6 +770,7 @@ export const dict = {
   'sessions.sidebar.activity.chatsEmpty': "Nessuna chat.",
   'sessions.sidebar.timeline.noSessionsYet': "Ancora nessuna sessione",
   'chat.chatInput.chooseProject': "Scegli progetto",
+  'chat.chatInput.noProject': 'Nessun progetto',
   'sessions.switcher.openAria': "Apri il selettore delle sessioni",
   'header.sessionTabs.stripAria': "Sessioni aperte",
   'header.sourceControl.connectedWithLogin': "{provider}: {login}",
@@ -902,8 +905,6 @@ export const dict = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': "\"{folderName}\" verrà eliminata insieme alle {count} sottocartelle. Le sessioni al suo interno non verranno eliminate.",
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': "\"{folderName}\" verrà eliminata. Le sessioni al suo interno non verranno eliminate.",
   'sessions.sidebar.dialogs.deleteFolder.single': "\"{folderName}\" verrà eliminata definitivamente.",
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': "Impossibile eliminare {count} sessione.",
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': "Impossibile eliminare {count} sessioni.",
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': "Rimosse tutte le sessioni del {dateLabel}.",
   'sessions.sidebar.dialogs.deleteResult.tryAgain': "Riprova tra un momento.",
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': "Questo rimuove il worktree selezionato.",
@@ -926,6 +927,7 @@ export const dict = {
   'sessions.sidebar.session.unshare.error': "Impossibile interrompere la condivisione della sessione",
   'sessions.sidebar.session.delete.success': "Sessione eliminata",
   'sessions.sidebar.session.delete.error': "Eliminazione della sessione non riuscita",
+  'sessions.sidebar.session.delete.undo': "Annulla",
   'sessions.sidebar.session.archive.success': "Sessione archiviata",
   'sessions.sidebar.session.archive.undo': "Annulla",
   'sessions.sidebar.session.archive.error': "Archiviazione della sessione non riuscita",
@@ -981,7 +983,6 @@ export const dict = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': "Elimina le sessioni archiviate nella cartella {folderName}",
   'sessions.sidebar.folderItem.deleteFolderAria': "Elimina la cartella {folderName}",
   'sessions.sidebar.folderItem.emptyFolder': "Cartella vuota",
-  'sessions.sidebar.sessionDialogs.ok': "OK",
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': "Sessione collegata",
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': "Sessioni collegate",
   'sessions.sidebar.sessionDialogs.delete.note': "Le cartelle dei worktree restano intatte. Verranno rimosse anche le sottosessioni collegate alle sessioni selezionate.",
@@ -2513,7 +2514,9 @@ export const dict = {
   'chat.questionCard.noLongerPending': "Questa domanda non è più in attesa di risposta.",
   'chat.questionCard.tryAgain': "Riprova tra un istante.",
   'chat.textSelection.toast.noProject': "Nessun progetto trovato per questa sessione",
+  'chat.textSelection.toast.remoteNotesUnavailable': 'Qui non esiste un progetto corrispondente in cui salvare questa nota',
   'chat.textSelection.toast.addToNotesFailed': "Impossibile aggiungere alle note",
+  'chat.textSelection.toast.addToNotesTooLong': 'La selezione supera i {limit} caratteri. Seleziona meno testo.',
   'chat.textSelection.toast.addToNotesSuccess': "Testo selezionato aggiunto alle note",
   'chat.textSelection.toast.addToNotesSummaryFailed': "Impossibile riepilogare la selezione; testo selezionato aggiunto alle note",
   'chat.textSelection.actions.read': "Leggi",
@@ -2575,6 +2578,7 @@ export const dict = {
   'chat.messageBody.tts.stopSpeaking': "Interrompi la lettura",
   'chat.messageBody.tts.readAloud': "Leggi ad alta voce",
   'chat.messageBody.tts.readAloudWithProvider': "Leggi ad alta voce (voce {provider})",
+  'chat.messageBody.tts.nothingToRead': "Niente da leggere ad alta voce. I blocchi di codice e i link vengono saltati.",
   'planView.tts.readAloud': "Leggi il piano ad alta voce",
   'planView.tts.stopSpeaking': "Interrompi la lettura",
   'filesView.tts.readAloud': "Leggi il file ad alta voce",
@@ -3361,6 +3365,7 @@ export const dict = {
   'updateDialog.fallback.runAsRoot': "Esegui sul server come root:",
   'updateDialog.error.npmPermissionDenied': "Impossibile scrivere in {directory}.",
   'updateDialog.desktopHostInstall': "OpenChamber {version} è disponibile. Aggiornalo sul computer su cui viene eseguito.",
+  'updateDialog.containerInstall': "OpenChamber {version} è disponibile. Questo server gira in un container e OpenChamber non può confermare che si riavvierà dopo un aggiornamento. Aggiornalo dal computer che esegue il container: scarica o crea un'immagine con la nuova versione e ricrea il container. Se OpenChamber è stato installato nel container con un gestore di pacchetti, installa la nuova versione con quel gestore tramite docker exec, poi esegui docker restart.",
   'updateDialog.openCodeTooOld': "OpenChamber {version} richiede OpenCode {required}. Questo server ha {current}. Aggiorna prima OpenCode.",
   'updateDialog.actions.copyCommand': "Copia comando",
   'updateDialog.actions.copied': "Copiato!",
@@ -3508,6 +3513,7 @@ export const dict = {
   'contextFileOpen.failure.tooLargeSize': "Più grande di {limit} · {size}",
   'contextFileOpen.failure.missing': "{name} non è stato trovato",
   'contextFileOpen.failure.unreadable': "Impossibile aprire {name}",
+  'contextFileOpen.failure.ambiguous': 'Più di un file corrisponde a {name}',
   'quota.window.5h': "5 ore",
   'quota.reset.inDuration': "tra {duration}",
   'quota.reset.lessThanMinute': "meno di un minuto",
@@ -3823,6 +3829,9 @@ export const dict = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': "{model} non può leggere le immagini. Il messaggio gli fornirà un percorso di file per {files}.",
   'chat.chatInput.toast.textModelImageSaveFailed': "Impossibile salvare {files} perché l'agente li apra. Messaggio non inviato. Riprova o scegli un modello in grado di leggere questi file.",
   'chat.chatInput.toast.imageCopySaveFailed': "Impossibile salvare {files}.",
+  'chat.chatInput.uploading': 'Caricamento',
+  'chat.chatInput.toast.fileSaveFailed': 'Impossibile caricare {files}. Riprova.',
+  'chat.chatInput.toast.uploadLimit': 'Il server ha rifiutato il caricamento (413). Scegli un file più piccolo o aumenta il limite di caricamento sul server o sul proxy inverso.',
   'projectActions.actions.autoDiscoverTooltip': "Rileva ed esegui automaticamente il server di sviluppo",
   'onboarding.localSetup.windows.stepInstallWslSuffix': "",
   'chat.goal.toast.distillFallback': "L'obiettivo ha superato il limite e non è stato possibile sintetizzarlo: per il verificatore viene usata una versione ridotta",

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 import { toast } from '@/components/ui';
 import { opencodeClient } from '@/lib/opencode/client';
+import { readTempFileSource } from '@/lib/opencode/temp-files';
 import { useInputStore, type AddAttachedFileOptions } from '@/sync/input-store';
 import { useUIStore } from '@/stores/useUIStore';
 import { attachmentsCitedIn } from '@/lib/attachmentIdentity';
@@ -39,9 +40,12 @@ describe('useComposerFileIntake with office documents', () => {
     let modelInput: string[] | undefined;
     const heldForSend = () => sharedCalls.filter((call) => call.options?.saveOnSend === 'reference').map((call) => call.name);
 
+    let selection: { start: number; end: number } | null;
+
     const editor = {
         getValue: () => draft,
-        getSelection: () => ({ start: draft.length, end: draft.length }),
+        getSelection: () => selection ?? { start: draft.length, end: draft.length },
+        setSelection: (start: number, end = start) => { selection = { start, end }; },
         replaceRange: (from: number, to: number, text: string) => { draft = draft.slice(0, from) + text + draft.slice(to); },
         focus: () => undefined,
     };
@@ -57,7 +61,13 @@ describe('useComposerFileIntake with office documents', () => {
                 pendingPastedAttachmentFilenamesRef: { current: reservedNames },
                 pendingAttachWorkRef: { current: pendingWork },
             },
-            editorActions: { insertTextAtSelection: (text: string) => { draft += text; } },
+            editorActions: {
+                insertTextAtSelection: (text: string) => {
+                    const { start, end } = editor.getSelection();
+                    draft = draft.slice(0, start) + text + draft.slice(end);
+                    selection = selection && { start: start + text.length, end: start + text.length };
+                },
+            },
             selection: { currentModelMetadata: modelInput ? { modalities: { input: modelInput } } : undefined } as never,
             sessionScope: {
                 chatDraftIdentity: null,
@@ -97,6 +107,7 @@ describe('useComposerFileIntake with office documents', () => {
         windowInstance = new Window({ url: 'http://localhost' });
         Object.assign(globalThis, { window: windowInstance, document: windowInstance.document, navigator: windowInstance.navigator, IS_REACT_ACT_ENVIRONMENT: true });
         draft = '';
+        selection = null;
         intake = null;
         offer = null;
         pendingWork = new Set();
@@ -118,7 +129,10 @@ describe('useComposerFileIntake with office documents', () => {
             spyOn(toast, 'error').mockImplementation((message) => { errorToasts.push([message]); return 'error'; }),
             spyOn(opencodeClient, 'writeOpenCodeTempFiles').mockImplementation(async (directory, files, options) => {
                 const read = [];
-                for (const { filename, bytes } of files) read.push({ filename, bytes: Array.from(bytes instanceof Uint8Array ? bytes : await bytes()) });
+                for (const { filename, bytes } of files) {
+                    const payload = await readTempFileSource(bytes);
+                    read.push({ filename, bytes: Array.from(payload instanceof Blob ? new Uint8Array(await payload.arrayBuffer()) : payload) });
+                }
                 writes.push({ directory, current: options?.isCurrentRuntime?.(), files: read });
                 return writeResult(files);
             }),
@@ -147,6 +161,23 @@ describe('useComposerFileIntake with office documents', () => {
         expect(draft).toBe('[report.docx] [report-2.docx] [notes.txt]');
         // A document held as is never claims it could not be converted.
         expect(infoToasts).toEqual([]);
+    });
+
+    test('attaching to a restored draft, whose text is all selected, keeps its text and chips', async () => {
+        const restore = () => { draft = '[one.txt] first note'; selection = { start: 0, end: draft.length }; };
+        restore();
+        await act(async () => { await intake?.attachFilesWithCitation([text('two.txt')]); });
+        expect(draft).toBe('[one.txt] first note [two.txt]');
+
+        restore();
+        await act(async () => { await intake?.attachFilesWithCitation([new File(['x'], 'image.png', { type: 'image/png' })], 'pasted words'); });
+        expect(draft).toBe('[one.txt] first note pasted words [image-1.png]');
+
+        restore();
+        await act(async () => { await intake?.attachFilesWithCitation([docx('a.docx')]); });
+        await act(async () => offer?.resolve('attach', true, 'q'));
+        await settle();
+        expect(draft).toBe('[one.txt] first noteq [a.docx]');
     });
 
     test('Ask attaches the other files at once and holds the documents until answered', async () => {

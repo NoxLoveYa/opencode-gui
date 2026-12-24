@@ -29,6 +29,11 @@ preferences are inputs to these owners.
 - `useComposerSending` creates and publishes both outgoing handler refs. Queue
   and submission mechanics receive those refs, and external submit requests
   follow draft restoration. Dictation handles only recorded transcripts.
+- `saveAttachmentsHeldForSend` owns one abort controller per uploading draft.
+  `AttachmentUploadStrip` listens only to that draft. It shows the total size
+  until the transport reports bytes sent. Cancel and changing servers abort
+  the write. A failed write leaves the draft intact, and a 413 points to the
+  upload limits on the server and reverse proxy.
 - A send or queue that resumes through a handler ref after a wait (files still
   being read, held files being saved, a space starting, open permissions or
   forms being dismissed before a send turns into a queue) passes the draft key
@@ -97,9 +102,19 @@ preferences are inputs to these owners.
 - File intake reserves a citation before inserting its text, follows converted
   filenames, and cites rejected files only after successful attachment. Sends
   and queue writes wait for current intake to settle.
+- Attaching inserts after a selection and never replaces it: attached, dropped
+  and pasted files, mentions dropped from Files, and linked references. Opening
+  a saved draft selects all of its text, so replacing the selection wiped the
+  draft and left its files attached but uncited. Typing and text pastes still
+  replace a selection, including a large paste kept as a file.
 - Text and attached comments determine which files leave with a send, with
   annotation screenshots included. Deleting a citation omits its file while
   undo can bring it back; names survive reload as unavailable chips.
+- Compatibility warnings follow the files Send would include after draft
+  restoration. Deleting the last citation lets Undo warn once again. Returning
+  to an unchanged draft on the same model stays quiet. The main composer waits
+  for the shown session to match the live selection because the model can
+  switch before the draft. Pinned chats and BTW have their own selections.
 - Mentioned documents and images convert at send or queue time because later
   queue delivery cannot read those sources. Queue capture resolves confirmed
   mentions, snippets and context against what the user saw when typing.
@@ -172,6 +187,9 @@ preferences are inputs to these owners.
 - A queued goal travels with its captured message. A queued-only send leaves
   the normal composer's armed goal and remembered effort unchanged. When it
   fails, the restored message arms its own goal, as Edit does.
+- Steering a draft leaves queued messages and their attachments for later.
+  Send on a queued row still takes that row, and submitting an empty composer
+  still sends the queue.
 - A question that still holds a turn requires inbox delivery because waiting
   for idle would deadlock the queued reply. Deferral follows successful message
   admission, while shell and local action commands cannot defer that question.

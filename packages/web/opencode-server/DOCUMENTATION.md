@@ -95,6 +95,14 @@ The bundle carries the JavaScript of `@parcel/watcher` and `@ff-labs/fff-node` f
 
 `ffi-rs`, FFF's binary finder, photon's wasm loader and Turndown look for files next to their own package at run time, which a bundle no longer has; `jsonc-parser`'s `main` is a UMD build that requires its parts at run time. The plugin in `prepare-opencode-server.mjs` makes the same rewrites as OpenCode's Node build (`packages/cli/vite.node.config.ts`) and takes `jsonc-parser`'s ESM entry, so each loader reads the staged file or bundled module instead.
 
+### Context in native subagent reports
+
+The bundled server prefixes the body of `SubagentCompletion.deliver` before inbox admission. Both ordinary parents and leads get the same line. The stored job output, the child's reply, structured Code Mode results, tools, system instructions and provider transport stay untouched. In 2.6.6 `wait` leaves a subagent's result to its own notice. Putting the reading first also keeps it visible in a short preview.
+
+The execution chunk also handles active worktree moves. Bun takes the first matching loader, so that loader passes the instance service through to the report. The direct and restart callers supply the local store and instances to the shared delivery function. `serve` does not enable OpenCode's service-mode restart recovery. This patch leaves that choice alone. A replay reads the child's current window at delivery time. An already admitted notice keeps its original text.
+
+`subagent-context.mjs` shares the dispatch reading and formatter. It reads at most 50 recent records with media references, and one filtered page for a longer session. A full filtered page leaves the count unknown. Only a live instance supplies the model limit. No instance is started just to look up a limit. Missing usage, a successful compaction without a later measurement, a failed history read or a 250 ms timeout leaves the original report intact. External OpenCode binaries do not include this patch.
+
 ### Why a declared interim note waits in an agent-run parent's inbox
 
 OpenCode reports to the parent every time a subagent goes idle and wakes it for a model turn, also when the subagent only said "the build is running" and its own command will wake it again. The parent has nothing to act on, so that turn is wasted. `quietSubagentReportPlugin` changes `deliverReport` so that such a report is admitted to the parent's inbox without a wake; the parent reads it with whatever wakes it next, normally the subagent's final report.
@@ -106,6 +114,10 @@ A declared note is still delivered at once when nothing is left running, when th
 A held note has two limits. After 10 minutes the timer wakes the parent if the note is still unread and the work still runs; stopped work stays silent, like a stopped session. The timer is lost when OpenCode restarts, and `server.mjs` starts OpenCode without a `lifecycle`, so OpenCode does not recover sessions at boot. The wait check-ins of `server/lib/dispatch-results` cover that: the restart also ended the subagent's command, the check sees that and wakes the parent within about a minute, and the parent reads the note then.
 
 Bundling fails when one of the three rewritten places in `deliverReport` is gone. Drop the patch, the module and the tool once OpenCode stops waking a parent for such a note, or `subagent_join` becomes the default. External OpenCode binaries keep the upstream behavior and get no tool.
+
+### Why the retry hook gets the request kind
+
+OpenCode calls a plugin's `session.retry` hook for turns and for compaction summaries alike and does not say which one failed, although the request builder knows and passes `kind` to its other hooks. Limit failover needs it (`server/lib/limit-failover/DOCUMENTATION.md`, *Why the retry event names the request kind*). `retryKindPlugin` in `packages/web/scripts/retry-kind-plugin.mjs` adds the same `kind` to the retry event. For a summary it also adds `sessionModel`, the model the session itself resolved to, because OpenCode may run the summary on the `compaction` agent's model or fall back to the session's, and only `selectModel` in `session/compaction.ts` knows which. It writes to the event itself, because OpenCode reads the hook's decision back from that object. Bundling fails when either place changes: port the rewrite, or drop each field once OpenCode's `SessionRetry` carries it. External OpenCode binaries do not include this patch.
 
 ### Why the bundled server releases Windows worktrees after Git unregisters them
 

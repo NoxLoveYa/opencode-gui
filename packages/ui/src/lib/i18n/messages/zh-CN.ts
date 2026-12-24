@@ -30,6 +30,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -276,6 +277,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateCheckErrorsI18n['zh-CN'],
   ...secretRequestI18n['zh-CN'],
   ...folderGoneI18n['zh-CN'],
+  ...windowTransparencyFailureI18n['zh-CN'],
   ...questionsInChatI18n['zh-CN'],
   ...sessionNoticesI18n['zh-CN'],
   ...settingsHintsI18n['zh-CN'],
@@ -819,6 +821,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.activity.chatsEmpty': '暂无聊天。',
   'sessions.sidebar.timeline.noSessionsYet': '暂无会话',
   'chat.chatInput.chooseProject': '选择项目',
+  'chat.chatInput.noProject': '无项目',
   'sessions.sidebar.header.projectDisplay.label': '显示项目',
   'sessions.sidebar.header.projectDisplay.all': '所有项目',
   'sessions.sidebar.header.listGrouping.label': '会话',
@@ -996,8 +999,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': '“{folderName}”将被删除，并包含 {count} 个子文件夹。其中的会话不会被删除。',
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': '“{folderName}”将被删除。其中的会话不会被删除。',
   'sessions.sidebar.dialogs.deleteFolder.single': '“{folderName}”将被永久删除。',
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': '{count} 个会话删除失败。',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': '{count} 个会话删除失败。',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': '已移除 {dateLabel} 中的所有会话。',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': '请稍后重试。',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': '这将移除所选工作树。',
@@ -1020,6 +1021,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.session.unshare.error': '无法取消分享会话',
   'sessions.sidebar.session.delete.success': '会话已删除',
   'sessions.sidebar.session.delete.error': '删除会话失败',
+  'sessions.sidebar.session.delete.undo': '撤销',
   'sessions.sidebar.session.archive.success': '会话已归档',
   'sessions.sidebar.session.archive.undo': '撤销',
   'sessions.sidebar.session.archive.error': '归档会话失败',
@@ -1075,7 +1077,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': '删除文件夹 {folderName} 中已归档会话',
   'sessions.sidebar.folderItem.deleteFolderAria': '删除文件夹 {folderName}',
   'sessions.sidebar.folderItem.emptyFolder': '空文件夹',
-  'sessions.sidebar.sessionDialogs.ok': '确定',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': '关联会话',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': '关联会话',
   'sessions.sidebar.sessionDialogs.delete.note': '工作树目录会保留。与所选会话关联的子会话也会被删除。',
@@ -2764,7 +2765,9 @@ export const dict: Record<I18nKey, string> = {
   'chat.questionCard.noLongerPending': '此问题不再等待回答。',
   'chat.questionCard.tryAgain': '请稍后重试。',
   'chat.textSelection.toast.noProject': '未找到此会话对应的项目',
+  'chat.textSelection.toast.remoteNotesUnavailable': '这里没有可保存此笔记的对应项目',
   'chat.textSelection.toast.addToNotesFailed': '添加到笔记失败',
+  'chat.textSelection.toast.addToNotesTooLong': '所选内容超过 {limit} 个字符。请选择较短的文本。',
   'chat.textSelection.toast.addToNotesSuccess': '已将选中文本添加到笔记',
   'chat.textSelection.toast.addToNotesSummaryFailed': '无法总结所选内容，已将所选文本添加到笔记',
   'chat.textSelection.actions.read': '朗读',
@@ -2833,6 +2836,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.messageBody.tts.stopSpeaking': '停止朗读',
   'chat.messageBody.tts.readAloud': '朗读',
   'chat.messageBody.tts.readAloudWithProvider': '朗读（{provider} 语音）',
+  'chat.messageBody.tts.nothingToRead': '没有可朗读的内容。代码块和链接会被跳过。',
   'planView.tts.readAloud': '朗读计划',
   'planView.tts.stopSpeaking': '停止朗读',
   'filesView.tts.readAloud': '朗读文件',
@@ -2924,6 +2928,9 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} 无法读取图像。消息会改为传递 {files} 的文件路径。',
   'chat.chatInput.toast.textModelImageSaveFailed': "无法保存 {files} 供代理打开。消息未发送。请重试或选择支持读取这些文件的模型。",
   'chat.chatInput.toast.imageCopySaveFailed': '无法保存 {files}。',
+  'chat.chatInput.uploading': '正在上传',
+  'chat.chatInput.toast.fileSaveFailed': '无法上传 {files}。请重试。',
+  'chat.chatInput.toast.uploadLimit': '服务器拒绝了上传请求 (413)。请选择较小的文件，或提高服务器或反向代理的上传大小限制。',
   'chat.chatInput.toast.someFilesSkipped': '部分文件被跳过：\n{summary}',
   'chat.chatInput.toast.sharedFileTooLarge': '过大',
   'chat.chatInput.toast.sharedFileBatchLimit': '分享大小上限',
@@ -3632,6 +3639,7 @@ export const dict: Record<I18nKey, string> = {
   'updateDialog.fallback.runAsRoot': '在服务器上以 root 身份运行：',
   'updateDialog.error.npmPermissionDenied': '无法写入 {directory}。',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} 已可用。请在运行它的电脑上更新。',
+  'updateDialog.containerInstall': 'OpenChamber {version} 已可用。此服务器在容器中运行，OpenChamber 无法确认它在更新后会再次启动。请在运行容器的电脑上更新：拉取或构建包含新版本的镜像，然后重新创建容器。如果 OpenChamber 是在容器内通过包管理器安装的，请通过 docker exec 用同一包管理器安装新版本，然后运行 docker restart。',
   'updateDialog.openCodeTooOld': 'OpenChamber {version} 需要 OpenCode {required}。此服务器为 {current}。请先更新 OpenCode。',
   'updateDialog.actions.copyCommand': '复制命令',
   'updateDialog.actions.copied': '已复制！',
@@ -3814,6 +3822,7 @@ export const dict: Record<I18nKey, string> = {
   'contextFileOpen.failure.tooLargeSize': '超过 {limit} · {size}',
   'contextFileOpen.failure.missing': '未找到 {name}',
   'contextFileOpen.failure.unreadable': '无法打开 {name}',
+  'contextFileOpen.failure.ambiguous': '有多个文件与 {name} 匹配',
   'quota.window.5h': '5 小时',
   'quota.reset.inDuration': '{duration}后',
   'quota.reset.lessThanMinute': '不到一分钟',

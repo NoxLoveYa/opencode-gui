@@ -29,6 +29,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -214,6 +215,7 @@ export const dict = {
   ...updateCheckErrorsI18n.tr,
   ...secretRequestI18n.tr,
   ...folderGoneI18n.tr,
+  ...windowTransparencyFailureI18n.tr,
   ...questionsInChatI18n.tr,
   ...sessionNoticesI18n.tr,
   ...settingsHintsI18n.tr,
@@ -739,6 +741,7 @@ export const dict = {
   'sessions.sidebar.empty.noMatches.description': 'Farklı bir başlık veya branch deneyin.',
   'sessions.sidebar.activity.chatsTitle': 'Sohbetler',
   'chat.chatInput.chooseProject': 'Proje seç',
+  'chat.chatInput.noProject': 'Proje yok',
   'sessions.sidebar.header.projectDisplay.label': 'Projeleri göster',
   'sessions.sidebar.header.projectDisplay.all': 'Tüm projeler',
   'sessions.sidebar.header.listGrouping.label': 'Session\'lar',
@@ -908,8 +911,6 @@ export const dict = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': '"{folderName}", {count} alt klasörüyle birlikte silinecek. İçindeki session\'lar silinmeyecek.',
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': '"{folderName}" silinecek. İçindeki session\'lar silinmeyecek.',
   'sessions.sidebar.dialogs.deleteFolder.single': '"{folderName}" kalıcı olarak silinecek.',
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': '{count} session silinemedi.',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': '{count} session silinemedi.',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': '{dateLabel} içindeki tüm session\'lar kaldırıldı.',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'Birazdan tekrar deneyin.',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': 'Bu işlem seçili worktree\'yi kaldırır.',
@@ -932,6 +933,7 @@ export const dict = {
   'sessions.sidebar.session.unshare.error': 'Session paylaşımı kaldırılamıyor',
   'sessions.sidebar.session.delete.success': 'Session silindi',
   'sessions.sidebar.session.delete.error': 'Session silinemedi',
+  'sessions.sidebar.session.delete.undo': 'Geri al',
   'sessions.sidebar.session.archive.success': 'Session arşivlendi',
   'sessions.sidebar.session.archive.undo': 'Geri al',
   'sessions.sidebar.session.archive.error': 'Session arşivlenemedi',
@@ -987,7 +989,6 @@ export const dict = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': '{folderName} klasöründeki arşivlenmiş session\'ları sil',
   'sessions.sidebar.folderItem.deleteFolderAria': '{folderName} klasörünü sil',
   'sessions.sidebar.folderItem.emptyFolder': 'Boş klasör',
-  'sessions.sidebar.sessionDialogs.ok': 'Tamam',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'Bağlı session',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'Bağlı session\'lar',
   'sessions.sidebar.sessionDialogs.delete.note': 'Worktree dizinleri olduğu gibi kalır. Seçili session\'lara bağlı alt session\'lar da kaldırılır.',
@@ -2637,7 +2638,9 @@ export const dict = {
   'chat.questionCard.noLongerPending': 'Bu soru artık yanıt beklemiyor.',
   'chat.questionCard.tryAgain': 'Birazdan tekrar dene.',
   'chat.textSelection.toast.noProject': 'Bu session için proje bulunamadı',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'Burada bu notun kaydedilebileceği eşleşen bir proje yok',
   'chat.textSelection.toast.addToNotesFailed': 'Notlara eklenemedi',
+  'chat.textSelection.toast.addToNotesTooLong': 'Seçim {limit} karakterden uzun. Daha az metin seç.',
   'chat.textSelection.toast.addToNotesSuccess': 'Seçili metin notlara eklendi',
   'chat.textSelection.toast.addToNotesSummaryFailed': 'Seçim özetlenemedi, seçili metin notlara eklendi',
   'chat.textSelection.actions.addToNotes': 'Notlara ekle',
@@ -2696,6 +2699,7 @@ export const dict = {
   'chat.messageBody.tts.stopSpeaking': 'Konuşmayı durdur',
   'chat.messageBody.tts.readAloud': 'Sesli oku',
   'chat.messageBody.tts.readAloudWithProvider': 'Sesli oku ({provider} sesi)',
+  'chat.messageBody.tts.nothingToRead': 'Sesli okunacak bir şey yok. Kod blokları ve bağlantılar atlanır.',
   'planView.tts.readAloud': 'Planı sesli oku',
   'planView.tts.stopSpeaking': 'Konuşmayı durdur',
   'filesView.tts.readAloud': 'Dosyayı sesli oku',
@@ -2786,6 +2790,9 @@ export const dict = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} görsel okuyamıyor. Mesaj, {files} için ona bir dosya yolu verecek.',
   'chat.chatInput.toast.textModelImageSaveFailed': "{files}, aracının açabilmesi için kaydedilemedi. Mesaj gönderilmedi. Yeniden deneyin veya bu dosyaları okuyabilen bir model seçin.",
   'chat.chatInput.toast.imageCopySaveFailed': '{files} kaydedilemedi.',
+  'chat.chatInput.uploading': 'Yükleniyor',
+  'chat.chatInput.toast.fileSaveFailed': '{files} yüklenemedi. Tekrar deneyin.',
+  'chat.chatInput.toast.uploadLimit': 'Sunucu yüklemeyi reddetti (413). Daha küçük bir dosya seçin veya sunucudaki ya da ters proxy’deki yükleme sınırını artırın.',
   'chat.chatInput.toast.someFilesSkipped': 'Bazı dosyalar atlandı:\n{summary}',
   'chat.chatInput.toast.sharedFileTooLarge': 'çok büyük',
   'chat.chatInput.toast.sharedFileBatchLimit': 'paylaşım boyutu sınırı',
@@ -3478,6 +3485,7 @@ export const dict = {
   'updateDialog.fallback.runAsRoot': 'Sunucuda root olarak çalıştırın:',
   'updateDialog.error.npmPermissionDenied': '{directory} dizinine yazılamıyor.',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} kullanılabilir. Çalıştığı bilgisayarda güncelleyin.',
+  'updateDialog.containerInstall': 'OpenChamber {version} kullanılabilir. Bu sunucu bir konteynerde çalışıyor ve OpenChamber, güncellemeden sonra yeniden başlayacağını doğrulayamıyor. Konteyneri çalıştıran bilgisayardan güncelleyin: yeni sürümü içeren bir imaj indirin veya oluşturun ve konteyneri yeniden oluşturun. OpenChamber konteynerin içine bir paket yöneticisiyle kurulduysa, yeni sürümü docker exec üzerinden aynı paket yöneticisiyle kurun, ardından docker restart çalıştırın.',
   'updateDialog.openCodeTooOld': 'OpenChamber {version}, OpenCode {required} gerektirir. Bu sunucuda {current} var. Önce OpenCode’u güncelleyin.',
   'updateDialog.actions.copyCommand': 'Komutu kopyala',
   'updateDialog.actions.copied': 'Kopyalandı!',
@@ -3614,6 +3622,7 @@ export const dict = {
   'contextFileOpen.failure.tooLargeSize': '{limit} üzeri · {size}',
   'contextFileOpen.failure.missing': '{name} bulunamadı',
   'contextFileOpen.failure.unreadable': '{name} açılamadı',
+  'contextFileOpen.failure.ambiguous': '{name} ile eşleşen birden fazla dosya var',
   'quota.window.5h': '5 Saatlik',
   'quota.reset.inDuration': '{duration} içinde',
   'quota.reset.lessThanMinute': 'bir dakikadan az',

@@ -153,7 +153,9 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
 - Zone placement belongs to a whole surface. A rail icon, panel tab, header or
   nested terminal strip moves that surface once on drop. Targets are measured
   at drag start; only hover state changes before release. A gesture outside its
-  source consumes the source action even when it misses a target.
+  source consumes the source action even when it misses a target. Escape,
+  window blur, losing the primary button outside the window, document hiding or
+  host unmount cancels the active drag and clears the drop overlay.
 - A zone renders only its own tabs. During closing it keeps the last visible
   tab, because store reconciliation can already select another surface.
 - Zone frames register body and toolbar hosts and start layout animations
@@ -383,6 +385,29 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
   idle; its docked extension page stays mounted. Page thickness respects its
   minimum and half-panel limit so the picture remains visible. Mobile popovers
   use modal sheets and close through user dismissal or an overlaid host dialog.
+- `GuestBlockPopover`, mounted once by `GuestHosts`, draws the block that
+  `useGuestBlockPopoverStore` asks for: the extension's block in
+  `GuestPopover` (or `GuestPopoverSheet` on the phone) anchored to the host
+  element that opened it, which is the popover's owner, so the shared
+  controller, Escape, outside-click, owner-scroll and modal rules apply. The
+  block call carries `placement: 'popover'`, so `PluginPane` and the machine
+  bridge refuse `answerBlock` and accept `closePopover` for that block's name
+  only. A machine's extension mounts `MachinePluginPane`. Both panes are
+  pinned to the session and directory of the chat that opened the block. When the opener
+  stands for a link, a host row under the frame shows the link and opens it
+  through the route a click on it would have taken. The popover opens below
+  the opener with its edge on the opener's starting edge (`align: 'start'` in
+  `positionGuestPopover`), so it stays over the reply column.
+- A focused `GuestPopover` gives the frame focus when it mounts and again when
+  it loads, unless the user moved focus elsewhere in between. A block
+  popover's frame mounts after the popover, once its chunk and document arrive, and
+  focus given to an iframe before its document exists does not reach that
+  document.
+- The frame shell (`guestFrameShell.ts`) hands focus to the guest's own
+  document through `contentWindow.focus()` when the shell receives focus or
+  the guest loads. Focusing the guest's iframe element from the shell leaves
+  the guest document without focus, so keys such as Escape would stop in the
+  shell.
 - VS Code owns its work-status column without mounting ContextPanel. Its
   bootstrap catches up with connection state posted before listener registration
   and completes only after live provider and agent loads; persisted catalogs
@@ -465,7 +490,7 @@ and catches up when opened.
 
 ### Why a critically damped spring for ContextPanel and not a 180 ms CSS ease-in-out transition
 
-`ContextPanel` drives its outer slot size on `panelFrameLoop` with a critically damped spring (`bounce: 0`, duration scaled by `sqrt(width / 480)` clamped to `0.13s–0.23s`), keeping the inner card at its open width and fading opacity only across the last 15% near closed (`panelOpacity`). Mid-flight retargeting preserves velocity, a transparent overlay blocks pointer events while closing without flipping inherited `inert`/`pointer-events` mid-flight, and `content-visibility: hidden` skips the closed card at rest. A 180 ms CSS `cubic-bezier(0.4, 0, 0.2, 1)` transition had a sluggish start, only ~10 frames across 640 px, an abrupt stop, and linearly faded the card across the whole travel.
+`ContextPanel` drives its outer slot size on `panelFrameLoop` with a critically damped spring (`bounce: 0`, duration scaled by `sqrt(width / 480)` clamped to `0.13s–0.23s`), keeping the inner card at its open width and fading opacity only across the last 15% near closed (`panelOpacity`). Mid-flight retargeting preserves velocity, a transparent overlay blocks pointer events while closing without flipping inherited `inert`/`pointer-events` mid-flight, and `content-visibility: hidden` skips the closed card at rest. In the desktop app a card holding a loaded browser page (`browserPagesZone` in `zoneHosts.ts`) is not skipped, because Chromium gives such a page no frame, and one created there no size, so agents could not use it. A 180 ms CSS `cubic-bezier(0.4, 0, 0.2, 1)` transition had a sluggish start, only ~10 frames across 640 px, an abrupt stop, and linearly faded the card across the whole travel.
 
 ### Why settled interactivity and not immediate inert toggles
 
@@ -503,6 +528,20 @@ height directly so sidebar animation does not force layout reads.
 Portalled toolbars sit in the header DOM while their React events follow a
 different ancestry. Native listeners cover the header's empty drag regions
 without taking buttons, fields or strips that already own their gestures.
+
+### Why zone drags use pointer capture and WindowMouseSensor
+
+Releasing a pointer outside the window without capture drops the release event
+and leaves `useZoneDragStore.drag` populated until reload. Header drags and
+drag-out gestures capture the pointer once the overlay opens, check the primary
+button mask on every move, and cancel on Escape, window blur, pointer cancel,
+hidden document or unmount. Both place the surface by the release coordinates,
+because a release can land away from the last move; `pointerup` arrives before
+the `mouseup` or `touchend` on which dnd-kit finishes the gesture. Tab strips
+and the context rail pair `TouchSensor` with `WindowMouseSensor` because
+`@dnd-kit/core`'s stock `MouseSensor` ignores window blur and moves arriving
+with no button held. After a cancelled drag `WindowMouseSensor` swallows only
+the click that follows its `mouseup`; an earlier click came from the keyboard.
 
 ### Why one native no-drag region for the session tabs
 

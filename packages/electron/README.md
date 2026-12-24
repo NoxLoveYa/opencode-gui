@@ -316,7 +316,7 @@ IPC results if its endpoint changes while the read is pending.
 | `scripts/prepare-opencode-server.mjs` | Bundles the pinned OpenCode server and stages it, with the target's native files, into `resources/opencode-server` |
 | `scripts/verify-opencode-server.mjs` | Checks the staged (`--staged`) or packaged (`--packaged`) OpenCode server: version, target natives, `--version` |
 | `scripts/windows-executable.mjs` | Reads the CPU architecture of a Windows executable from its PE header |
-| `scripts/bundle-main.mjs` | Bundles Electron main code into `dist-bundle/{entry,main,early-startup}.mjs` for packaging |
+| `scripts/bundle-main.mjs` | Bundles Electron main code into `dist-bundle/{entry,main,early-startup,linux-window-blur-start}.mjs` for packaging |
 | `scripts/rebuild-native.mjs` | Rebuilds native modules against the Electron runtime |
 | `scripts/package.mjs` | Runs `electron-builder`, with unsigned Windows builds when signing env is missing. With `OPENCHAMBER_DESKTOP_CHANNEL=canary` it passes the configuration from `scripts/canary-build-config.mjs`, which swaps in the Canary icons |
 | `scripts/windows-signpath.mjs` | Two-pass Windows build for SignPath signing, and the electron-builder sign hook it uses (see *Windows signing through SignPath*) |
@@ -419,7 +419,7 @@ That runs, in order:
 1. `build:web-assets` to build the web UI and copy it into `packages/electron/resources/web-dist`.
 2. `prepare:opencode-server` to bundle the pinned OpenCode server and stage it, with the target architecture's native files, into `packages/electron/resources/opencode-server`.
 3. `prepare:ripgrep` to download/cache the target architecture's ripgrep and copy it into `packages/electron/resources/ripgrep`.
-4. `bundle:main` to create `packages/electron/dist-bundle/{entry,main,early-startup}.mjs`.
+4. `bundle:main` to create `packages/electron/dist-bundle/{entry,main,early-startup,linux-window-blur-start}.mjs`.
 5. `rebuild:native` to rebuild native modules for Electron.
 6. `package.mjs` to run `electron-builder`; its `afterPack` hook stages the compiled macOS icon asset catalog and gives the macOS main executable its own UUID.
 
@@ -476,12 +476,21 @@ panels show the blurred desktop through a theme tint. The chat and panels keep
 their canvas fill. Turning off transparency in system settings makes the tint
 opaque.
 
-Linux frameless windows can opt into a native alpha channel with
+On Linux the same look is available on Wayland compositors that support
+`ext-background-effect-v1`, such as COSMIC. It is off by default and takes a
+restart to turn on (Settings, Appearance, Window transparency). It needs the
+frameless window and the helper that `build:notifier` builds from
+`native/window-blur`; a development checkout without that build does not offer
+the setting. Mini Chat stays solid. If a start with it on never shows a window,
+the next start turns it off and says so; `main.log` has the reason under
+`[window-blur]`.
+
+Linux frameless windows can also opt into a native alpha channel with
 `OPENCHAMBER_TRANSPARENT_WINDOW=1` at launch. Themes then control background
 alpha through the alpha of their surface colours. The early window,
 additional app windows and Mini Chat share the same eligibility check.
 Preload exposes `transparentWindow` as a read-only window capability. An unset
-variable, any other value or a native Linux title bar keeps Linux windows
+variable, any other value or a native Linux title bar keeps theme colours
 opaque. There is no whole-window opacity adjustment.
 
 macOS packaging needs Xcode/build tools for notarized builds and icon asset compilation.
@@ -498,7 +507,7 @@ The `.deb` and `.rpm` install to `/opt/OpenChamber` and use their own `resources
 
 After packaging, run `bun run --cwd packages/electron verify:linux-appimage`. The verifier extracts the final AppImage and checks its ELF architecture, desktop identity, theme icon and `.DirIcon`, Electron executable, the bundled OpenCode server (pinned version and the architecture of its native files), and all packaged native `.node` modules.
 
-Running a packaged Linux AppImage requires FUSE (`libfuse.so.2`, typically `libfuse2` / `libfuse2t64` on Debian/Ubuntu). Without FUSE, start with `APPIMAGE_EXTRACT_AND_RUN=1`. Keep the AppImage on a writable path so in-app updates can replace it.
+Running the Linux `.AppImage` file directly requires FUSE (`libfuse.so.2`, typically `libfuse2` / `libfuse2t64` on Debian/Ubuntu). Keep the file on a writable path so in-app updates can replace it. Without FUSE, use the `.deb` or `.rpm`, or follow the [extracted AppImage instructions](../docs/content/docs/install.mdx#desktop). In-app updates are unavailable when running `AppRun` from an extracted folder.
 
 Desktop clears AppImage `ARGV0` from `process.env` before probing the login shell and starting the in-process server. Leaving it set makes zsh rewrite argv[0] for integrated-terminal and managed-OpenCode child commands to the AppImage path.
 
@@ -858,7 +867,7 @@ Development builds use a separate user data directory named `OpenChamber Dev`, s
 
 - Keep desktop-specific code in this package. Do not move OpenCode feature backend logic into Electron.
 - Use hidden Windows process launches for background helpers. Avoid visible console flashes.
-- Keep `@openchamber/web`, `bun-pty`, `node-pty`, and native modules external in `bundle-main.mjs`; bundling them can break Electron startup. Keep `early-startup.mjs` external too: the entry and main bundles must share its one instance.
+- Keep `@openchamber/web`, `bun-pty`, `node-pty`, and native modules external in `bundle-main.mjs`; bundling them can break Electron startup. Keep `early-startup.mjs` and `linux-window-blur-start.mjs` external too: the entry and main bundles must share their one instance.
 - Keep `entry.mjs` small. Anything imported there delays Electron's `ready`; everything else belongs behind the `main.mjs` import.
 - Rebuild native modules after dependency or Electron version changes.
 - Test both HMR dev mode and bundled UI mode when changing startup, preload, routing, or packaged asset behavior.

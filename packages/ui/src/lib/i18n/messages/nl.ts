@@ -30,6 +30,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -276,6 +277,7 @@ export const dict: LocaleDictionary = {
   ...updateCheckErrorsI18n.nl,
   ...secretRequestI18n.nl,
   ...folderGoneI18n.nl,
+  ...windowTransparencyFailureI18n.nl,
   ...questionsInChatI18n.nl,
   ...sessionNoticesI18n.nl,
   ...settingsHintsI18n.nl,
@@ -819,6 +821,7 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.activity.chatsEmpty': 'Nog geen gesprekken.',
   'sessions.sidebar.timeline.noSessionsYet': 'Nog geen sessies',
   'chat.chatInput.chooseProject': 'Kies project',
+  'chat.chatInput.noProject': 'Geen project',
   'sessions.sidebar.header.projectDisplay.label': 'Projecten tonen',
   'sessions.sidebar.header.projectDisplay.all': 'Alle projecten',
   'sessions.sidebar.header.listGrouping.label': 'Sessies',
@@ -991,8 +994,6 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': '"{folderName}" wordt verwijderd samen met {count} submappen. Sessies erin worden niet verwijderd.',
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': '"{folderName}" wordt verwijderd. Sessies erin worden niet verwijderd.',
   'sessions.sidebar.dialogs.deleteFolder.single': '"{folderName}" wordt definitief verwijderd.',
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': '{count} sessie kon niet worden verwijderd.',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': '{count} sessies konden niet worden verwijderd.',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': 'Alle sessies van {dateLabel} verwijderd.',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'Probeer het over een moment opnieuw.',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': 'Hiermee wordt de geselecteerde worktree verwijderd.',
@@ -1015,6 +1016,7 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.session.unshare.error': 'Kan delen van sessie niet stoppen',
   'sessions.sidebar.session.delete.success': 'Sessie verwijderd',
   'sessions.sidebar.session.delete.error': 'Kan sessie niet verwijderen',
+  'sessions.sidebar.session.delete.undo': 'Ongedaan maken',
   'sessions.sidebar.session.archive.success': 'Sessie gearchiveerd',
   'sessions.sidebar.session.archive.undo': 'Ongedaan maken',
   'sessions.sidebar.session.archive.error': 'Kan sessie niet archiveren',
@@ -1070,7 +1072,6 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': 'Gearchiveerde sessies in map {folderName} verwijderen',
   'sessions.sidebar.folderItem.deleteFolderAria': 'Map {folderName} verwijderen',
   'sessions.sidebar.folderItem.emptyFolder': 'Lege map',
-  'sessions.sidebar.sessionDialogs.ok': 'OK',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'Gekoppelde sessie',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'Gekoppelde sessies',
   'sessions.sidebar.sessionDialogs.delete.note': 'Worktree-mappen blijven intact. Gekoppelde subsessies van de geselecteerde sessies worden ook verwijderd.',
@@ -2799,7 +2800,9 @@ export const dict: LocaleDictionary = {
   'chat.questionCard.noLongerPending': 'Deze vraag wacht niet meer op een antwoord.',
   'chat.questionCard.tryAgain': 'Probeer het over een moment opnieuw.',
   'chat.textSelection.toast.noProject': 'Geen project gevonden voor deze sessie',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'Er is hier geen bijbehorend project om deze notitie in op te slaan',
   'chat.textSelection.toast.addToNotesFailed': 'Kan niet aan notities toevoegen',
+  'chat.textSelection.toast.addToNotesTooLong': 'De selectie is langer dan {limit} tekens. Selecteer minder tekst.',
   'chat.textSelection.toast.addToNotesSuccess': 'Geselecteerde tekst toegevoegd aan notities',
   'chat.textSelection.toast.addToNotesSummaryFailed': 'Kan de selectie niet samenvatten, geselecteerde tekst toegevoegd aan notities',
   'chat.textSelection.actions.read': 'Voorlezen',
@@ -2868,6 +2871,7 @@ export const dict: LocaleDictionary = {
   'chat.messageBody.tts.stopSpeaking': 'Stop met voorlezen',
   'chat.messageBody.tts.readAloud': 'Voorlezen',
   'chat.messageBody.tts.readAloudWithProvider': 'Voorlezen ({provider}-stem)',
+  'chat.messageBody.tts.nothingToRead': 'Niets om voor te lezen. Codeblokken en links worden overgeslagen.',
   'planView.tts.readAloud': 'Plan voorlezen',
   'planView.tts.stopSpeaking': 'Stop met voorlezen',
   'filesView.tts.readAloud': 'Bestand voorlezen',
@@ -2959,6 +2963,9 @@ export const dict: LocaleDictionary = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} kan geen afbeeldingen lezen. Het bericht geeft het een bestandspad voor {files}.',
   'chat.chatInput.toast.textModelImageSaveFailed': "Kon {files} niet opslaan voor de agent. Bericht niet verzonden. Probeer het opnieuw of kies een model dat deze bestanden kan lezen.",
   'chat.chatInput.toast.imageCopySaveFailed': 'Kon {files} niet opslaan.',
+  'chat.chatInput.uploading': 'Uploaden',
+  'chat.chatInput.toast.fileSaveFailed': 'Kon {files} niet uploaden. Probeer het opnieuw.',
+  'chat.chatInput.toast.uploadLimit': 'De server heeft de upload geweigerd (413). Kies een kleiner bestand of verhoog de uploadlimiet op de server of reverse proxy.',
   'chat.chatInput.toast.someFilesSkipped': 'Sommige bestanden zijn overgeslagen:\n{summary}',
   'chat.chatInput.toast.sharedFileTooLarge': 'te groot',
   'chat.chatInput.toast.sharedFileBatchLimit': 'limiet voor deelgrootte',
@@ -3668,6 +3675,7 @@ export const dict: LocaleDictionary = {
   'updateDialog.fallback.runAsRoot': 'Voer op de server uit als root:',
   'updateDialog.error.npmPermissionDenied': 'Geen schrijfrechten voor {directory}.',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} is beschikbaar. Werk het bij op de computer waarop het draait.',
+  'updateDialog.containerInstall': 'OpenChamber {version} is beschikbaar. Deze server draait in een container en OpenChamber kan niet bevestigen dat hij na een update weer start. Werk hem bij vanaf de computer waarop de container draait: download of bouw een image met de nieuwe versie en maak de container opnieuw aan. Als OpenChamber in de container met een pakketbeheerder is geïnstalleerd, installeer de nieuwe versie dan met die pakketbeheerder via docker exec en voer daarna docker restart uit.',
   'updateDialog.openCodeTooOld': 'OpenChamber {version} heeft OpenCode {required} nodig. Deze server heeft {current}. Werk eerst OpenCode bij.',
   'updateDialog.actions.copyCommand': 'Opdracht kopiëren',
   'updateDialog.actions.copied': 'Gekopieerd!',
@@ -3814,6 +3822,7 @@ export const dict: LocaleDictionary = {
   'contextFileOpen.failure.tooLargeSize': 'Groter dan {limit} · {size}',
   'contextFileOpen.failure.missing': '{name} is niet gevonden',
   'contextFileOpen.failure.unreadable': '{name} kan niet worden geopend',
+  'contextFileOpen.failure.ambiguous': 'Meer dan één bestand komt overeen met {name}',
   'quota.window.5h': '5-uurslimiet',
   'quota.reset.inDuration': 'over {duration}',
   'quota.reset.lessThanMinute': 'minder dan een minuut',

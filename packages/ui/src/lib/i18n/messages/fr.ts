@@ -30,6 +30,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -276,6 +277,7 @@ export const dict: LocaleDictionary = {
   ...updateCheckErrorsI18n.fr,
   ...secretRequestI18n.fr,
   ...folderGoneI18n.fr,
+  ...windowTransparencyFailureI18n.fr,
   ...questionsInChatI18n.fr,
   ...sessionNoticesI18n.fr,
   ...settingsHintsI18n.fr,
@@ -656,6 +658,7 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.activity.chatsEmpty': 'Aucune discussion pour le moment.',
   'sessions.sidebar.timeline.noSessionsYet': 'Pas encore de session',
   'chat.chatInput.chooseProject': 'Choisir un projet',
+  'chat.chatInput.noProject': 'Sans projet',
   'sessions.sidebar.header.projectDisplay.label': 'Afficher les projets',
   'sessions.sidebar.header.projectDisplay.all': 'Tous les projets',
   'sessions.sidebar.header.listGrouping.label': 'Sessions',
@@ -833,8 +836,6 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': '"{folderName}" sera supprimé avec les sous-dossiers {count}. Les sessions à l’intérieur ne seront pas supprimées.',
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': '"{folderName}" sera supprimé. Les sessions à l’intérieur ne seront pas supprimées.',
   'sessions.sidebar.dialogs.deleteFolder.single': '"{folderName}" sera définitivement supprimé.',
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': 'La session {count} n\'a pas pu être supprimée.',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': 'Les sessions {count} n\'ont pas pu être supprimées.',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': 'Suppression de toutes les sessions de {dateLabel}.',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'Veuillez réessayer dans un instant.',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': 'Cela supprime le worktree sélectionné.',
@@ -857,6 +858,7 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.session.unshare.error': 'Impossible d\'annuler le partage de session',
   'sessions.sidebar.session.delete.success': 'Session supprimée',
   'sessions.sidebar.session.delete.error': 'Échec de la suppression de la session',
+  'sessions.sidebar.session.delete.undo': 'Annuler',
   'sessions.sidebar.session.archive.success': 'Session archivée',
   'sessions.sidebar.session.archive.undo': 'Annuler',
   'sessions.sidebar.session.archive.error': 'Échec de l\'archivage de la session',
@@ -911,7 +913,6 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': 'Supprimer les sessions archivées dans le dossier {folderName}',
   'sessions.sidebar.folderItem.deleteFolderAria': 'Supprimer le dossier {folderName}',
   'sessions.sidebar.folderItem.emptyFolder': 'Dossier vide',
-  'sessions.sidebar.sessionDialogs.ok': 'OK',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'Session liée',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'Sessions liées',
   'sessions.sidebar.sessionDialogs.delete.note': 'Les répertoires Worktree restent intacts. Les sous-sessions liées aux sessions sélectionnées seront également supprimées.',
@@ -2507,7 +2508,9 @@ export const dict: LocaleDictionary = {
   'chat.questionCard.copiedJson': 'Question copiée en JSON',
   'chat.questionCard.copyFailed': 'Échec de la copie de la question',
   'chat.textSelection.toast.noProject': 'Aucun projet trouvé pour cette session',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'Aucun projet correspondant ici où enregistrer cette note',
   'chat.textSelection.toast.addToNotesFailed': 'Échec de l\'ajout aux notes',
+  'chat.textSelection.toast.addToNotesTooLong': 'La sélection dépasse {limit} caractères. Sélectionnez moins de texte.',
   'chat.textSelection.toast.addToNotesSuccess': 'Ajout du texte sélectionné aux notes',
   'chat.textSelection.toast.addToNotesSummaryFailed': 'Impossible de résumer la sélection, ajout du texte sélectionné aux notes',
   'chat.textSelection.actions.read': 'Lire',
@@ -2573,6 +2576,7 @@ export const dict: LocaleDictionary = {
   'chat.messageBody.tts.stopSpeaking': 'Arrêter la lecture',
   'chat.messageBody.tts.readAloud': 'Lire à haute voix',
   'chat.messageBody.tts.readAloudWithProvider': 'Lire à haute voix (voix {provider})',
+  'chat.messageBody.tts.nothingToRead': 'Rien à lire à haute voix. Les blocs de code et les liens sont ignorés.',
   'chat.messageBody.toast.noProject': 'Aucun projet trouvé pour cette session',
   'chat.messageBody.toast.savePlanFailed': 'Échec de l\'enregistrement du plan',
   'chat.messageBody.toast.planSaved': 'Plan enregistré',
@@ -2653,6 +2657,9 @@ export const dict: LocaleDictionary = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} ne lit pas les images. Le message lui donnera un chemin de fichier pour {files}.',
   'chat.chatInput.toast.textModelImageSaveFailed': "Impossible d'enregistrer {files} pour l'agent. Message non envoyé. Réessayez ou choisissez un modèle capable de lire ces fichiers.",
   'chat.chatInput.toast.imageCopySaveFailed': 'Impossible d’enregistrer {files}.',
+  'chat.chatInput.uploading': 'Envoi',
+  'chat.chatInput.toast.fileSaveFailed': 'Impossible d’envoyer {files}. Réessayez.',
+  'chat.chatInput.toast.uploadLimit': 'Le serveur a refusé l’envoi (413). Choisissez un fichier plus petit ou augmentez la limite de taille sur le serveur ou le proxy inverse.',
   'chat.chatInput.toast.someFilesSkipped': 'Certains fichiers ont été ignorés :\n{summary}',
   'chat.chatInput.toast.sharedFileTooLarge': 'trop volumineux',
   'chat.chatInput.toast.sharedFileBatchLimit': 'limite de taille du partage',
@@ -3330,6 +3337,7 @@ export const dict: LocaleDictionary = {
   'updateDialog.fallback.runAsRoot': 'Exécuter sur le serveur en tant que root :',
   'updateDialog.error.npmPermissionDenied': 'Écriture impossible dans {directory}.',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} est disponible. Mettez-le à jour sur l’ordinateur où il s’exécute.',
+  'updateDialog.containerInstall': 'OpenChamber {version} est disponible. Ce serveur s’exécute dans un conteneur et OpenChamber ne peut pas confirmer qu’il redémarrera après une mise à jour. Mettez-le à jour depuis l’ordinateur qui exécute le conteneur : téléchargez ou construisez une image avec la nouvelle version, puis recréez le conteneur. Si OpenChamber a été installé dans le conteneur avec un gestionnaire de paquets, installez la nouvelle version avec ce gestionnaire via docker exec, puis exécutez docker restart.',
   'updateDialog.openCodeTooOld': 'OpenChamber {version} nécessite OpenCode {required}. Ce serveur a la version {current}. Mettez d’abord OpenCode à jour.',
   'updateDialog.actions.copyCommand': 'Commande Copier',
   'updateDialog.actions.copied': 'Copié!',
@@ -3478,6 +3486,7 @@ export const dict: LocaleDictionary = {
   'contextFileOpen.failure.tooLargeSize': 'Plus de {limit} · {size}',
   'contextFileOpen.failure.missing': '{name} est introuvable',
   'contextFileOpen.failure.unreadable': 'Impossible d’ouvrir {name}',
+  'contextFileOpen.failure.ambiguous': 'Plusieurs fichiers correspondent à {name}',
   'quota.window.5h': '5 heures',
   'quota.reset.inDuration': 'dans {duration}',
   "quota.reset.lessThanMinute": "moins d'une minute",

@@ -29,6 +29,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -696,6 +697,7 @@ export const dict = {
   'sessions.sidebar.activity.chatsEmpty': 'אין עדיין צ\'אטים.',
   'sessions.sidebar.timeline.noSessionsYet': 'אין עדיין הפעלות',
   'chat.chatInput.chooseProject': 'בחר פרויקט',
+  'chat.chatInput.noProject': 'ללא פרויקט',
   'sessions.sidebar.header.projectDisplay.label': 'הצג פרויקטים',
   'sessions.sidebar.header.projectDisplay.all': 'כל הפרויקטים',
   'sessions.sidebar.header.listGrouping.label': 'הפעלות',
@@ -873,8 +875,6 @@ export const dict = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': "\"{folderName}\" תימחק יחד עם {count} תיקיות משנה. ההפעלות שבתוכה לא יימחקו.",
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': "\"{folderName}\" תימחק. ההפעלות שבתוכה לא יימחקו.",
   'sessions.sidebar.dialogs.deleteFolder.single': "\"{folderName}\" תימחק לצמיתות.",
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': 'לא ניתן היה למחוק {count} הפעלה.',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': 'לא ניתן היה למחוק {count} הפעלות.',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': 'כל ההפעלות מ-{dateLabel} הוסרו.',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'אפשר לנסות שוב בעוד רגע.',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': 'פעולה זו מסירה את עץ העבודה שנבחר.',
@@ -897,6 +897,7 @@ export const dict = {
   'sessions.sidebar.session.unshare.error': 'לא ניתן היה לבטל את שיתוף ההפעלה',
   'sessions.sidebar.session.delete.success': 'ההפעלה נמחקה',
   'sessions.sidebar.session.delete.error': 'לא ניתן היה למחוק את ההפעלה',
+  'sessions.sidebar.session.delete.undo': 'ביטול פעולה',
   'sessions.sidebar.session.archive.success': 'ההפעלה הועברה לארכיון',
   'sessions.sidebar.session.archive.undo': 'ביטול פעולה',
   'sessions.sidebar.session.archive.error': 'לא ניתן היה להעביר את ההפעלה לארכיון',
@@ -952,7 +953,6 @@ export const dict = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': 'מחק את ההפעלות בארכיון בתיקייה {folderName}',
   'sessions.sidebar.folderItem.deleteFolderAria': 'מחק את התיקייה {folderName}',
   'sessions.sidebar.folderItem.emptyFolder': 'תיקייה ריקה',
-  'sessions.sidebar.sessionDialogs.ok': 'אישור',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'הפעלה מקושרת',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'הפעלות מקושרות',
   'sessions.sidebar.sessionDialogs.delete.note': 'תיקיות עצי העבודה נשארות כמו שהן. גם הפעלות משנה שמקושרות להפעלות שנבחרו יוסרו.',
@@ -2653,7 +2653,9 @@ export const dict = {
   'chat.questionCard.noLongerPending': 'השאלה הזו כבר לא ממתינה לתגובה.',
   'chat.questionCard.tryAgain': 'יש לנסות שוב בעוד רגע.',
   'chat.textSelection.toast.noProject': 'לא נמצא פרויקט עבור הפעלה זו',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'אין כאן פרויקט תואם שאפשר לשמור בו את ההערה',
   'chat.textSelection.toast.addToNotesFailed': 'לא ניתן היה להוסיף להערות',
+  'chat.textSelection.toast.addToNotesTooLong': 'הבחירה ארוכה מ-{limit} תווים. יש לבחור פחות טקסט.',
   'chat.textSelection.toast.addToNotesSuccess': 'הטקסט שנבחר נוסף להערות',
   'chat.textSelection.toast.addToNotesSummaryFailed': 'לא ניתן היה לסכם את הבחירה, הטקסט שנבחר נוסף להערות',
   'chat.textSelection.actions.read': 'הקרא',
@@ -2722,6 +2724,7 @@ export const dict = {
   'chat.messageBody.tts.stopSpeaking': 'הפסק הקראה',
   'chat.messageBody.tts.readAloud': 'הקרא בקול',
   'chat.messageBody.tts.readAloudWithProvider': 'הקרא בקול (קול של {provider})',
+  'chat.messageBody.tts.nothingToRead': 'אין מה להקריא. בלוקי קוד וקישורים לא מוקראים.',
   'planView.tts.readAloud': 'הקרא את התוכנית בקול',
   'planView.tts.stopSpeaking': 'הפסק הקראה',
   'filesView.tts.readAloud': 'הקרא את הקובץ בקול',
@@ -2813,6 +2816,9 @@ export const dict = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} לא יכול לקרוא תמונות. ההודעה תעביר לו נתיב קובץ במקום {files}.',
   'chat.chatInput.toast.textModelImageSaveFailed': "לא ניתן לשמור את {files} לפתיחה בידי הסוכן. ההודעה לא נשלחה. אפשר לנסות שוב או לבחור מודל שמסוגל לקרוא את הקבצים האלה.",
   'chat.chatInput.toast.imageCopySaveFailed': 'לא ניתן לשמור את {files}.',
+  'chat.chatInput.uploading': 'בהעלאה',
+  'chat.chatInput.toast.fileSaveFailed': 'העלאת {files} נכשלה. נסו שוב.',
+  'chat.chatInput.toast.uploadLimit': 'השרת דחה את ההעלאה (413). בחרו קובץ קטן יותר או הגדילו את מגבלת ההעלאה בשרת או בשרת ה־Proxy ההפוך.',
   'chat.chatInput.toast.someFilesSkipped': "חלק מהקבצים דולגו:\n{summary}",
   'chat.chatInput.toast.sharedFileTooLarge': 'גדול מדי',
   'chat.chatInput.toast.sharedFileBatchLimit': 'מגבלת גודל השיתוף',
@@ -3524,6 +3530,7 @@ export const dict = {
   'updateDialog.fallback.runAsRoot': 'יש להריץ בשרת בתור root:',
   'updateDialog.error.npmPermissionDenied': 'אין הרשאת כתיבה אל {directory}.',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} זמין. יש לעדכן אותו במחשב שבו הוא פועל.',
+  'updateDialog.containerInstall': 'OpenChamber {version} זמין. השרת הזה פועל בתוך קונטיינר, ו-OpenChamber לא יכול לוודא שהוא יופעל שוב אחרי עדכון. יש לעדכן אותו מהמחשב שמריץ את הקונטיינר: להוריד או לבנות תמונה עם הגרסה החדשה וליצור מחדש את הקונטיינר. אם OpenChamber הותקן בתוך הקונטיינר עם מנהל חבילות, יש להתקין את הגרסה החדשה באמצעות אותו מנהל חבילות דרך docker exec, ואז להריץ docker restart.',
   'updateDialog.openCodeTooOld': 'OpenChamber {version} דורש OpenCode {required}. בשרת הזה מותקנת גרסה {current}. יש לעדכן קודם את OpenCode.',
   'updateDialog.actions.copyCommand': 'העתק פקודה',
   'updateDialog.actions.copied': 'הועתק!',
@@ -3671,6 +3678,7 @@ export const dict = {
   'contextFileOpen.failure.tooLargeSize': 'גדול מ-{limit} · {size}',
   'contextFileOpen.failure.missing': '{name} לא נמצא',
   'contextFileOpen.failure.unreadable': 'לא ניתן לפתוח את {name}',
+  'contextFileOpen.failure.ambiguous': 'יותר מקובץ אחד תואם ל-{name}',
   'quota.window.5h': '5 שעות',
   'quota.reset.inDuration': 'בעוד {duration}',
   'quota.reset.lessThanMinute': 'פחות מדקה',
@@ -4129,6 +4137,7 @@ export const dict = {
   ...updateCheckErrorsI18n.he,
   ...secretRequestI18n.he,
   ...folderGoneI18n.he,
+  ...windowTransparencyFailureI18n.he,
   ...questionsInChatI18n.he,
   ...sessionNoticesI18n.he,
   ...settingsHintsI18n.he,

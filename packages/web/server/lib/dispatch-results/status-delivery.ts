@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { REPORT_TOOL } from '../openchamber-control/actions.js';
 import { OPERATOR_CHILD_NOTE_SOURCE, OPERATOR_CHILD_STATUS_NOTE } from '../openchamber-sessions/create-session.js';
+import { formatSyntheticConflictWarning, sendSyntheticWithConflictRecovery } from '../opencode/synthetic-conflict.js';
 import { askedSchema, firstAnswer, owesAnswerNow, placeAsked } from './asked.js';
 import { combinedOutcome, outcomeBody } from './result-text.js';
 import { endedLine, endedText, historyNotices, inboxNotices, isLive, watchedItemSchema } from './bound-wait.js';
@@ -8,7 +9,7 @@ import type { ShellState } from './bound-wait.js';
 import type { OwnWork } from './own-work.js';
 import type { SessionReport, WaitNote } from './report.js';
 import type { DispatchEntry, DispatchOutcome, DispatchPermissionRule, DispatchResultMessage } from './runtime.js';
-import { turnEndedBy, type FollowedTurn } from './turns.js';
+import { realIdleId, turnEndedBy, type FollowedTurn } from './turns.js';
 import { ownerKeyOf } from './remote-owner.js';
 
 export const CHECK_IN_SOURCE = 'openchamber-check-in';
@@ -103,6 +104,7 @@ interface StatusDeliveryOptions {
   postToChild: (sessionId: string, message: ChildMessage) => Promise<void>;
   readChild: (sessionId: string) => Promise<ChildPermissions | null>;
   writePermissions: (sessionId: string, permissions: DispatchPermissionRule[]) => Promise<void>;
+  isCurrent: (entry: DispatchEntry) => boolean;
 }
 
 const recordIdSchema = z.object({ id: z.string() });
@@ -121,10 +123,13 @@ const ASKS_LINE = 'Something it runs waits on an answer or an approval right now
 const unusedReport = (entry: DispatchEntry, report: SessionReport | null) =>
   (report && report.at > Math.max(entry.reportAt ?? 0, entry.dispatchedAt) ? report : null);
 
-const placeReport = (entry: DispatchEntry, report: SessionReport, turns: FollowedTurn[], newestIdleId: string | null): ReportPlacement => {
-  const after = report.afterIdleId;
-  if (after === undefined) return 'by-time';
-  const turn = turns.findIndex((_, index) => (index === 0 ? entry.afterIdleId : turns[index - 1]?.idleId) === after);
+const resolvedCursor = (entry: Pick<DispatchEntry, 'afterIdleId'>, records: unknown[]) =>
+  (entry.afterIdleId ? realIdleId(records, entry.afterIdleId) : entry.afterIdleId);
+
+const placeReport = (entry: DispatchEntry, report: SessionReport, turns: FollowedTurn[], newestIdleId: string | null, records: unknown[]): ReportPlacement => {
+  if (report.afterIdleId === undefined) return 'by-time';
+  const after = report.afterIdleId === null ? null : realIdleId(records, report.afterIdleId);
+  const turn = turns.findIndex((_, index) => (index === 0 ? resolvedCursor(entry, records) : turns[index - 1]?.idleId) === after);
   if (turn !== -1) return { turn };
   if (after === newestIdleId) return 'pending';
   return (entry.afterIdleId ?? null) === null ? 'by-time' : 'passed';
@@ -212,27 +217,47 @@ const checkInText = (reason: 'overdue' | 'nothing-runs', wait: Waiting, now: num
   ? `You reported waiting for: ${wait.waitingFor}, expected about ${wait.minutes} minutes; ${minutesSince(wait.at, now)} minutes have passed. If that is still how it should be, report waiting again with a new estimate and nothing changes. If the work finished or is no longer needed, stop what you no longer need and report the result.`
   : `You reported waiting for: ${wait.waitingFor}, but nothing you started is running now that would wake you. Check what happened to it and report where things stand.`);
 
-export const createStatusDelivery = ({ now, waitCheckMs, waitGraceMs, settleRecheckMs, nothingRunsSince, readInbox, readShell, persist, readOwnWork, createMessageId, buildMessage, postToChild, readChild, writePermissions }: StatusDeliveryOptions) => {
+export const createStatusDelivery = ({ now, waitCheckMs, waitGraceMs, settleRecheckMs, nothingRunsSince, readInbox, readShell, persist, readOwnWork, createMessageId, buildMessage, postToChild, readChild, writePermissions, isCurrent }: StatusDeliveryOptions) => {
   const endedSince = new Map<string, Map<string, number>>();
   const shellsChecked = new Set<string>();
+  const rotatedCheckIns = new WeakSet<CheckIn>();
+  const rotatedStatusNotes = new Set<string>();
 
   const sendCheckIn = async (entry: DispatchEntry) => {
     const checkIn = entry.checkIn;
-    if (!checkIn) return;
+    if (!checkIn || !isCurrent(entry)) return;
     let admitted: boolean;
     try {
-      await postToChild(entry.sessionId, {
-        id: checkIn.messageId,
-        text: checkIn.text,
-        description: 'Status check',
-        metadata: { source: CHECK_IN_SOURCE, reason: checkIn.reason, parentSessionID: entry.parentSessionId },
-        delivery: 'steer',
-        resume: true,
+      const outcome = await sendSyntheticWithConflictRecovery(checkIn.messageId, {
+        now,
+        isCurrent: () => isCurrent(entry) && entry.checkIn === checkIn,
+        send: (id) => postToChild(entry.sessionId, {
+          id,
+          text: checkIn.text,
+          description: 'Status check',
+          metadata: { source: CHECK_IN_SOURCE, reason: checkIn.reason, parentSessionID: entry.parentSessionId },
+          delivery: 'steer',
+          resume: true,
+        }),
+        rotateId: rotatedCheckIns.has(checkIn)
+          ? undefined
+          : async (conflictingId) => {
+            if (!isCurrent(entry) || entry.checkIn !== checkIn || checkIn.messageId !== conflictingId) return null;
+            const next = createMessageId(now());
+            checkIn.messageId = next;
+            try { await persist([entry.id]); } catch (error) { checkIn.messageId = conflictingId; throw error; }
+            if (!isCurrent(entry) || entry.checkIn !== checkIn) return null;
+            rotatedCheckIns.add(checkIn);
+            return next;
+          },
+        onConflict: (event) => console.warn(formatSyntheticConflictWarning('dispatch-results', { sessionID: entry.sessionId, entityId: entry.id }, event)),
       });
+      if (outcome === 'aborted' || !isCurrent(entry)) return;
       admitted = true;
     } catch (error) {
-      if (!hasStatus(error) || (error.status !== 409 && error.status !== 404)) throw error;
-      admitted = error.status === 409;
+      if (!hasStatus(error) || error.status !== 404) throw error;
+      if (!isCurrent(entry)) return;
+      admitted = false;
     }
     delete entry.checkIn;
     if (admitted && checkIn.waitAt !== undefined && entry.waiting) entry.waiting = { ...entry.waiting, checkIns: entry.waiting.checkIns + 1 };
@@ -240,11 +265,11 @@ export const createStatusDelivery = ({ now, waitCheckMs, waitGraceMs, settleRech
     console.log(`[dispatch-results] checked in with ${entry.sessionId} (${checkIn.reason})`);
   };
 
-  const sendSavedCheckIn = async (entry: DispatchEntry, child: Pick<WatchedChild, 'report' | 'newestIdleId'>) => {
+  const sendSavedCheckIn = async (entry: DispatchEntry, child: Pick<WatchedChild, 'report' | 'newestIdleId' | 'records'>) => {
     const { checkIn } = entry;
     if (!checkIn) return;
     const report = unusedReport(entry, child.report);
-    if (checkIn.stop ? !report || report.state === 'waiting' : !report && child.newestIdleId === entry.afterIdleId) return sendCheckIn(entry);
+    if (checkIn.stop ? !report || report.state === 'waiting' : !report && child.newestIdleId === resolvedCursor(entry, child.records)) return sendCheckIn(entry);
     if (checkIn.waitAt !== undefined && entry.waiting) entry.waiting = { ...entry.waiting, at: checkIn.waitAt };
     delete entry.checkIn;
     await persist([entry.id]);
@@ -252,9 +277,9 @@ export const createStatusDelivery = ({ now, waitCheckMs, waitGraceMs, settleRech
   };
 
   const upgradeChild = async (entry: DispatchEntry) => {
-    if (entry.statusNote === true) return;
+    if (entry.statusNote === true || !isCurrent(entry)) return;
     const current = await readChild(entry.sessionId);
-    if (!current || current.ownerId !== ownerKeyOf(entry)) return;
+    if (!isCurrent(entry) || !current || current.ownerId !== ownerKeyOf(entry)) return;
     if (current.permissions.some(isReportRule) && entry.statusNote === undefined) {
       entry.statusNote = true;
       return persist([entry.id]);
@@ -262,15 +287,32 @@ export const createStatusDelivery = ({ now, waitCheckMs, waitGraceMs, settleRech
     if (entry.statusNote === undefined) {
       entry.statusNote = createMessageId(now());
       await persist([entry.id]);
+      if (!isCurrent(entry)) return;
     }
-    try {
-      await postToChild(entry.sessionId, {
-        id: entry.statusNote, text: OPERATOR_CHILD_STATUS_NOTE, description: "Part of another session's work",
+    let currentNoteId = entry.statusNote;
+    const outcome = await sendSyntheticWithConflictRecovery(currentNoteId, {
+      now,
+      isCurrent: () => isCurrent(entry) && entry.statusNote === currentNoteId,
+      send: (id) => postToChild(entry.sessionId, {
+        id, text: OPERATOR_CHILD_STATUS_NOTE, description: "Part of another session's work",
         metadata: { source: OPERATOR_CHILD_NOTE_SOURCE, parentSessionID: entry.parentSessionId }, resume: false,
-      });
-    } catch (error) {
-      if (!hasStatus(error) || error.status !== 409) throw error;
-    }
+      }),
+      rotateId: rotatedStatusNotes.has(entry.id)
+        ? undefined
+        : async (conflictingId) => {
+          if (!isCurrent(entry) || entry.statusNote !== conflictingId) return null;
+          const next = createMessageId(now());
+          entry.statusNote = next;
+          try { await persist([entry.id]); } catch (error) { entry.statusNote = conflictingId; throw error; }
+          if (!isCurrent(entry) || entry.statusNote !== next) return null;
+          currentNoteId = next;
+          rotatedStatusNotes.add(entry.id);
+          return next;
+        },
+      onConflict: (event) => console.warn(formatSyntheticConflictWarning('dispatch-results', { sessionID: entry.sessionId, entityId: entry.id }, event)),
+    });
+    if (outcome === 'aborted' || !isCurrent(entry)) return;
+    rotatedStatusNotes.delete(entry.id);
     const fresh = await readChild(entry.sessionId);
     if (!fresh || fresh.ownerId !== ownerKeyOf(entry)) return;
     if (!fresh.permissions.some(isReportRule)) {
@@ -287,13 +329,12 @@ export const createStatusDelivery = ({ now, waitCheckMs, waitGraceMs, settleRech
     console.log(`[dispatch-results] gave ${entry.sessionId} the report tool`);
   };
 
-  const mintForParent = async (entry: DispatchEntry, title: string, target: string | null | undefined, message: { outcome: DispatchOutcome; body: string; status?: SessionReport['state']; wakesLead?: true }, wait = entry.waiting) => {
+  const mintForParent = (entry: DispatchEntry, title: string, target: string | null | undefined, message: { outcome: DispatchOutcome; body: string; status?: SessionReport['state']; wakesLead?: true }, wait = entry.waiting) => {
     entry.messageId = createMessageId(now());
     if (target) entry.targetIdleId = target;
     const outgoing = buildMessage({ sessionId: entry.sessionId, title, ...message });
     if (message.status === 'waiting' && wait) outgoing.metadata.wait = waitNote(wait);
     entry.outgoing = outgoing;
-    await persist([entry.id]);
     return 'minted' as const;
   };
 
@@ -449,7 +490,7 @@ export const createStatusDelivery = ({ now, waitCheckMs, waitGraceMs, settleRech
     await persist([entry.id]);
   };
 
-  const watchOpenTurn = async (entry: DispatchEntry, child: OpenChild, send: () => Promise<'sent' | { hold: number }>): Promise<number | undefined> => {
+  const watchOpenTurn = async (entry: DispatchEntry, child: OpenChild, send: () => Promise<'sent' | 'aborted' | { hold: number }>): Promise<number | undefined> => {
     const report = unusedReport(entry, child.report);
     if (report) await noteOpenTurn(entry, report);
     const saysWaiting = !report || report.state === 'waiting';
@@ -472,8 +513,9 @@ export const createStatusDelivery = ({ now, waitCheckMs, waitGraceMs, settleRech
     if (!wait.overTold) {
       change({ overTold: true });
       entry.interim = true;
-      await mintForParent(entry, child.title, null, overNote(wait), wait);
-      await send();
+      mintForParent(entry, child.title, null, overNote(wait), wait);
+      await persist([entry.id]);
+      if (await send() === 'aborted') return undefined;
     }
     entry.checkIn = stopCheckIn(wait);
     change({ overTold: true, at: now(), asked: true, stopAsked: true });
@@ -555,7 +597,7 @@ export const createStatusDelivery = ({ now, waitCheckMs, waitGraceMs, settleRech
     if (missed.length > 0) return deliverMissed(entry, child, missed);
     if (forgotten) await persist([entry.id]);
     const report = unusedReport(entry, child.report);
-    const placement = report ? placeReport(entry, report, turns, child.newestIdleId) : null;
+    const placement = report ? placeReport(entry, report, turns, child.newestIdleId, child.records) : null;
     if (report && placement === 'passed' && entry.afterIdleId) {
       return deliverReported(entry, child, [], { idleId: entry.afterIdleId, outcome: COMPLETED }, report);
     }

@@ -26,6 +26,8 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'mobileWorkspaceHiddenTabs'
   | 'mobileWorkStatusHiddenSections'
   | 'contextSurfaceZones'
+  | 'sharedContextPanels'
+  | 'sharedPanelsFollowedChat'
   | 'contextEditorTreeVisible'
   | 'fileTreeSide'
   | 'contextEditorVisible'
@@ -111,6 +113,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'autoDeleteEnabled'
   | 'autoSaveEnabled'
   | 'fileEditorWrapLines'
+  | 'fileEditorLineBlame'
   | 'confirmFileTreeMove'
   | 'layoutAnimations'
   | 'sidebarEdgePeekEnabled'
@@ -282,6 +285,8 @@ export const createInitialUIState = (): Pick<UIStore,
   mobileWorkspaceHiddenTabs: [],
   mobileWorkStatusHiddenSections: ['subagents'],
   contextSurfaceZones: {},
+  sharedContextPanels: null,
+  sharedPanelsFollowedChat: false,
   contextEditorTreeVisible: true,
   fileTreeSide: 'right',
   contextEditorVisible: true,
@@ -367,6 +372,7 @@ export const createInitialUIState = (): Pick<UIStore,
   autoDeleteEnabled: false,
   autoSaveEnabled: true,
   fileEditorWrapLines: true,
+  fileEditorLineBlame: false,
   confirmFileTreeMove: true,
   layoutAnimations: true,
   sidebarEdgePeekEnabled: true,

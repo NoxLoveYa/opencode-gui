@@ -29,6 +29,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -275,6 +276,7 @@ export const dict = {
   ...updateCheckErrorsI18n.en,
   ...secretRequestI18n.en,
   ...folderGoneI18n.en,
+  ...windowTransparencyFailureI18n.en,
   ...questionsInChatI18n.en,
   ...sessionNoticesI18n.en,
   ...settingsHintsI18n.en,
@@ -818,6 +820,7 @@ export const dict = {
   'sessions.sidebar.activity.chatsEmpty': 'No chats yet.',
   'sessions.sidebar.timeline.noSessionsYet': 'No sessions yet',
   'chat.chatInput.chooseProject': 'Choose project',
+  'chat.chatInput.noProject': 'No project',
   'sessions.sidebar.header.projectDisplay.label': 'Show projects',
   'sessions.sidebar.header.projectDisplay.all': 'All projects',
   'sessions.sidebar.header.listGrouping.label': 'Sessions',
@@ -995,8 +998,6 @@ export const dict = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': '"{folderName}" will be deleted along with {count} sub-folders. Sessions inside will not be deleted.',
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': '"{folderName}" will be deleted. Sessions inside will not be deleted.',
   'sessions.sidebar.dialogs.deleteFolder.single': '"{folderName}" will be permanently deleted.',
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': '{count} session could not be deleted.',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': '{count} sessions could not be deleted.',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': 'Removed all sessions from {dateLabel}.',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'Please try again in a moment.',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': 'This removes the selected worktree.',
@@ -1019,6 +1020,7 @@ export const dict = {
   'sessions.sidebar.session.unshare.error': 'Unable to unshare session',
   'sessions.sidebar.session.delete.success': 'Session deleted',
   'sessions.sidebar.session.delete.error': 'Failed to delete session',
+  'sessions.sidebar.session.delete.undo': 'Undo',
   'sessions.sidebar.session.archive.success': 'Session archived',
   'sessions.sidebar.session.archive.undo': 'Undo',
   'sessions.sidebar.session.archive.error': 'Failed to archive session',
@@ -1074,7 +1076,6 @@ export const dict = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': 'Delete archived sessions in folder {folderName}',
   'sessions.sidebar.folderItem.deleteFolderAria': 'Delete folder {folderName}',
   'sessions.sidebar.folderItem.emptyFolder': 'Empty folder',
-  'sessions.sidebar.sessionDialogs.ok': 'OK',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'Linked session',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'Linked sessions',
   'sessions.sidebar.sessionDialogs.delete.note': 'Worktree directories stay intact. Subsessions linked to the selected sessions will also be removed.',
@@ -2798,7 +2799,9 @@ export const dict = {
   'chat.questionCard.noLongerPending': 'This question is no longer waiting for a response.',
   'chat.questionCard.tryAgain': 'Please try again in a moment.',
   'chat.textSelection.toast.noProject': 'No project found for this session',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'There is no matching project here to save this note to',
   'chat.textSelection.toast.addToNotesFailed': 'Failed to add to notes',
+  'chat.textSelection.toast.addToNotesTooLong': 'The selection is longer than {limit} characters. Select less text.',
   'chat.textSelection.toast.addToNotesSuccess': 'Added selected text to notes',
   'chat.textSelection.toast.addToNotesSummaryFailed': 'Could not summarize selection, added selected text to notes',
   'chat.textSelection.actions.read': 'Read',
@@ -2867,6 +2870,7 @@ export const dict = {
   'chat.messageBody.tts.stopSpeaking': 'Stop speaking',
   'chat.messageBody.tts.readAloud': 'Read aloud',
   'chat.messageBody.tts.readAloudWithProvider': 'Read aloud ({provider} voice)',
+  'chat.messageBody.tts.nothingToRead': 'Nothing to read aloud. Code blocks and links are skipped.',
   'planView.tts.readAloud': 'Read plan aloud',
   'planView.tts.stopSpeaking': 'Stop speaking',
   'filesView.tts.readAloud': 'Read file aloud',
@@ -2958,6 +2962,9 @@ export const dict = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} can\'t read images. The message will give it a file path for {files}.',
   'chat.chatInput.toast.textModelImageSaveFailed': "Couldn't save {files} for the agent to open. Message not sent. Try again or choose a model that can read these files.",
   'chat.chatInput.toast.imageCopySaveFailed': 'Couldn\'t save {files}.',
+  'chat.chatInput.uploading': 'Uploading',
+  'chat.chatInput.toast.fileSaveFailed': 'Couldn\'t upload {files}. Try again.',
+  'chat.chatInput.toast.uploadLimit': 'The server rejected the upload (413). Choose a smaller file or raise the upload limit on the server or reverse proxy.',
   'chat.chatInput.toast.someFilesSkipped': 'Some files were skipped:\n{summary}',
   'chat.chatInput.toast.sharedFileTooLarge': 'too large',
   'chat.chatInput.toast.sharedFileBatchLimit': 'share size limit',
@@ -3666,6 +3673,7 @@ export const dict = {
   'updateDialog.fallback.runAsRoot': 'Run on the server as root:',
   'updateDialog.error.npmPermissionDenied': "Can't write to {directory}.",
   'updateDialog.desktopHostInstall': 'OpenChamber {version} is available. Update it on the computer it runs on.',
+  'updateDialog.containerInstall': "OpenChamber {version} is available. This server runs in a container, and OpenChamber can't confirm it would start again after an update. Update it from the computer that runs the container: pull or build an image with the new version and recreate the container. If OpenChamber was installed inside the container with a package manager, install the new version with that package manager through docker exec, then run docker restart.",
   'updateDialog.openCodeTooOld': 'OpenChamber {version} needs OpenCode {required}. This server has {current}. Update OpenCode first.',
   'updateDialog.actions.copyCommand': 'Copy command',
   'updateDialog.actions.copied': 'Copied!',
@@ -3813,6 +3821,7 @@ export const dict = {
   'contextFileOpen.failure.tooLargeSize': 'Larger than {limit} · {size}',
   'contextFileOpen.failure.missing': '{name} was not found',
   'contextFileOpen.failure.unreadable': 'Couldn\'t open {name}',
+  'contextFileOpen.failure.ambiguous': 'More than one file matches {name}',
   'quota.window.5h': '5-Hour',
   'quota.reset.inDuration': 'in {duration}',
   'quota.reset.lessThanMinute': 'less than a minute',

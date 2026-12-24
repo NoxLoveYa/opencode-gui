@@ -16,6 +16,14 @@ turn projection and scroll-follow policy.
   tile is replaced, its chip takes focus. Later files with the same name keep
   their tiles because the chip opens the first matching file.
 - A dispatched session's transcript row shows the status its child reported, which describes where the work stands; if the child made no report, the row shows how the turn ended.
+- A subagent report and its folded line use the title template from the chat
+  machine's active `subagent` tool rule. The status comes first, then the title,
+  then the task description unless the title already shows it. Matching text is
+  not enough to drop the task: `review` stays beside the agent `reviewer`. An
+  empty title keeps the default label: the task, or without one the agent's
+  display name. A template's `{input.agent}` still prints the agent id.
+  The report keeps its own status icon and answer even if the rule supplies a
+  custom tool body.
 - Quote highlights use the CSS Custom Highlight API without modifying rendered
   Markdown. Each column publishes and removes only its own marks; named browser
   highlights merge all owners because several columns can share a document.
@@ -51,6 +59,13 @@ turn projection and scroll-follow policy.
   selection in the `/btw` panel records the session alone: that panel shows
   another session's messages inside the column, and its message would not
   belong to the session the note names (`noteOrigin` in `selectionOwner.ts`).
+  On a remote-machine session, "Add to notes" uses the matched hub project from
+  `useMachineHubProject` (the same mapping the side panel uses); if no hub
+  project matches, it shows an unavailable message instead of saying the
+  session has no project. A remote selection is saved as selected: the Small
+  Model request would run on the hub, whose settings can pick another provider
+  than the one the session uses. A remote selection over the note length limit
+  is refused with the reason, because nothing shortens it first.
 - A selection spanning long-answer rows belongs to the row where it starts.
   Quote anchors count the entire message text across slices. Page anchors count
   the page's own text and retain the source message and render-part identity.

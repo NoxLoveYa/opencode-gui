@@ -30,6 +30,7 @@ import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
 import { folderGoneI18n } from './folder-gone.i18n';
+import { windowTransparencyFailureI18n } from './window-transparency-failure.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -276,6 +277,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateCheckErrorsI18n.ja,
   ...secretRequestI18n.ja,
   ...folderGoneI18n.ja,
+  ...windowTransparencyFailureI18n.ja,
   ...questionsInChatI18n.ja,
   ...sessionNoticesI18n.ja,
   ...settingsHintsI18n.ja,
@@ -819,6 +821,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.activity.chatsEmpty': 'まだチャットはありません。',
   'sessions.sidebar.timeline.noSessionsYet': 'まだセッションがありません',
   'chat.chatInput.chooseProject': 'プロジェクトを選択',
+  'chat.chatInput.noProject': 'プロジェクトなし',
   'sessions.sidebar.header.projectDisplay.label': 'プロジェクト表示',
   'sessions.sidebar.header.projectDisplay.all': 'すべてのプロジェクト',
   'sessions.sidebar.header.listGrouping.label': 'セッション',
@@ -996,8 +999,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.dialogs.deleteFolder.withManySubfolders': '「{folderName}」は{count}件のサブフォルダとともに削除されます。中のセッションは削除されません。',
   'sessions.sidebar.dialogs.deleteFolder.withContentsNoSubfolders': '「{folderName}」は削除されます。中のセッションは削除されません。',
   'sessions.sidebar.dialogs.deleteFolder.single': '「{folderName}」は完全に削除されます。',
-  'sessions.sidebar.dialogs.deleteResult.singleFailedToDelete': '{count}セッションを削除できませんでした。',
-  'sessions.sidebar.dialogs.deleteResult.manyFailedToDelete': '{count}セッションを削除できませんでした。',
   'sessions.sidebar.dialogs.deleteResult.removedFromDate': '{dateLabel}からすべてのセッションを削除しました。',
   'sessions.sidebar.dialogs.deleteResult.tryAgain': 'しばらくしてからもう一度お試しください。',
   'sessions.sidebar.dialogs.worktreeDelete.descriptionNoLinked': '選択したワークツリーを削除します。',
@@ -1020,6 +1021,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.session.unshare.error': 'セッションの共有を解除できません',
   'sessions.sidebar.session.delete.success': 'セッションを削除しました',
   'sessions.sidebar.session.delete.error': 'セッションの削除に失敗しました',
+  'sessions.sidebar.session.delete.undo': '元に戻す',
   'sessions.sidebar.session.archive.success': 'セッションをアーカイブしました',
   'sessions.sidebar.session.archive.undo': '元に戻す',
   'sessions.sidebar.session.archive.error': 'セッションのアーカイブに失敗しました',
@@ -1075,7 +1077,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.folderItem.deleteArchivedInFolderAria': 'フォルダ{folderName}のアーカイブ済みセッションを削除',
   'sessions.sidebar.folderItem.deleteFolderAria': 'フォルダ{folderName}を削除',
   'sessions.sidebar.folderItem.emptyFolder': '空のフォルダ',
-  'sessions.sidebar.sessionDialogs.ok': 'OK',
   'sessions.sidebar.sessionDialogs.linkedSessionSingle': 'リンクされたセッション',
   'sessions.sidebar.sessionDialogs.linkedSessionPlural': 'リンクされたセッション',
   'sessions.sidebar.sessionDialogs.delete.note': 'ワークツリーディレクトリはそのまま残ります。選択したセッションにリンクされたサブセッションも削除されます。',
@@ -2794,7 +2795,9 @@ export const dict: Record<I18nKey, string> = {
   'chat.questionCard.noLongerPending': 'この質問は応答待ちではなくなりました。',
   'chat.questionCard.tryAgain': 'しばらくしてからもう一度お試しください。',
   'chat.textSelection.toast.noProject': 'このセッションのプロジェクトが見つかりません',
+  'chat.textSelection.toast.remoteNotesUnavailable': 'このノートを保存できる対応プロジェクトがここにはありません',
   'chat.textSelection.toast.addToNotesFailed': 'メモへの追加に失敗しました',
+  'chat.textSelection.toast.addToNotesTooLong': '選択範囲が {limit} 文字を超えています。選択するテキストを減らしてください。',
   'chat.textSelection.toast.addToNotesSuccess': '選択テキストをメモに追加しました',
   'chat.textSelection.toast.addToNotesSummaryFailed': '選択範囲を要約できませんでした。選択テキストをメモに追加しました。',
   'chat.textSelection.actions.read': '読み上げ',
@@ -2863,6 +2866,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.messageBody.tts.stopSpeaking': '読み上げを停止',
   'chat.messageBody.tts.readAloud': '読み上げ',
   'chat.messageBody.tts.readAloudWithProvider': '読み上げ（{provider}音声）',
+  'chat.messageBody.tts.nothingToRead': '読み上げる内容がありません。コードブロックとリンクは読み上げません。',
   'planView.tts.readAloud': '計画を読み上げ',
   'planView.tts.stopSpeaking': '読み上げを停止',
   'filesView.tts.readAloud': 'ファイルを読み上げ',
@@ -2957,6 +2961,9 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.toast.imagesSentAsPathsForTextModel': '{model} は画像を読めません。メッセージでは {files} の代わりにファイルのパスを渡します。',
   'chat.chatInput.toast.textModelImageSaveFailed': "エージェントが開けるように {files} を保存できませんでした。メッセージは送信されていません。再試行するか、これらのファイルを読めるモデルを選んでください。",
   'chat.chatInput.toast.imageCopySaveFailed': '{files} を保存できませんでした。',
+  'chat.chatInput.uploading': 'アップロード中',
+  'chat.chatInput.toast.fileSaveFailed': '{files} をアップロードできませんでした。もう一度お試しください。',
+  'chat.chatInput.toast.uploadLimit': 'サーバーがアップロードを拒否しました (413)。小さいファイルを選ぶか、サーバーまたはリバースプロキシのアップロード上限を引き上げてください。',
   'chat.chatInput.toast.someFilesSkipped': '一部のファイルがスキップされました:\n{summary}',
   'chat.chatInput.toast.sharedFileTooLarge': 'サイズが大きすぎます',
   'chat.chatInput.toast.sharedFileBatchLimit': '共有のサイズ上限',
@@ -3662,6 +3669,7 @@ export const dict: Record<I18nKey, string> = {
   'updateDialog.fallback.runAsRoot': 'サーバーで root として実行:',
   'updateDialog.error.npmPermissionDenied': '{directory} に書き込めません。',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} が利用可能です。実行しているコンピューター上で更新してください。',
+  'updateDialog.containerInstall': 'OpenChamber {version} が利用可能です。このサーバーはコンテナ内で動作しており、アップデート後に再起動することを OpenChamber が確認できません。コンテナを実行しているコンピューターからアップデートしてください。新しいバージョンのイメージを取得またはビルドし、コンテナを作り直します。コンテナ内にパッケージマネージャーで OpenChamber をインストールした場合は、docker exec を使って同じパッケージマネージャーで新しいバージョンをインストールし、その後 docker restart を実行してください。',
   'updateDialog.openCodeTooOld': 'OpenChamber {version} には OpenCode {required} が必要です。このサーバーは {current} です。先に OpenCode を更新してください。',
   'updateDialog.actions.copyCommand': 'コマンドをコピー',
   'updateDialog.actions.copied': 'コピーしました！',
@@ -3809,6 +3817,7 @@ export const dict: Record<I18nKey, string> = {
   'contextFileOpen.failure.tooLargeSize': '{limit} 超 · {size}',
   'contextFileOpen.failure.missing': '{name} が見つかりません',
   'contextFileOpen.failure.unreadable': '{name} を開けませんでした',
+  'contextFileOpen.failure.ambiguous': '{name} に一致するファイルが複数あります',
   'quota.window.5h': '5時間',
   'quota.reset.inDuration': '{duration}後',
   'quota.reset.lessThanMinute': '1分未満',
