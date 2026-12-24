@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertRuntimeNodeEnv, bundleDefines } from './opencode-bundle-env.mjs';
 import { retryKindPlugin } from './retry-kind-plugin.mjs';
+import { assertWildcardMatchersRewritten, wildcardMatchPlugin } from './wildcard-match-plugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const webRoot = path.resolve(__dirname, '..');
@@ -204,27 +205,6 @@ const headWatchPlugin = (rewritten) => ({
         contents: code
           .replace(names, `${names} const headUnchanged = globalThis.__openchamberHeadGuard?.(input);`)
           .replace(check, 'if (file && (!names.has(file) || headUnchanged?.()))'),
-      };
-    });
-  },
-});
-
-const WILDCARD_MATCH_SHA256 = '6fab53532818df3af0a539463e6d4898958323f1c613136fb07ca8e8f2bddf73';
-
-const wildcardMatchPlugin = (rewritten) => ({
-  name: 'opencode-wildcard-match',
-  setup(build) {
-    build.onResolve({ filter: /^openchamber:wildcard-match$/ }, () => ({ path: path.join(webRoot, 'opencode-server', 'wildcard-match.mjs') }));
-    build.onLoad({ filter: /[/\\]@opencode[/\\]core[/\\]dist[/\\]chunks[/\\][^/\\]+\.js$/ }, async (args) => {
-      const code = await Bun.file(args.path).text();
-      const match = code.match(/(function \w+\(input, pattern, ignoreCase = process\.platform === "win32"\) \{\n)([\s\S]*?)\n\}/);
-      if (!match) return undefined;
-      const body = new Bun.CryptoHasher('sha256').update(match[2]).digest('hex');
-      if (body !== WILDCARD_MATCH_SHA256) throw new Error('OpenCode changed Wildcard.match. Carry its new rules into opencode-server/wildcard-match.mjs, then update WILDCARD_MATCH_SHA256.');
-      rewritten.add(args.path);
-      return {
-        loader: 'js',
-        contents: `import { wildcardMatch as __ocWildcardMatch } from "openchamber:wildcard-match";\n${code.replace(match[0], () => `${match[1]}  return __ocWildcardMatch(input, pattern, ignoreCase);\n}`)}`,
       };
     });
   },
@@ -674,7 +654,7 @@ export const bundleOpenCodeServer = async ({
   const claudeAgentSdkEntry = path.join(claudeAgentSdkDir, readManifest(claudeAgentSdkDir).exports['.'].default);
 
   const headWatches = new Set();
-  const wildcardMatches = new Set();
+  const wildcardMatches = new Map();
   const worktreeReleases = new Set();
   const chatCards = new Set();
   const quietSubagentReports = new Set();
@@ -726,7 +706,7 @@ export const bundleOpenCodeServer = async ({
   }
   await assertRuntimeNodeEnv(result.outputs);
   if (headWatches.size === 0) throw new Error('Failed to rewrite the HEAD watch');
-  if (wildcardMatches.size === 0) throw new Error('Failed to rewrite the wildcard matcher');
+  assertWildcardMatchersRewritten(wildcardMatches);
   if (quietSubagentReports.size !== 3) throw new Error('Failed to patch OpenCode subagent reports and recovery');
   if (retryKinds.size !== 2) throw new Error('Failed to pass the request kind and session model to the OpenCode retry hook');
   if (!chatCards.size) throw new Error('Failed to bundle Code Mode chat cards');
