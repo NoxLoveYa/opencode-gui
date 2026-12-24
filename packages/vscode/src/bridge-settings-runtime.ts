@@ -11,7 +11,7 @@ import { createProjectSetupStore } from './bridge-project-setup-runtime';
 import { execGit } from './bridge-git-process-runtime';
 import { createMagicPromptService, repositoryOfGitResult, workspaceProjectsOf } from './magic-prompts';
 import { createWorktreeRegistry } from '../../web/server/lib/git/worktree-registry.js';
-import { withSettingsFileLock } from '../../web/server/lib/settings/settings-lock.js';
+import { SETTINGS_LOCK_WAIT_MS, withSettingsFileLock } from '../../web/server/lib/settings/settings-lock.js';
 import { resetUnmarkedChangesView } from '../../web/server/lib/settings/settings-changes-view.js';
 import { publishSettingsFile } from '../../web/server/lib/settings/settings-publication.js';
 import { resolveWorkspaceFolders } from './workspaceResolver';
@@ -439,6 +439,7 @@ export const readSettingsForBridge = async (ctx?: BridgeContext): Promise<Record
   return settingsForWindow(readPersistedSettings(ctx, false));
 };
 
+const SAVE_DEADLINE_MS = 25_000;
 let pendingSave: Promise<unknown> = Promise.resolve();
 
 export const persistSettings = async (changes: Record<string, unknown>, ctx?: BridgeContext): Promise<Record<string, unknown>> => {
@@ -494,19 +495,24 @@ export const persistSettings = async (changes: Record<string, unknown>, ctx?: Br
     restChanges.opencodeBinary = restChanges.opencodeBinary.trim();
   }
 
-  const save = pendingSave.then(() => withSettingsFileLock(OPENCHAMBER_SHARED_SETTINGS_PATH, async () => {
-    const snapshot = readSharedSettingsFromDisk(ctx, true);
-    const missing = missingGlobalStateSettings(snapshot, ctx);
-    const persistedCurrent = { ...missing, ...withoutRetiredSettings(snapshot.document) };
-    dropUnorderedSessionCostChanges(persistedCurrent, restChanges);
-    const next: Record<string, unknown> = { ...persistedCurrent, ...restChanges };
-    for (const key of keysToClear) {
-      delete next[key];
-    }
-    await writeSharedSettingsToDisk(next, snapshot, [...Object.keys(missing), ...Object.keys(restChanges), ...keysToClear]);
-    if (ctx?.context && snapshot.preferences.status !== 'unreadable') migratedGlobalState = true;
-    return next;
-  }));
+  const deadline = performance.now() + SAVE_DEADLINE_MS;
+  const save = pendingSave.then(() => {
+    const timeLeft = Math.floor(deadline - performance.now());
+    if (timeLeft <= 0) throw new Error('Saving settings timed out behind earlier saves; nothing was written. Retry in a moment.');
+    return withSettingsFileLock(OPENCHAMBER_SHARED_SETTINGS_PATH, async () => {
+      const snapshot = readSharedSettingsFromDisk(ctx, true);
+      const missing = missingGlobalStateSettings(snapshot, ctx);
+      const persistedCurrent = { ...missing, ...withoutRetiredSettings(snapshot.document) };
+      dropUnorderedSessionCostChanges(persistedCurrent, restChanges);
+      const next: Record<string, unknown> = { ...persistedCurrent, ...restChanges };
+      for (const key of keysToClear) {
+        delete next[key];
+      }
+      await writeSharedSettingsToDisk(next, snapshot, [...Object.keys(missing), ...Object.keys(restChanges), ...keysToClear]);
+      if (ctx?.context && snapshot.preferences.status !== 'unreadable') migratedGlobalState = true;
+      return next;
+    }, Math.min(timeLeft, SETTINGS_LOCK_WAIT_MS));
+  });
   pendingSave = save.catch(() => {});
   const persistable = await save;
   await ctx?.context?.globalState.update(SETTINGS_KEY, stripDerived(persistable));
