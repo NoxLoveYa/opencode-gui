@@ -13,10 +13,20 @@ const PREPARE_TIMEOUT_MS = 180_000;
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
+const BUILD_RECIPE = [
+  'web/scripts/prepare-opencode-server.mjs',
+  'web/scripts/opencode-bundle-env.mjs',
+  'web/scripts/retry-kind-plugin.mjs',
+  'web/scripts/wildcard-match-plugin.mjs',
+  'electron/scripts/prepare-opencode-server.mjs',
+  'electron/scripts/opencode-server-staging.mjs',
+  'electron/scripts/target-architecture.mjs',
+];
+
 export const bundledOpenCodeSourceFingerprint = (repoRoot) => {
   const hash = createHash('sha256');
-  for (const name of ['web', 'electron']) {
-    hash.update(createHash('sha256').update(fs.readFileSync(path.join(repoRoot, 'packages', name, 'scripts', 'prepare-opencode-server.mjs'))).digest());
+  for (const file of BUILD_RECIPE) {
+    hash.update(createHash('sha256').update(fs.readFileSync(path.join(repoRoot, 'packages', file))).digest());
   }
   return hash.digest('hex');
 };

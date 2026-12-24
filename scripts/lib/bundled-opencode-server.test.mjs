@@ -41,9 +41,18 @@ test('a same-version bundle is stale when its OpenChamber build recipe changed',
     const web = path.join(root, 'packages', 'web');
     const artifact = path.join(electron, 'resources', 'opencode-server');
     fs.mkdirSync(path.join(artifact, 'assets'), { recursive: true });
-    for (const dir of [electron, web]) {
-      fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
-      fs.writeFileSync(path.join(dir, 'scripts', 'prepare-opencode-server.mjs'), '// original recipe');
+    const recipe = [
+      [web, 'prepare-opencode-server.mjs'],
+      [web, 'opencode-bundle-env.mjs'],
+      [web, 'retry-kind-plugin.mjs'],
+      [web, 'wildcard-match-plugin.mjs'],
+      [electron, 'prepare-opencode-server.mjs'],
+      [electron, 'opencode-server-staging.mjs'],
+      [electron, 'target-architecture.mjs'],
+    ].map(([dir, name]) => path.join(dir, 'scripts', name));
+    for (const file of recipe) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, '// original recipe');
     }
     fs.writeFileSync(path.join(electron, 'package.json'), JSON.stringify({ devDependencies: { '@opencode/server': '2.5.1' } }));
     fs.writeFileSync(path.join(artifact, 'serve.mjs'), '');
@@ -53,8 +62,12 @@ test('a same-version bundle is stale when its OpenChamber build recipe changed',
     assert.equal(isBundledOpenCodeServerCurrent(root), false);
     fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, sourceFingerprint: bundledOpenCodeSourceFingerprint(root) }));
     assert.equal(ensureBundledOpenCodeServer(root), artifact);
-    fs.writeFileSync(path.join(web, 'scripts', 'prepare-opencode-server.mjs'), '// patched recipe');
-    assert.equal(isBundledOpenCodeServerCurrent(root), false);
+    for (const file of recipe) {
+      fs.writeFileSync(file, '// patched recipe');
+      assert.equal(isBundledOpenCodeServerCurrent(root), false, `${path.relative(root, file)} changed`);
+      fs.writeFileSync(file, '// original recipe');
+      assert.equal(isBundledOpenCodeServerCurrent(root), true);
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -129,7 +129,7 @@ for changes that invalidate a patch or make it redundant:
   the old text stayed, so check that `location-watcher.ts` still subscribes
   with `type: "file"`.
 - **Wildcard matcher** (`wildcardMatchPlugin` in
-  `packages/web/scripts/prepare-opencode-server.mjs` + `packages/web/opencode-server/wildcard-match.mjs`):
+  `packages/web/scripts/wildcard-match-plugin.mjs` + `packages/web/opencode-server/wildcard-match.mjs`):
   goes when `packages/core/src/util/wildcard.ts` stops turning `*` into `.*`
   in a regular expression, which freezes the server on a long script full of
   asterisks. Bundling fails when the function's text changes.
