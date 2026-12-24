@@ -2,7 +2,7 @@ import React from 'react';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import type { ProjectSection } from '../projects/sessionProjectRender';
 import type { SessionSidebarBlock } from '../sessionSidebarBlocks';
-import { collectGroupActivityNodes, collectNodeSessionIds, useOpenTurnSessionIds } from '../sessions/collapsedActivityState';
+import { collectGroupActivityNodes, collectNodeSessionIds, useOpenTurnSessionIds, useUnreadSessionIds } from '../sessions/collapsedActivityState';
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
@@ -42,5 +42,7 @@ export const useWorkingSessionIds = ({
       .flatMap((section) => collectGroupActivityNodes(section.groups, { projectId: section.project.id, movedSessionIds, movedGroupKeys })));
   }, [blocks, collapsedProjects, enabled, movedGroupKeys, movedSessionIds, sections, timelineActive]);
   const working = useOpenTurnSessionIds(foldedSessionIds, foldedSessionIds.size > 0);
-  return enabled ? working : undefined;
+  const unread = useUnreadSessionIds(foldedSessionIds);
+  const listed = React.useMemo(() => (unread.size === 0 ? working : new Set([...working, ...unread])), [unread, working]);
+  return enabled ? listed : undefined;
 };

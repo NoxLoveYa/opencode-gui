@@ -2287,12 +2287,16 @@ still rebuilds the derived indexes at a turn's start and end is the ordering
 store: a session going active and settling again publishes new ranks, and
 group order reads those ranks too.
 
-### Why a collapsed project lists the sessions that are working
+### Why a collapsed project lists the sessions that are working or unread
 
 A project the user folded still lists, under its header, every session of that
 project whose turn is open now, as ordinary session rows (`appendWorkingSessions`
-in `sessionSidebarRowModel.ts`), each with its open children nested below. A row
-leaves when its session stops. Nothing else of the project shows: no idle
+in `sessionSidebarRowModel.ts`), each with its open children nested below. A
+session that stops stays while it is unread (`isSessionUnread`, the rule behind
+the row's unread dot, manual marks included) and leaves once it is opened or
+marked read, so finished work is not lost in a fold. `useWorkingSessionIds` adds
+those ids to the working ones; below, "working" covers both. Nothing else of the
+project shows: no read idle
 session, no worktree header (a worktree's working sessions sit in the one flat
 list, in the main group's, then each worktree's order), no draft, no archived
 bucket. The setting is `showWorkingInCollapsedProjects` (`sidebarShowWorkingInCollapsedProjects`,
@@ -2308,7 +2312,7 @@ the session rows (no chevron; it lists the working lanes only), and a main group
 two-line when `detailedZoneRows` is on. A worktree's rows have no header to name it,
 so each carries the worktree's branch as its secondary meta.
 
-"Working" is the live state behind a row's running mark, not history:
+The running part is the live state behind a row's running mark, not history:
 `useOpenTurnSessionIds` (`sessions/collapsedActivityState.ts`) answers it for the
 sessions of the collapsed projects from the status store, workflow runs,
 background commands and images, pull request watches and extension waits,

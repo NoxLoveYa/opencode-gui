@@ -143,6 +143,13 @@ export const useOpenTurnSessionIds = (sessionIds: ReadonlySet<string>, enabled =
   );
 };
 
+export const useUnreadSessionIds = (sessionIds: ReadonlySet<string>): ReadonlySet<string> => {
+  const unreadKey = useGlobalSessionsStore(React.useCallback((state) => (
+    [...sessionIds].filter((sessionId) => isSessionUnread(state.entityById.get(sessionId))).sort().join('\n')
+  ), [sessionIds]));
+  return React.useMemo(() => (unreadKey ? new Set(unreadKey.split('\n')) : EMPTY_IDS), [unreadKey]);
+};
+
 export const useCollapsedSessionActivityState = ({
   nodes,
   blockingSessionIds,
