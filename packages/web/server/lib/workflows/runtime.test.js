@@ -768,9 +768,15 @@ describe('workflow runtime', () => {
     // cannot finish it early and leave only one working.
     let secondStarted;
     const overlap = new Promise((resolve) => { secondStarted = resolve; });
+    let inTurn = 0;
+    let admitted = 0;
     const agents = fakeAgentSessions({
       duringTurn: async () => {
-        if (agents.started.length >= 2) secondStarted();
+        inTurn += 1;
+        if (inTurn === 2) {
+          admitted = agents.started.length;
+          secondStarted();
+        }
         await overlap;
       },
     });
@@ -779,6 +785,7 @@ describe('workflow runtime', () => {
     await runtime.approve({ runId });
     await finished(runId);
     expect(agents.started).toHaveLength(5);
+    expect(admitted).toBe(2);
     expect(agents.maxRunning).toBe(2);
   });
 

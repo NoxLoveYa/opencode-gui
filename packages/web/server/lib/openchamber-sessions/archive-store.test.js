@@ -85,7 +85,7 @@ describe('createArchiveStore', () => {
     const fsPromises = {
       ...fs.promises,
       open: async (target, ...rest) => {
-        seen.push(readFile(dataDir));
+        if (target !== dataDir) seen.push(readFile(dataDir));
         return fs.promises.open(target, ...rest);
       },
     };
