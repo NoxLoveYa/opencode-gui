@@ -149,6 +149,10 @@ When updating OpenCode, check `session/move`, `session/execution`, `instance`, `
 tool's `removeFailure` together. Drop the patch when upstream covers
 both removal paths. External OpenCode binaries do not use this bundle.
 
+### Why the bundler defines `process.env.NODE_ENV` as itself
+
+Minifying, `Bun.build` replaces `process.env.NODE_ENV` with a literal; 1.5.0 takes `"production"`. npm's config code, which OpenCode loads to install an npm plugin, then defaulted to `omit: dev` and set `NODE_ENV=production` on the server process, so agent shells and MCP servers inherited it and `npm install` there skipped dev dependencies (#9489). Defining the expression as itself keeps the read, in the engine and worker builds alike; `env: 'disable'` does not. Deleting the variable in the shell path was rejected because a user's own `NODE_ENV` must reach the shell. `immer`, the other bundled reader, gives its full error messages when the variable is unset. The defines and the check are in `packages/web/scripts/opencode-bundle-env.mjs`; bundling fails when npm's `omit` default is no longer a run-time read.
+
 ### Why the server closes a Windows folder watch itself
 
 On Windows, `fs.watch` on a folder that is then deleted reports the folder's own absolute path without end, in Node and in Bun, and takes a whole core, mostly in the kernel (measured on 2026-11-25: Node 24.20, Bun 1.4.3, OpenCode 2.3.0). OpenCode watches `.git` and the parents of its config files this way, so deleting a project or worktree it has open was enough. `windows-folder-watch.mjs` wraps `fs.watch` before OpenCode loads and closes the watch at the first such event; ordinary events carry a relative name. A folder recreated at the same path is not watched again by that subscription, which matches a deleted folder on other platforms. Turning OpenCode's watcher off instead (`OPENCODE_DISABLE_FILEWATCHER`) would lose live config, skill and branch updates. The wrapper works on Node, which runs the bundle, and leaves watches with a non-UTF-8 encoding alone, where a relative name can decode to an absolute-looking one. An OpenCode the app does not bundle, including the Bun CLI, is not covered.
