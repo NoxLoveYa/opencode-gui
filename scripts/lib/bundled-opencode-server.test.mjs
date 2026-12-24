@@ -34,26 +34,17 @@ test('a failed preparation stops at once and says what to run', () => {
   }
 });
 
-test('a same-version bundle is stale when its OpenChamber build recipe changed', () => {
+test('a same-version bundle is stale when a source it is built from changed', () => {
+  const repo = path.resolve(import.meta.dirname, '..', '..');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'openchamber-bundle-revision-'));
   try {
-    const electron = path.join(root, 'packages', 'electron');
-    const web = path.join(root, 'packages', 'web');
+    const packages = path.join(root, 'packages');
+    for (const dir of ['web/opencode-server', 'web/server/lib', 'web/scripts', 'electron/scripts']) {
+      fs.cpSync(path.join(repo, 'packages', dir), path.join(packages, dir), { recursive: true });
+    }
+    const electron = path.join(packages, 'electron');
     const artifact = path.join(electron, 'resources', 'opencode-server');
     fs.mkdirSync(path.join(artifact, 'assets'), { recursive: true });
-    const recipe = [
-      [web, 'prepare-opencode-server.mjs'],
-      [web, 'opencode-bundle-env.mjs'],
-      [web, 'retry-kind-plugin.mjs'],
-      [web, 'wildcard-match-plugin.mjs'],
-      [electron, 'prepare-opencode-server.mjs'],
-      [electron, 'opencode-server-staging.mjs'],
-      [electron, 'target-architecture.mjs'],
-    ].map(([dir, name]) => path.join(dir, 'scripts', name));
-    for (const file of recipe) {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, '// original recipe');
-    }
     fs.writeFileSync(path.join(electron, 'package.json'), JSON.stringify({ devDependencies: { '@opencode/server': '2.5.1' } }));
     fs.writeFileSync(path.join(artifact, 'serve.mjs'), '');
     const manifestPath = path.join(artifact, 'assets', 'manifest.json');
@@ -62,12 +53,41 @@ test('a same-version bundle is stale when its OpenChamber build recipe changed',
     assert.equal(isBundledOpenCodeServerCurrent(root), false);
     fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, sourceFingerprint: bundledOpenCodeSourceFingerprint(root) }));
     assert.equal(ensureBundledOpenCodeServer(root), artifact);
-    for (const file of recipe) {
-      fs.writeFileSync(file, '// patched recipe');
-      assert.equal(isBundledOpenCodeServerCurrent(root), false, `${path.relative(root, file)} changed`);
-      fs.writeFileSync(file, '// original recipe');
-      assert.equal(isBundledOpenCodeServerCurrent(root), true);
+
+    const currentAfterEditing = (name) => {
+      const file = path.join(packages, name);
+      const original = fs.existsSync(file) ? fs.readFileSync(file) : null;
+      fs.appendFileSync(file, '\n// patched\n');
+      const current = isBundledOpenCodeServerCurrent(root);
+      if (original) fs.writeFileSync(file, original);
+      else fs.rmSync(file);
+      return current;
+    };
+    for (const name of [
+      'web/scripts/prepare-opencode-server.mjs',
+      'web/scripts/opencode-bundle-env.mjs',
+      'web/scripts/retry-kind-plugin.mjs',
+      'web/scripts/wildcard-match-plugin.mjs',
+      'electron/scripts/prepare-opencode-server.mjs',
+      'electron/scripts/opencode-server-staging.mjs',
+      'electron/scripts/target-architecture.mjs',
+      'electron/scripts/opencode-process-probe.c',
+      'web/opencode-server/wildcard-match.mjs',
+      'web/opencode-server/server.mjs',
+      'web/server/lib/system-ca.ts',
+      'web/server/lib/shared/object-guards.ts',
+      'web/opencode-server/added-source.mjs',
+    ]) {
+      assert.equal(currentAfterEditing(name), false, `${name} changed`);
     }
+    for (const name of [
+      'web/opencode-server/wildcard-match.test.mjs',
+      'web/opencode-server/http1-fetch-test.fixture.mjs',
+      'web/opencode-server/added-source.test.mjs',
+    ]) {
+      assert.equal(currentAfterEditing(name), true, `${name} changed`);
+    }
+    assert.equal(isBundledOpenCodeServerCurrent(root), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

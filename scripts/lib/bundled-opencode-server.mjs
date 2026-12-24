@@ -21,12 +21,34 @@ const BUILD_RECIPE = [
   'electron/scripts/prepare-opencode-server.mjs',
   'electron/scripts/opencode-server-staging.mjs',
   'electron/scripts/target-architecture.mjs',
+  'electron/scripts/opencode-process-probe.c',
 ];
 
+const SOURCE_FILE = /\.(?:[cm]?js|ts)$/;
+const TEST_FILE = /\.(?:test|fixture)\./;
+const RELATIVE_IMPORT = /(?:^(?:import|export)\b(?!\s+type\b)[^'";]*?\bfrom\s*|^import\s+|\bimport\(\s*)['"](\.{1,2}\/[^'"]+)['"]/gm;
+
+const bundledServerSources = (packagesDir) => {
+  const folder = path.join(packagesDir, 'web', 'opencode-server');
+  const sources = new Set(fs.readdirSync(folder)
+    .filter((name) => SOURCE_FILE.test(name) && !TEST_FILE.test(name))
+    .map((name) => path.join(folder, name)));
+  for (const file of sources) {
+    for (const [, specifier] of fs.readFileSync(file, 'utf8').matchAll(RELATIVE_IMPORT)) {
+      const target = path.resolve(path.dirname(file), specifier);
+      const source = [target, target.replace(/\.js$/, '.ts')].find((candidate) => fs.existsSync(candidate));
+      if (!source) throw new Error(`Cannot find ${specifier}, imported by ${file}`);
+      sources.add(source);
+    }
+  }
+  return [...sources].map((file) => path.relative(packagesDir, file).split(path.sep).join('/')).sort();
+};
+
 export const bundledOpenCodeSourceFingerprint = (repoRoot) => {
+  const packagesDir = path.resolve(repoRoot, 'packages');
   const hash = createHash('sha256');
-  for (const file of BUILD_RECIPE) {
-    hash.update(createHash('sha256').update(fs.readFileSync(path.join(repoRoot, 'packages', file))).digest());
+  for (const file of [...BUILD_RECIPE, ...bundledServerSources(packagesDir)]) {
+    hash.update(createHash('sha256').update(fs.readFileSync(path.join(packagesDir, file))).digest());
   }
   return hash.digest('hex');
 };
