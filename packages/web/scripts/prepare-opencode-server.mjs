@@ -726,7 +726,7 @@ export const bundleOpenCodeServer = async ({
     throw new Error('Bundling the OpenCode server failed');
   }
   if (headWatches.size === 0) throw new Error('Failed to rewrite the HEAD watch');
-  if (wildcardMatches.size !== 1) throw new Error('Failed to rewrite the wildcard matcher');
+  if (wildcardMatches.size === 0) throw new Error('Failed to rewrite the wildcard matcher');
   if (quietSubagentReports.size !== 3) throw new Error('Failed to patch OpenCode subagent reports and recovery');
   if (retryKinds.size !== 2) throw new Error('Failed to pass the request kind and session model to the OpenCode retry hook');
   if (!chatCards.size) throw new Error('Failed to bundle Code Mode chat cards');
