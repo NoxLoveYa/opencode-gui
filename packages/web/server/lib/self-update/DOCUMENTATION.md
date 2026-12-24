@@ -230,9 +230,16 @@ A later attempt reuses the release set aside only when the swapped folder is the
 package's own, as with npm, and nothing at its top level changed since. A shared
 folder holds every global package, and its copy is never reused: an update
 inside another package leaves the top level untouched, so activating the copy
-would undo it. The retry installs again, and its install script deletes the old
-copy first. Comparing the whole tree was rejected: an install costs less than
-getting that comparison wrong.
+would undo it. The retry installs again. Comparing the whole tree was rejected:
+an install costs less than getting that comparison wrong.
+
+The server checks for the new copy when the install unit ends, so a copy under
+that name must come from that unit. It renames an earlier one to a discarded
+folder, under the lock, before it queues the install, and queues nothing if the
+rename fails. Leaving the deletion to the install script was rejected: a unit can
+end before its script runs, and the old copy would be activated. `openchamber
+update` needs no such step: it runs the deletion itself and stops if that fails,
+before it installs.
 
 The copy gets its `previous` name by a rename, so a folder under that name is
 always complete. When an install unit is killed (out of memory, a cancelled
