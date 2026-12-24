@@ -89,7 +89,7 @@ const withRemoteDirectory = (input: string | URL | Request, init: RuntimeFetchOp
 // without a preflight; the server refuses them without it or a JSON body.
 const INTENT_PATH = /\/api\/(?:credential\/|openchamber\/claude-accounts)/;
 
-const withIntentHeader = (input: string | URL | Request, init: RequestInit): RequestInit => {
+const withIntentHeader = (input: string | URL | Request, init: RuntimeFetchOptions): RuntimeFetchOptions => {
   const method = String(init.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
   if (method === 'GET' || method === 'HEAD') return init;
   const path = new URL(input instanceof Request ? input.url : input.toString(), TUNNEL_PARSE_BASE).pathname;
