@@ -58,6 +58,15 @@ describe('persistSettings', () => {
     assert.equal(fields.themeId, 'flexoki-dark');
   });
 
+  test('overlapping saves of one key apply in the order they were made', async () => {
+    const sizes = [90, 100, 110, 120, 130, 140, 150, 160];
+
+    const answers = await Promise.all(sizes.map((fontSize) => persistSettings({ fontSize })));
+
+    assert.deepEqual(answers.map((answer) => answer.fontSize), sizes);
+    assert.equal(readPreferences().fontSize, 160);
+  });
+
   test('a save that fails rejects only its caller and the next one still runs', async () => {
     // SAFETY: persistSettings only reads `context.globalState.get` and `.update`, stubbed here.
     const failingContext = {

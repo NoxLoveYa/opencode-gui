@@ -439,6 +439,8 @@ export const readSettingsForBridge = async (ctx?: BridgeContext): Promise<Record
   return settingsForWindow(readPersistedSettings(ctx, false));
 };
 
+let pendingSave: Promise<unknown> = Promise.resolve();
+
 export const persistSettings = async (changes: Record<string, unknown>, ctx?: BridgeContext): Promise<Record<string, unknown>> => {
   const windowSettings = readWindowSettings();
   const restChanges = filterPersistableSettingsChanges(stripDerived({ ...(changes || {}) }));
@@ -492,7 +494,7 @@ export const persistSettings = async (changes: Record<string, unknown>, ctx?: Br
     restChanges.opencodeBinary = restChanges.opencodeBinary.trim();
   }
 
-  const persistable = await withSettingsFileLock(OPENCHAMBER_SHARED_SETTINGS_PATH, async () => {
+  const save = pendingSave.then(() => withSettingsFileLock(OPENCHAMBER_SHARED_SETTINGS_PATH, async () => {
     const snapshot = readSharedSettingsFromDisk(ctx, true);
     const missing = missingGlobalStateSettings(snapshot, ctx);
     const persistedCurrent = { ...missing, ...withoutRetiredSettings(snapshot.document) };
@@ -504,7 +506,9 @@ export const persistSettings = async (changes: Record<string, unknown>, ctx?: Br
     await writeSharedSettingsToDisk(next, snapshot, [...Object.keys(missing), ...Object.keys(restChanges), ...keysToClear]);
     if (ctx?.context && snapshot.preferences.status !== 'unreadable') migratedGlobalState = true;
     return next;
-  });
+  }));
+  pendingSave = save.catch(() => {});
+  const persistable = await save;
   await ctx?.context?.globalState.update(SETTINGS_KEY, stripDerived(persistable));
 
   return {
