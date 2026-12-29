@@ -1,4 +1,5 @@
 import { onEachFrame } from '@/lib/timing/onEachFrame';
+import type { SpokenClip } from '@/lib/voice/spokenClip';
 
 import { captionWords, type CaptionWord } from './speechText';
 import type { MascotBeat } from './types';
@@ -15,6 +16,7 @@ const HISTORY_LIMIT = 60;
 export interface VoiceEvents {
     start: () => void;
     word: (charIndex: number, length: number) => void;
+    clip: (clip: SpokenClip) => void;
     end: () => void;
     fail: () => void;
     interrupted: () => void;
@@ -50,6 +52,22 @@ export interface SpeechSnapshot {
 const sameQueue = (left: readonly MascotBeat[], right: readonly MascotBeat[]) => left.length === right.length
     && left.every((beat, at) => beat.id === right[at].id && beat.boardId === right[at].boardId && beat.text === right[at].text);
 
+const wordInClip = (words: readonly CaptionWord[], length: number, clip: SpokenClip): { word: number; ms: number } | null => {
+    const first = words.findIndex((item) => item.start >= Math.round(clip.start * length));
+    if (first < 0) return null;
+    const after = words.findIndex((item) => item.start >= Math.round(clip.end * length));
+    const last = (after < 0 ? words.length : after) - 1;
+    if (last < first) return null;
+    const total = words.slice(first, last + 1).reduce((sum, item) => sum + item.ms + item.pause, -words[last].pause);
+    let left = clip.elapsed() / Math.max(1, clip.ms) * total;
+    let word = first;
+    while (word < last && left >= words[word].ms + words[word].pause) {
+        left -= words[word].ms + words[word].pause;
+        word += 1;
+    }
+    return { word, ms: left };
+};
+
 const SILENT: SpeechAudio = { level: () => 0, otherSpeech: () => 'none' };
 
 export const createSpeechPlayer = ({
@@ -72,6 +90,7 @@ export const createSpeechPlayer = ({
     let yielded = false;
     let resting = false;
     let boundaries = false;
+    let clips: SpokenClip[] = [];
     let levelSeen = false;
     let clock = 0;
     let voicedFor = 0;
@@ -122,6 +141,7 @@ export const createSpeechPlayer = ({
         voicedFor = 0;
         resting = false;
         boundaries = false;
+        clips = [];
         levelSeen = false;
         spokenMs = words.reduce((total, item) => total + item.ms + item.pause, 0);
     };
@@ -162,6 +182,9 @@ export const createSpeechPlayer = ({
                 word = next;
                 clock = 0;
                 emit();
+            },
+            clip: (clip) => {
+                if (current()) clips.push(clip);
             },
             end: () => {
                 if (!current()) return;
@@ -256,10 +279,20 @@ export const createSpeechPlayer = ({
             }
             if (!audible) return;
         }
+        const heard = voiced && !boundaries ? clips.filter((clip) => clip.elapsed() >= 0).at(-1) : undefined;
+        if (heard) {
+            const position = wordInClip(words, beat.text.length, heard);
+            if (!position) return;
+            clock = position.ms;
+            if (position.word <= word) return;
+            word = position.word;
+            emit();
+            return;
+        }
         const current = words[word];
         if (!current) return;
         clock += ms;
-        if (voiced && boundaries) return;
+        if (voiced && (boundaries || clips.length > 0)) return;
         if (clock <= current.ms * (voiced ? 1.12 : 1) + current.pause) return;
         if (word < words.length - 1) {
             word += 1;

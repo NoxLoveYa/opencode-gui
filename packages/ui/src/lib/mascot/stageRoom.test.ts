@@ -51,7 +51,7 @@ describe('the room on Stage', () => {
 
     test('a chat too small for a scene falls back to the companion places', () => {
         const input = {
-            height: 850, column: 768, composerColumn: 768, rtl: false, draft: false, expanded: false, composerTop: null, panel: 0,
+            height: 850, column: 768, composerColumn: 768, rtl: false, draft: false, expanded: false, composerTop: null, draftText: [], panel: 0,
             stage: { scene: 804, board: false, list: 'none' as const },
         };
         expect(mascotRoom({ ...input, width: 804 }).kind).toBe('stage');

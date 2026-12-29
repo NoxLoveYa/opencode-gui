@@ -105,6 +105,31 @@ describe('speech with a voice', () => {
         expect(spoken).toEqual(['a', 'b']);
     });
 
+    test('marks the words by the sound that is heard, over several clips and the wait between them', () => {
+        const { player, run } = createPlayer();
+        const { voice, events } = fakeVoice();
+        const words = () => player.getSnapshot().word;
+        player.setVoice(voice);
+        player.load([beat('a', 'aaaa bbbb cccc dddd eeee ffff')]);
+        const heard = { first: 0, second: -1 };
+        events()?.start();
+        events()?.clip({ start: 0, end: 0.5, ms: 9_000, elapsed: () => heard.first });
+        run(5_000);
+        expect(words()).toBe(0);
+        heard.first = 4_500;
+        run(50);
+        expect(words()).toBe(1);
+        heard.first = 20_000;
+        run(5_000);
+        expect(words()).toBe(2);
+        events()?.clip({ start: 0.5, end: 1, ms: 300, elapsed: () => heard.second });
+        run(5_000);
+        expect(words()).toBe(2);
+        heard.second = 290;
+        run(50);
+        expect(words()).toBe(5);
+    });
+
     test('has the next beat synthesized while one is heard, also one that arrives late', () => {
         const { player } = createPlayer();
         const { voice, events } = fakeVoice();

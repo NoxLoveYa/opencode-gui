@@ -9,6 +9,7 @@ import { useSayTTS } from './useSayTTS';
 import { useLocalTTS } from './useLocalTTS';
 import { browserVoiceService } from '@/lib/voice/browserVoiceService';
 import { startFocusedReading } from '@/lib/voice/readingAudioFocus';
+import type { SpokenClip } from '@/lib/voice/spokenClip';
 import { ensureLineTerminalPunctuation, sanitizeForTTS } from '@/lib/voice/summarize';
 import { requestSmallModel } from '@/lib/smallModelRequest';
 import {
@@ -60,6 +61,7 @@ export interface PlayMessageTTSOptions {
     prepareOnly?: boolean;
     onStart?: () => void;
     onWord?: (charIndex: number, length: number) => void;
+    onClip?: (clip: SpokenClip) => void;
     onEnd?: () => void;
     onError?: (error: string) => void;
 }
@@ -211,6 +213,7 @@ export function usePlayMessageTTS() {
                     pitch: speechPitch,
                     volume: speechVolume,
                     beforePlayback,
+                    onClip: options?.onClip,
                     onStart: markStarted,
                     onEnd: finish,
                     onError: fail,
@@ -230,6 +233,7 @@ export function usePlayMessageTTS() {
                     summarize: false,
                     baseURL,
                     beforePlayback,
+                    onClip: options?.onClip,
                     endpointPath,
                     keyProvider,
                     onStart: markStarted,
@@ -241,6 +245,7 @@ export function usePlayMessageTTS() {
                     ...localRequest,
                     volume: speechVolume,
                     beforePlayback,
+                    onClip: options?.onClip,
                     onEnd: finish,
                     onError: (error) => failed(error, options?.fromUserGesture === true),
                 });
@@ -251,6 +256,7 @@ export function usePlayMessageTTS() {
                     rate: wordsPerMinute,
                     language: ttsFollowTextLanguage ? 'auto' : undefined,
                     beforePlayback,
+                    onClip: options?.onClip,
                     onEnd: finish,
                     onError: (error) => failed(error, false),
                 });

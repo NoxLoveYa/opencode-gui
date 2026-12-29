@@ -60,6 +60,7 @@ const { beat, words, word, playing, paused } = useSpeechSnapshot(player);
 - Subagent sessions are silent. A lead projection's unpublished text is not said, as in conversation mode.
 - Permissions are named by kind only. Token-like strings and addresses are removed from every line. Nothing she says is logged or stored.
 - While her voice is on in a shown session, auto read-aloud is off (`voiceOwner.ts`), so a reply is not read twice. Her beats are never summarized.
+- The caption follows the sound. A voice played here reports each clip (`lib/voice/spokenClip.ts`): its share of the sentence, how long it is heard and where it is now. The words of that share are spread over it. The browser voice reports words instead, and without a voice a silent clock paces them.
 - With the local voice the next sentence is synthesized while the current one is heard, so it follows without the synthesis wait.
 - When several windows show one session, only one of them voices it: the one focused last (`hooks/useVoiceSeat.ts`). The others run on the silent clock.
 - A voice that fails, or never starts or ends, leaves the rest of the session to the silent clock and reports once.

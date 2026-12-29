@@ -4,6 +4,7 @@ import { runtimeFetch } from '@/lib/runtime-fetch';
 import { languageVoiceRequest } from '@/lib/voice/languageVoices';
 import type { ReadingPlayback } from '@/lib/voice/readingAudioFocus';
 import { speechAudioContext, speechDestination } from '@/lib/voice/speechOutput';
+import { chunkSpans, spokenClip, type ClipSpan, type SpokenClip } from '@/lib/voice/spokenClip';
 
 export function localSpeechControls(config: { speechRate: number; speechPitch: number; speechVolume: number }) {
     return { speed: config.speechRate, pitch: config.speechPitch, volume: config.speechVolume };
@@ -18,6 +19,7 @@ export interface LocalTTSSpeakOptions {
     volume?: number;
     language?: 'auto';
     onStart?: () => void;
+    onClip?: (clip: SpokenClip) => void;
     onEnd?: () => void;
     onError?: (error: string) => void;
 }
@@ -194,7 +196,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
             return ready.audio.catch(() => synthesize(body, session.abort.signal));
         };
 
-        const playBuffer = async (arrayBuffer: ArrayBuffer): Promise<void> => {
+        const playBuffer = async (arrayBuffer: ArrayBuffer, span: ClipSpan): Promise<void> => {
             const ctx = speechAudioContext();
             if (ctx.state === 'suspended') {
                 await ctx.resume();
@@ -220,6 +222,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
                     resolve();
                 };
                 source.start(0);
+                options?.onClip?.(spokenClip(ctx, audioBuffer, span, ctx.currentTime));
             });
         };
 
@@ -227,6 +230,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
             setIsPlaying(true);
             options?.onStart?.();
 
+            const spans = chunkSpans(chunks);
             let nextFetch: Promise<ArrayBuffer> = fetchChunk(chunks[0]);
             for (let i = 0; i < chunks.length; i += 1) {
                 const buffer = await nextFetch;
@@ -237,7 +241,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
                     nextFetch = fetchChunk(chunks[i + 1]);
                     void nextFetch.catch(() => {});
                 }
-                await playBuffer(buffer);
+                await playBuffer(buffer, spans[i]);
                 if (session.cancelled) {
                     return;
                 }

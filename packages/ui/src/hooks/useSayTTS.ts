@@ -4,6 +4,7 @@ import { runtimeFetch } from '@/lib/runtime-fetch';
 import { languageVoiceRequest } from '@/lib/voice/languageVoices';
 import type { ReadingPlayback } from '@/lib/voice/readingAudioFocus';
 import { speechAudioContext, speechDestination } from '@/lib/voice/speechOutput';
+import { spokenClip, type SpokenClip } from '@/lib/voice/spokenClip';
 
 interface SayTTSStatusCache {
   available: boolean;
@@ -83,6 +84,7 @@ interface SpeakOptions {
   rate?: number;
   language?: 'auto';
   onStart?: () => void;
+  onClip?: (clip: SpokenClip) => void;
   onEnd?: () => void;
   onError?: (error: string) => void;
 }
@@ -227,6 +229,7 @@ export function useSayTTS(options: UseSayTTSOptions = {}): UseSayTTSReturn {
       setIsPlaying(true);
       options?.onStart?.();
       source.start(0);
+      options?.onClip?.(spokenClip(ctx, audioBuffer, { start: 0, end: 1 }, ctx.currentTime));
 
     } catch (err) {
       if ((err as Error).name === 'AbortError') {

@@ -14,6 +14,7 @@ const speak = () => {
     const stop = voice.speak({ id: 'a', messageId: 'msg', text: 'Hello.', act: 'talk' }, {
         start: () => undefined,
         word: () => undefined,
+        clip: () => undefined,
         end: () => undefined,
         fail: () => undefined,
         interrupted: () => { interrupted += 1; },

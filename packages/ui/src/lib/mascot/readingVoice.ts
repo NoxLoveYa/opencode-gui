@@ -44,6 +44,7 @@ export const createReadingVoice = (play: PlayReading, reportFailure: (error: str
             summarize: false,
             onStart: events.start,
             onWord: events.word,
+            onClip: events.clip,
             onEnd: () => {
                 settle();
                 events.end();
