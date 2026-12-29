@@ -97,11 +97,11 @@
     },
     {
       "id": "companion",
-      "name": "Companion view",
-      "sources": ["packages/ui/src/components/chat/mascot/", "packages/ui/src/components/layout/ChatPresenceSwitch.tsx", "packages/ui/src/hooks/useMascotRoom.ts", "packages/ui/src/hooks/useMascotView.ts", "packages/ui/src/hooks/useMascotAct.ts", "packages/ui/src/lib/mascot/", "packages/ui/src/styles/mascot.css"],
-      "what": "A character stands beside the transcript and says the short version. Switching between Classic and Companion keeps the chat as it is.",
-      "reach": "The Classic and Companion switch in the chat's header, or its shortcut.",
-      "proof": "The character appears with the transcript unchanged, and is gone again in Classic. The draft survives both switches.",
+      "name": "Companion and Stage",
+      "sources": ["packages/ui/src/components/chat/mascot/", "packages/ui/src/components/chat/column/TranscriptCover.tsx", "packages/ui/src/components/chat/column/useStageTranscript.ts", "packages/ui/src/components/layout/ChatPresenceSwitch.tsx", "packages/ui/src/hooks/useStagePieces.ts", "packages/ui/src/hooks/useMascotRoom.ts", "packages/ui/src/hooks/useMascotView.ts", "packages/ui/src/hooks/useMascotAct.ts", "packages/ui/src/lib/mascot/", "packages/ui/src/styles/mascot.css"],
+      "what": "In Companion a character stands beside the transcript and says the short version. On Stage her scene fills the chat and the transcript slides over it on request. Switching keeps the chat as it is.",
+      "reach": "The Classic, Companion and Stage switch in the chat's header, or its shortcut.",
+      "proof": "The character appears with the transcript unchanged, and is gone again in Classic. On Stage the transcript opens and closes. The draft survives every switch.",
       "scenarios": [
         {
           "id": "switch-keeps-draft",
@@ -121,6 +121,32 @@
             {"do": "screenshot", "name": "companion"},
             {"do": "press", "key": "h", "mods": ["mod", "shift"]},
             {"do": "gone", "on": "chat.mascot"},
+            {"do": "editor", "equals": "Half a thought"}
+          ]
+        },
+        {
+          "id": "stage-transcript",
+          "kind": "path",
+          "title": "Stage opens and closes the transcript and keeps the draft",
+          "steps": [
+            {"do": "settings", "values": {"chatPresence": "classic", "defaultMascot": "claude"}},
+            {"do": "session.create", "as": "s", "title": "Stage switch"},
+            {"do": "session.send", "session": "s", "prompt": "conversation-list.spec fails about once in ten runs on CI. Can you find out why?"},
+            {"do": "open", "session": "s"},
+            {"do": "click", "on": "composer.editor"},
+            {"do": "type", "text": "Half a thought"},
+            {"do": "click", "on": "chat.view", "text": "Stage", "exact": true},
+            {"do": "see", "on": "chat.stage"},
+            {"do": "gone", "on": "chat.stageTranscriptClose"},
+            {"do": "screenshot", "name": "stage"},
+            {"do": "click", "on": "chat.stageTranscript"},
+            {"do": "see", "on": "chat.answer", "text": "relative to the real clock"},
+            {"do": "click", "on": "chat.stageTranscriptClose"},
+            {"do": "gone", "on": "chat.answer"},
+            {"do": "editor", "equals": "Half a thought"},
+            {"do": "click", "on": "chat.view", "text": "Classic", "exact": true},
+            {"do": "gone", "on": "chat.stage"},
+            {"do": "see", "on": "chat.answer", "text": "relative to the real clock"},
             {"do": "editor", "equals": "Half a thought"}
           ]
         }
