@@ -55,7 +55,7 @@ const composerInsets = createReaderChannel<ComposerInsets>('data-composer-inset-
     setPx(reader, '--chat-composer-tail-inset', insets?.tailInset ?? null);
 });
 
-interface FloatingPanelClearance {
+export interface FloatingPanelClearance {
     readonly clearance: number;
     readonly tailReserve: number;
 }
