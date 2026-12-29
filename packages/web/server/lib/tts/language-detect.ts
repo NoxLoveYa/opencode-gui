@@ -83,6 +83,7 @@ type StopwordLanguage = keyof typeof STOPWORDS;
 const LATIN_LANGUAGES: StopwordLanguage[] = ['en', 'de', 'fr', 'es', 'it', 'pt', 'pl', 'nl', 'cs', 'tr', 'sv',
   'da', 'et', 'fi', 'hr', 'hu', 'id', 'lt', 'lv', 'ro', 'sk', 'sl', 'vi'];
 const CYRILLIC_LANGUAGES: StopwordLanguage[] = ['uk', 'ru', 'bg'];
+const ENGLISH_LETTER_WORDS = new Set(['a', 'i']);
 
 const countMatches = (text: string, pattern: RegExp) => {
   const matches = text.match(pattern);
@@ -155,7 +156,7 @@ export function detectTextLanguage(text: string): DetectedTextLanguage {
     return { language: ruMarkers > 0 ? 'ru' : 'uk', script };
   }
 
-  const scores = scoreStopwords(words, LATIN_LANGUAGES);
+  const scores = scoreStopwords(words.filter((word) => !ENGLISH_LETTER_WORDS.has(word)), LATIN_LANGUAGES);
   const marked = pickByMarkers(source, LATIN_MARKERS);
   if (!marked && !Object.values(scores).some(Boolean) && /[іїєґ]/i.test(source)
     && words.filter(word => /[а-яіїєґ]/.test(word)).length >= 2) {
