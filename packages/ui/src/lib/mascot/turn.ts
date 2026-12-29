@@ -1,9 +1,10 @@
 import { isLeadProjection } from '@/lib/leadConversation';
 import { isStoppedTurnError, readErrorDetail } from '@/lib/messages/assistantError';
 import type { LatestReplyRecord } from '@/lib/messages/latestReply';
-import type { TextPart } from '@/lib/opencode/model';
+import { flattenAssistantTextParts } from '@/lib/messages/messageText';
+import type { TextPart, ToolPart } from '@/lib/opencode/model';
 import { scriptCards } from '@/lib/opencode/script-cards';
-import { renderedPage } from '@/lib/opencode/tools';
+import { isShownInPlace, renderedPage } from '@/lib/opencode/tools';
 import type { VoicePublications } from '@/lib/voice/conversationSpeech';
 
 export interface Turn {
@@ -59,19 +60,33 @@ export const latestText = ({ records }: Turn, published?: VoicePublications): Tu
     return null;
 };
 
+export const latestReply = ({ records }: Turn): { messageId: string; text: string } | null => {
+    const record = records.filter(({ info, parts }) => info.role === 'assistant' && parts.some(spokenPart)).at(-1);
+    return record ? { messageId: record.info.id, text: flattenAssistantTextParts(record.parts.filter(spokenPart)) } : null;
+};
+
 export const turnUsedTools = ({ records }: Turn): boolean =>
     records.some((record) => record.parts.some((part) => part.type === 'tool'));
 
-export const waitingPages = ({ records }: Turn): Array<{ id: string; title: string }> => records.flatMap((record) => (
-    record.parts.flatMap((part) => {
-        if (part.type !== 'tool') return [];
-        return (part.tool === 'execute' ? scriptCards(part) : [part]).flatMap((card) => {
-            const page = renderedPage(card.tool, card.state);
-            return page && (page.ask.kind === 'waiting' || page.ask.kind === 'later')
-                ? [{ id: card.callID, title: page.title }]
-                : [];
-        });
-    })
+export interface ShownCard {
+    messageId: string;
+    part: ToolPart;
+    title: string;
+    waiting: boolean;
+}
+
+const cardsOf = (part: ToolPart): readonly ToolPart[] => isShownInPlace(part.tool, part.state) ? [part] : scriptCards(part);
+
+export const shownCards = ({ records }: Turn): ShownCard[] => records.flatMap((record) => (
+    record.parts.flatMap((part) => part.type === 'tool' ? cardsOf(part).map((card) => {
+        const page = renderedPage(card.tool, card.state);
+        return {
+            messageId: record.info.id,
+            part: card,
+            title: page?.title ?? '',
+            waiting: page?.ask.kind === 'waiting' || page?.ask.kind === 'later',
+        };
+    }) : [])
 ));
 
 export const turnFailure = ({ records }: Turn): TurnFailure | null => {

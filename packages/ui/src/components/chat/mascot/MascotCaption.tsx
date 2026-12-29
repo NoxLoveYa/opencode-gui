@@ -76,11 +76,12 @@ const CaptionWords: React.FC<{ speech: SpeechSnapshot; beat: MascotBeat }> = ({ 
 
 export const MascotCaption: React.FC<{
     mascot: MascotId;
-    beat: MascotBeat;
+    beat: MascotBeat | null;
     speech: SpeechSnapshot;
     player: SpeechPlayer;
-    style: React.CSSProperties;
-}> = ({ mascot, beat, speech, player, style }) => {
+    style?: React.CSSProperties;
+    actions?: React.ReactNode;
+}> = ({ mascot, beat, speech, player, style, actions }) => {
     const { t } = useI18n();
     const voice = useUIStore((state) => state.mascotVoice);
     const setVoice = useUIStore((state) => state.setMascotVoice);
@@ -92,22 +93,27 @@ export const MascotCaption: React.FC<{
             <div className="flex min-h-6 flex-wrap items-center gap-x-1">
                 <span className="typography-ui-label font-semibold text-[var(--primary-text)]">{t(`mascot.name.${mascot}`)}</span>
                 <div className="mascot-caption__controls ms-auto flex items-center">
-                    <CaptionDots beats={speech.beats} beat={beat} onPick={player.replay} />
-                    <CaptionButton icon="restart" label={t('mascot.action.back')} onClick={player.back} />
-                    <CaptionButton
-                        icon={talking ? 'pause' : 'play'}
-                        label={t(talking ? 'mascot.action.pause' : speech.paused ? 'mascot.action.resume' : 'mascot.action.replay')}
-                        onClick={talking ? player.pause : player.resume}
-                    />
-                    <CaptionButton icon="arrow-right-s" label={t('mascot.action.skip')} disabled={!speech.playing && last} onClick={player.skip} />
+                    {beat ? (
+                        <>
+                            <CaptionDots beats={speech.beats} beat={beat} onPick={player.replay} />
+                            <CaptionButton icon="restart" label={t('mascot.action.back')} onClick={player.back} />
+                            <CaptionButton
+                                icon={talking ? 'pause' : 'play'}
+                                label={t(talking ? 'mascot.action.pause' : speech.paused ? 'mascot.action.resume' : 'mascot.action.replay')}
+                                onClick={talking ? player.pause : player.resume}
+                            />
+                            <CaptionButton icon="arrow-right-s" label={t('mascot.action.skip')} disabled={!speech.playing && last} onClick={player.skip} />
+                        </>
+                    ) : null}
                     <CaptionButton
                         icon={sound.icon}
                         label={t(sound.label)}
                         onClick={() => setVoice(!voice)}
                     />
                 </div>
+                {actions}
             </div>
-            <CaptionWords speech={speech} beat={beat} />
+            {beat ? <CaptionWords speech={speech} beat={beat} /> : null}
         </section>
     );
 };

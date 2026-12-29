@@ -8,7 +8,7 @@ import { laidOut } from './testing/laidOut';
 const directory = '/repo';
 const sessionID = 'ses_mascot';
 
-const withChat = async (run: (chat: { host: HTMLElement; show: (mode: 'classic' | 'companion') => Promise<void> }) => Promise<void>) => {
+const withChat = async (run: (chat: { host: HTMLElement; show: (mode: 'classic' | 'companion' | 'stage') => Promise<void> }) => Promise<void>) => {
     const dom = installDom(() => new Promise<Response>(() => {}));
     const { ParityProviders } = await import('@/components/chat/engine/native/testing/ParityProviders');
     const { ChatContainer } = await import('../ChatContainer');
@@ -73,5 +73,37 @@ test('switching to Companion and back keeps the transcript and the composer and 
     expect(host.querySelector('[data-mascot-layer]')).toBeNull();
     expect(column?.dataset.mascotRoom).toBeUndefined();
     expect(column?.style.getPropertyValue('--chat-side-room')).toBe('');
+    parts().forEach((part, at) => expect(part === before[at]).toBe(true));
+}));
+
+test('on Stage the same transcript waits out of reach, and opens and closes without being built again', () => withChat(async ({ host, show }) => {
+    const parts = () => ['[data-scrollbar="chat"]', '[data-composer-slot]'].map((part) => host.querySelector(part));
+    const before = parts();
+    const cover = () => host.querySelector<HTMLElement>('[data-transcript-cover]');
+    const state = () => [cover()?.dataset.transcriptCover, cover()?.inert ?? false];
+    const canvas = () => host.querySelector('canvas[data-mascot-canvas]');
+    const press = async (run: () => void) => { await act(async () => run()); };
+
+    await show('companion');
+    const drawn = canvas();
+    await show('stage');
+    expect(canvas() === drawn).toBe(true);
+    expect(state()).toEqual(['closed', true]);
+
+    await press(() => host.querySelector<HTMLElement>('[data-stage-transcript]')?.click());
+    expect(state()).toEqual(['open', false]);
+    await press(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(state()).toEqual(['closed', true]);
+
+    await press(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true })));
+    expect(state()).toEqual(['open', false]);
+    await press(() => host.querySelector<HTMLElement>('[data-transcript-close]')?.click());
+
+    const { requestMessageFocus } = await import('@/lib/router/messageFocus');
+    await press(() => requestMessageFocus(sessionID, 'msg_1'));
+    expect(state()).toEqual(['open', false]);
+
+    await show('classic');
+    expect(state()).toEqual(['', false]);
     parts().forEach((part, at) => expect(part === before[at]).toBe(true));
 }));

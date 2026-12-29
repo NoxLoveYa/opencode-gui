@@ -2,11 +2,27 @@ import React from 'react';
 import type { MascotAct, MascotId, MascotLayout, MascotMood, MascotView } from '@openchamber/mascots';
 
 import { importWithChunkRecovery } from '@/lib/chunkLoadRecovery';
+import { prefersReducedMotion } from '@/lib/layoutAnimation';
 import { registerMascotPrepare } from '@/lib/mascot/prepareMascot';
 import type { SpeechPlayer } from '@/lib/mascot/speechPlayer';
+import { onEachFrame } from '@/lib/timing/onEachFrame';
 
 const OFF: MascotLayout = { kind: 'off', width: 1, height: 1, scale: 1, x: 0, crown: 0 };
 const loadMascots = () => import('@openchamber/mascots');
+
+const GLIDE_MS = 420;
+
+const glides = (from: MascotLayout, to: MascotLayout): boolean => from.kind === 'stage' && to.kind === 'stage'
+    && from.width === to.width && from.height === to.height && (from.scale !== to.scale || from.crown !== to.crown);
+
+const between = (from: MascotLayout, to: MascotLayout, part: number): MascotLayout => {
+    const eased = part * part * (3 - 2 * part);
+    return {
+        ...to,
+        scale: from.scale + (to.scale - from.scale) * eased,
+        crown: from.crown + (to.crown - from.crown) * eased,
+    };
+};
 
 export type LoadMascots = () => Promise<Pick<Awaited<ReturnType<typeof loadMascots>>, 'createMascotView'>>;
 type MascotViewState = 'loading' | 'shown' | 'suspended' | 'failed';
@@ -66,7 +82,26 @@ export const useMascotView = (
         };
     }, [canvasRef, player, onArrive, load, wanted, attempt]);
 
-    React.useLayoutEffect(() => view?.setLayout(layout ?? OFF), [view, layout]);
+    const drawnRef = React.useRef(OFF);
+    React.useLayoutEffect(() => {
+        if (!view) return;
+        const draw = (next: MascotLayout) => {
+            drawnRef.current = next;
+            view.setLayout(next);
+        };
+        const from = drawnRef.current;
+        const to = layout ?? OFF;
+        if (prefersReducedMotion() || !glides(from, to)) {
+            draw(to);
+            return;
+        }
+        const startedAt = performance.now();
+        return onEachFrame(() => {
+            const part = Math.min(1, (performance.now() - startedAt) / GLIDE_MS);
+            draw(between(from, to, part));
+            return part < 1;
+        });
+    }, [view, layout]);
     React.useEffect(() => view?.cover(paused), [view, paused]);
     React.useEffect(() => view?.mood(mood), [view, mood]);
     React.useEffect(() => view?.act(act), [view, act]);

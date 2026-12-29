@@ -4,7 +4,7 @@ import { dockedHeight, mascotRoom, type RoomInput } from './mascotRoom';
 
 const REM = 16;
 const chat = (over: Partial<RoomInput> = {}): RoomInput => ({
-    width: 1364, height: 1160, column: 48 * REM, composerColumn: 48 * REM, rtl: false, draft: false, expanded: false, composerTop: null, panel: 0, ...over,
+    width: 1364, height: 1160, column: 48 * REM, composerColumn: 48 * REM, rtl: false, draft: false, expanded: false, composerTop: null, panel: 0, stage: null, ...over,
 });
 
 describe('the room a mascot gets in the chat', () => {

@@ -13,7 +13,7 @@ const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 const WIDE_LINE_BREAK = /(?<=[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef])\s*\n\s*(?=[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef])/g;
 const ENDS_A_PHRASE = /[.?!:。！？：؟۔…]$/u;
 
-export type BoardDraft = Pick<MascotBoardItem, 'kind' | 'title' | 'markdown'>;
+export type BoardDraft = Pick<MascotBoardItem, 'kind' | 'title' | 'markdown' | 'asks'>;
 
 export interface ReplyLine {
     text: string;
@@ -127,7 +127,9 @@ export const replyScript = (markdown: string, { complete, programQuestions }: Re
 
     const code = (node: Code, source: string) => {
         if (node.lang === 'openui-lang') {
-            script.questions.push(...programQuestions?.(node.value, node.meta) ?? []);
+            const asked = programQuestions?.(node.value, node.meta) ?? [];
+            script.questions.push(...asked);
+            show({ kind: 'questions', title: asked[0] || section, markdown: sourceOf(source, node), asks: true });
             return;
         }
         if (!node.value.trim()) return;

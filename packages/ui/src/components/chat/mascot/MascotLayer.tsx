@@ -7,19 +7,39 @@ import { useSpeechSnapshot } from '@/hooks/useColumnMascot';
 import { useMascotAct } from '@/hooks/useMascotAct';
 import { useMascotRoom } from '@/hooks/useMascotRoom';
 import { useMascotView, type LoadMascots } from '@/hooks/useMascotView';
+import { useStageBoard, useStageWork } from '@/hooks/useStagePieces';
 import { useI18n } from '@/lib/i18n';
+import { prefersReducedMotion } from '@/lib/layoutAnimation';
 import { dockedHeight, type MascotCaptionBox, type MascotFigure } from '@/lib/mascot/mascotRoom';
 import type { SpeechPlayer } from '@/lib/mascot/speechPlayer';
-import type { MascotScene } from '@/lib/mascot/types';
+import type { Turn } from '@/lib/mascot/turn';
+import type { ChatPresence, MascotScene } from '@/lib/mascot/types';
+import { afterDelay } from '@/lib/timing/afterDelay';
 import { MascotCaption } from './MascotCaption';
+import { StageFront, type StageTranscript } from './StageFront';
 
 export interface MascotPlace {
     draft: boolean;
     expanded: boolean;
     onScreen: boolean;
+    transcript: StageTranscript;
+    onStage: (onStage: boolean) => void;
+}
+
+interface MascotLayerProps extends MascotPlace {
+    presence: ChatPresence;
+    mascot: MascotId;
+    scene: MascotScene;
+    turn: Turn;
+    player: SpeechPlayer;
+    working: boolean;
+    sessionId: string | null;
+    directory: string | undefined;
+    load?: LoadMascots;
 }
 
 const SHELF_UNDER = 28;
+const COVER_MS = 420;
 const LIGHT_HINT = { claude: 0.16, astra: 0.07, whale: 0.08 } as const satisfies Record<MascotId, number>;
 
 const bottomOf = (bottom: number | 'composer') => bottom === 'composer' ? 'var(--mascot-dock)' : `${bottom}px`;
@@ -33,8 +53,17 @@ const figureStyle = ({ start, width, height, bottom }: MascotFigure): React.CSSP
 const captionStyle = ({ start, width, bottom, maxHeight }: MascotCaptionBox): React.CSSProperties =>
     ({ insetInlineStart: start, bottom: bottomOf(bottom), width, maxHeight });
 
-export const Companion: React.FC<MascotPlace & { mascot: MascotId; scene: MascotScene; player: SpeechPlayer; load?: LoadMascots }> = ({
-    mascot, scene, player, draft, expanded, onScreen, load,
+const useCovered = (open: boolean): boolean => {
+    const [covered, setCovered] = React.useState(open);
+    React.useEffect(() => {
+        if (open) return afterDelay(prefersReducedMotion() ? 0 : COVER_MS, () => setCovered(true));
+        setCovered(false);
+    }, [open]);
+    return open && covered;
+};
+
+export const MascotLayer: React.FC<MascotLayerProps> = ({
+    presence, mascot, scene, turn, player, working, sessionId, directory, draft, expanded, onScreen, transcript, onStage, load,
 }) => {
     const { t } = useI18n();
     const layerRef = React.useRef<HTMLDivElement>(null);
@@ -42,8 +71,23 @@ export const Companion: React.FC<MascotPlace & { mascot: MascotId; scene: Mascot
     const speech = useSpeechSnapshot(player);
     const { beat, playing } = speech;
     const said = beat && (playing || scene.beats.some((item) => item.id === beat.id)) ? beat : null;
-    const { room, panel } = useMascotRoom(layerRef, { draft, expanded, speaking: said !== null });
-    const { kind, figure, caption, shelf } = room;
+    const board = useStageBoard(scene, turn, speech, working);
+    const work = useStageWork(turn, working);
+    const { room, panel } = useMascotRoom(layerRef, {
+        draft,
+        expanded,
+        speaking: said !== null,
+        stage: presence === 'stage' ? { board: board.item !== null && !board.closed, list: work.list } : null,
+    });
+    const { kind, figure, caption, shelf, stage } = room;
+    const standsOnStage = kind === 'stage';
+    React.useLayoutEffect(() => {
+        if (!standsOnStage) return;
+        onStage(true);
+        return () => onStage(false);
+    }, [standsOnStage, onStage]);
+    const open = standsOnStage && transcript.open;
+    const covered = useCovered(open);
     const docked = dockedHeight(room, said !== null);
     const light = useThemeSystem().currentTheme.metadata.variant === 'light';
     const layout = React.useMemo(
@@ -57,11 +101,18 @@ export const Companion: React.FC<MascotPlace & { mascot: MascotId; scene: Mascot
         arrived,
     });
     const { state, retry } = useMascotView(canvasRef, {
-        mascot, layout, paused: !onScreen, mood: scene.mood, act, player, onArrive: setArrived, load,
+        mascot, layout, paused: !onScreen || covered, mood: scene.mood, act, player, onArrive: setArrived, load,
     });
 
     return (
-        <div ref={layerRef} data-mascot-layer={kind} className="mascot-layer" style={dockStyle(panel)}>
+        <div
+            ref={layerRef}
+            data-mascot-layer={kind}
+            data-mascot={mascot}
+            data-transcript={open ? 'open' : undefined}
+            className="mascot-layer"
+            style={{ ...dockStyle(panel), ...(standsOnStage && figure ? { width: figure.width } : {}) }}
+        >
             {shelf && docked > 0 ? (
                 <div className="mascot-shelf" style={{ insetInlineStart: shelf.start, width: shelf.width, height: docked + SHELF_UNDER }} />
             ) : null}
@@ -73,12 +124,37 @@ export const Companion: React.FC<MascotPlace & { mascot: MascotId; scene: Mascot
                 hidden={!figure || state === 'failed'}
                 style={figure ? figureStyle(figure) : undefined}
             />
-            {figure && state !== 'shown' ? (
-                <div role="status" data-mascot-status={state} className="mascot-status typography-meta" style={{ ...figureStyle(figure), height: undefined }}>
+            {figure && state !== 'shown' && !open ? (
+                <div
+                    role="status"
+                    data-mascot-status={state}
+                    className="mascot-status typography-meta"
+                    style={stage
+                        ? { insetInlineStart: stage.text.start, width: stage.text.width, bottom: '50%' }
+                        : { ...figureStyle(figure), height: undefined }}
+                >
                     {t(state === 'loading' ? 'mascot.status.loading' : state === 'failed' ? 'mascot.status.unavailable' : 'mascot.status.paused')}
                     {state === 'failed' ? (
                         <Button type="button" variant="ghost" size="xs" onClick={retry}>{t('chat.container.sessionLoadError.retry')}</Button>
                     ) : null}
+                </div>
+            ) : null}
+            {stage && !draft ? (
+                <div className="contents" data-scene={state === 'failed' ? undefined : ''}>
+                    <StageFront
+                        mascot={mascot}
+                        beat={said}
+                        speech={speech}
+                        player={player}
+                        turn={turn}
+                        board={board}
+                        work={work}
+                        room={stage}
+                        working={working}
+                        sessionId={sessionId}
+                        directory={directory}
+                        transcript={transcript}
+                    />
                 </div>
             ) : null}
             {said && caption ? (

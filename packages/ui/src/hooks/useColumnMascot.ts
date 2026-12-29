@@ -16,7 +16,7 @@ import { resolveMascot } from '@/lib/mascot/resolveMascot';
 import type { UiBlockReader } from '@/lib/mascot/scene';
 import { createSceneDirector, EMPTY_SCENE } from '@/lib/mascot/sceneDirector';
 import { createSpeechPlayer, type SpeechPlayer, type SpeechSnapshot } from '@/lib/mascot/speechPlayer';
-import { currentTurn } from '@/lib/mascot/turn';
+import { currentTurn, type Turn } from '@/lib/mascot/turn';
 import type { ChatPresence, MascotScene } from '@/lib/mascot/types';
 import { useMascotVoiceOwner } from '@/lib/mascot/voiceOwner';
 import type { LatestReplyRecord } from '@/lib/messages/latestReply';
@@ -47,6 +47,7 @@ interface ColumnMascot {
     presence: ChatPresence;
     mascot: MascotId | null;
     scene: MascotScene;
+    turn: Turn;
     player: SpeechPlayer;
 }
 
@@ -118,9 +119,10 @@ export const useColumnMascot = ({
         return parts?.length && !isLeadProjection(record.info) ? { ...record, parts } : record;
     }), [records, liveParts]);
 
-    const holdsBlocks = React.useMemo(() => director !== null && currentTurn(live).records.some((record) => (
+    const turn = React.useMemo(() => currentTurn(live), [live]);
+    const holdsBlocks = React.useMemo(() => director !== null && turn.records.some((record) => (
         record.parts.some((part) => part.type === 'text' && mayHoldUiBlock(part.text))
-    )), [director, live]);
+    )), [director, turn]);
     const blocks = useUiBlockReader(holdsBlocks, directory);
     const lines = React.useMemo(() => mascotLines(t), [t]);
 
@@ -161,7 +163,7 @@ export const useColumnMascot = ({
         if (director && ready) player.load(scene.beats);
     }, [player, director, ready, scene]);
 
-    return { presence, mascot, scene, player };
+    return { presence, mascot, scene, turn, player };
 };
 
 export const useSpeechSnapshot = (player: SpeechPlayer): SpeechSnapshot =>

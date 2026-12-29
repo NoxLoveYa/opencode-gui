@@ -1,4 +1,3 @@
-import { VOICE_PROVIDER_LABEL_KEYS } from '@/lib/voice/providerLabel';
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -6,13 +5,13 @@ import { Icon } from '@/components/icon/Icon';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n';
 import { useChatSurfaceMode } from '@/components/chat/useChatSurfaceMode';
-import { useMessageTTS } from '@/hooks/useMessageTTS';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { imageExportActionKey, useImageExportTarget } from '../imageExportTarget';
 import type { MessageExtraAction } from './messageBodyProps';
 import { AssistantCopyButton } from './AssistantCopyButton';
 import { CopyMessageLinkButton } from './CopyMessageLinkButton';
 import { MessageExtraActionButtons } from './MessageExtraActionButtons';
+import { ReadAloudButton } from './ReadAloudButton';
 
 interface AssistantMessageActionButtonsProps {
     hasCopyableText: boolean;
@@ -45,9 +44,7 @@ export const AssistantMessageActionButtons = React.memo(({
     const chatSurfaceMode = useChatSurfaceMode();
     const imageExportTarget = useImageExportTarget();
     const imageLabel = t(imageExportActionKey(imageExportTarget));
-    const { isPlaying: isTTSPlaying, play: playTTS, stop: stopTTS } = useMessageTTS(ttsReadingKey);
     const showMessageTTSButtons = useConfigStore((state) => state.showMessageTTSButtons);
-    const voiceProvider = useConfigStore((state) => state.voiceProvider);
     const [isSharing, setIsSharing] = React.useState(false);
     const [isTransferringReview, setIsTransferringReview] = React.useState(false);
 
@@ -85,30 +82,6 @@ export const AssistantMessageActionButtons = React.memo(({
             }
         },
         [hasCopyableText, isTransferringReview, reviewTransferAction]
-    );
-
-    const readAloudTooltip = React.useMemo(() => {
-        if (isTTSPlaying) {
-            return t('chat.messageBody.tts.stopSpeaking');
-        }
-        return t('chat.messageBody.tts.readAloudWithProvider', { provider: t(VOICE_PROVIDER_LABEL_KEYS[voiceProvider]) });
-    }, [isTTSPlaying, t, voiceProvider]);
-
-    const handleTTSClick = React.useCallback(
-        (event: React.MouseEvent<HTMLButtonElement>) => {
-            event.stopPropagation();
-            event.preventDefault();
-
-            if (isTTSPlaying) {
-                stopTTS();
-                return;
-            }
-
-            if (ttsText.trim()) {
-                void playTTS(ttsText);
-            }
-        },
-        [isTTSPlaying, playTTS, stopTTS, ttsText]
     );
 
     return (
@@ -172,25 +145,7 @@ export const AssistantMessageActionButtons = React.memo(({
                 <TooltipContent sideOffset={6}>{isSharing && imageExportTarget === 'file' ? t('chat.messageBody.actions.savingImage') : imageLabel}</TooltipContent>
             </Tooltip> : null}
             {chatSurfaceMode !== 'mini-chat' && showMessageTTSButtons && hasCopyableText && (
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className={cn(
-                                'h-6 w-6',
-                                isTTSPlaying && 'text-[var(--primary-text)]'
-                            )}
-                            aria-label={isTTSPlaying ? t('chat.messageBody.tts.stopSpeaking') : t('chat.messageBody.tts.readAloud')}
-                            onPointerDown={(event) => event.stopPropagation()}
-                            onClick={handleTTSClick}
-                        >
-                            <Icon name="volume-up" className={cn('h-3 w-3', isTTSPlaying && 'text-[var(--primary-text)]')} />
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent sideOffset={6}>{readAloudTooltip}</TooltipContent>
-                </Tooltip>
+                <ReadAloudButton text={ttsText} readingKey={ttsReadingKey} />
             )}
             {chatSurfaceMode !== 'mini-chat' ? <MessageExtraActionButtons actions={extraActions} /> : null}
         </>

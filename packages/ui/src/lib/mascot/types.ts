@@ -6,9 +6,10 @@ export type DefaultMascot = MascotId | 'none';
 export interface MascotBoardItem {
   id: string;
   messageId: string;
-  kind: 'code' | 'table' | 'list' | 'image' | 'diagram';
+  kind: 'code' | 'table' | 'list' | 'image' | 'diagram' | 'questions' | 'page' | 'error';
   title: string;
   markdown: string;
+  asks?: true;
 }
 
 export interface MascotBeat {

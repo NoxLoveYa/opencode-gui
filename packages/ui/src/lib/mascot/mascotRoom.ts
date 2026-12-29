@@ -1,5 +1,7 @@
 import type { MascotLayout } from '@openchamber/mascots';
 
+import { stageFits, stageRoom, type StageInput, type StageRoom } from './stageRoom';
+
 export interface RoomInput {
     width: number;
     height: number;
@@ -10,6 +12,7 @@ export interface RoomInput {
     expanded: boolean;
     composerTop: number | null;
     panel: number;
+    stage: Pick<StageInput, 'scene' | 'board' | 'list'> | null;
 }
 
 export interface MascotFigure {
@@ -28,11 +31,12 @@ export interface MascotCaptionBox {
 }
 
 export interface MascotRoom {
-    kind: 'stand' | 'bust' | 'caption' | 'none';
+    kind: 'stage' | 'stand' | 'bust' | 'caption' | 'none';
     sideRoom: number;
     figure: MascotFigure | null;
     caption: MascotCaptionBox | null;
     shelf: { start: number; width: number } | null;
+    stage?: StageRoom;
 }
 
 export const NO_ROOM: MascotRoom = { kind: 'none', sideRoom: 0, figure: null, caption: null, shelf: null };
@@ -134,12 +138,26 @@ const bust = ({ width, height, column, rtl, draft, composerTop }: RoomInput): Ma
     };
 };
 
+const onStage = (input: RoomInput, stage: NonNullable<RoomInput['stage']>): MascotRoom => {
+    const { width, height } = input;
+    const room = stageRoom({ ...input, ...stage, textStart: composerStart(width, input.column) });
+    return {
+        kind: 'stage',
+        sideRoom: 0,
+        figure: { start: 0, width: stage.scene, height, bottom: 0, layout: room.layout },
+        caption: null,
+        shelf: null,
+        stage: room,
+    };
+};
+
 export const mascotRoom = (input: RoomInput): MascotRoom => {
     const { width, height, draft, expanded, composerTop } = input;
     if (expanded || width <= 0 || height <= 0) return NO_ROOM;
     const column = Math.min(width, input.column);
     const fitted = { ...input, column };
     const docked = { ...input, column: Math.min(width, input.composerColumn) };
+    if (input.stage && stageFits(input)) return onStage(docked, input.stage);
     const start = Math.max((width - column) / 2, Math.min(width - column - COLUMN_GAP, STAND_LEFT_TARGET));
     if (start >= STAND_LEFT && height >= STAND_HEIGHT) return stand(fitted, start);
     if (draft) {

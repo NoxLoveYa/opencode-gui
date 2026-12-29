@@ -48,7 +48,7 @@ const shouldIgnoreChatNavigationForFocus = (activeElement: Element | null, scrol
     return !scrollContainer?.contains(activeElement);
 };
 
-const hasBlockingChatOverlay = (): boolean => {
+export const hasBlockingChatOverlay = (): boolean => {
     const {
         isAboutDialogOpen,
         isCommandPaletteOpen,

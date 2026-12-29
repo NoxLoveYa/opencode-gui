@@ -22,6 +22,8 @@ import { ChatSearchBar } from './search/ChatSearchBar';
 import { WorkStatusPanel } from './work-status/WorkStatusPanel';
 import { TimelineDialog } from './TimelineDialog';
 import { MascotColumn } from './mascot/MascotColumn';
+import { TranscriptCover } from './column/TranscriptCover';
+import { useRevealingController, useStageGestures, useStageTranscript } from './column/useStageTranscript';
 import { FormDockModeContext, resolveFormDockMode, resolveFormsInChat } from './formsInChat';
 import { ChatColumnProviders } from './column/ChatColumnProviders';
 import { ChatViewport } from './column/ChatViewport';
@@ -268,9 +270,16 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
         requestMessageFocus(currentSessionId, messageId);
         return true;
     };
+    const stage = useStageTranscript({
+        sessionId: currentSessionId,
+        draft: draftOpen,
+        searching: chatSearch.open,
+        selecting: messageSelectionActive,
+        closeSearch: closeChatSearch,
+    });
     const {
         subagentHistory,
-        timelineController,
+        timelineController: columnTimeline,
         controllerLoadHistoryUntilMessage,
         resumeToLatestInstant,
         showLoadOlderButton,
@@ -297,6 +306,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
         activeTurnChangeRef,
         loadHistoryUntilMessageRef,
     });
+    const timelineController = useRevealingController(columnTimeline, stage.show);
     const {
         chatQuoteHighlights,
         loadQuoteSource,
@@ -327,6 +337,10 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
         currentSessionId,
         timelineController,
         scrollRef,
+    });
+    const previousTurn = () => void navigation.scrollByTurnOffset(-1, { resumePastEnd: false });
+    useStageGestures({
+        rootRef: chatRootRef, scrollRef, active: active && stage.on && !draftOpen, open: stage.open, show: stage.show, hide: stage.hide, previousTurn,
     });
     const { authSessionExpired, spaceStopped, isSessionHydrating, retrySessionLoad } = useColumnSessionLoad({
         active,
@@ -388,8 +402,12 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
     const formsInChat = resolveFormsInChat({
         questionsInChat,
         pinned,
-        transcriptShown: sessionPlaceholder === undefined && !isDesktopExpandedInput,
+        transcriptShown: sessionPlaceholder === undefined && !isDesktopExpandedInput && !stage.on,
     });
+
+    const loadNotice = isSessionHydrating && (spaceStopped || sessionMessageLoadState.status === 'error') && Boolean(sessionPlaceholder);
+    const coverState = !stage.on || draftLayoutVisible ? undefined : loadNotice ? 'notice' : stage.open ? 'open' : 'closed';
+    const covered = coverState === 'closed';
 
     const sessionSurface = (
         <ChatViewport
@@ -482,9 +500,11 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                             onReveal={revealPinnedMessage}
                         />
                     ) : null}
-                    <LivePartsVisible.Provider value={visible}>
-                        <PauseClock paused={!onScreen}>{sessionSurface}</PauseClock>
-                    </LivePartsVisible.Provider>
+                    <TranscriptCover state={coverState} onClose={stage.hide}>
+                        <LivePartsVisible.Provider value={visible}>
+                            <PauseClock paused={!onScreen || covered}>{sessionSurface}</PauseClock>
+                        </LivePartsVisible.Provider>
+                    </TranscriptCover>
                     {chatSearch.open && currentSessionId && messageSearchEnabled ? (
                         <div className="pointer-events-none absolute inset-e-3 top-2 z-20">
                             <ChatSearchBar
@@ -505,6 +525,8 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                             onScreen={onScreen}
                             draft={draftLayoutVisible}
                             expanded={isDesktopExpandedInput}
+                            transcript={{ open: stage.open || loadNotice, show: stage.show }}
+                            onStage={stage.onStage}
                             sessionId={currentSessionId}
                             directory={effectiveSessionDirectory}
                             ready={hasRenderableSessionSnapshot && sessionMessageLoadState.status === 'ready'}
@@ -517,7 +539,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                             forms={sessionForms}
                         />
                     ) : null}
-                    <FormDockModeContext.Provider value={resolveFormDockMode(formsInChat, showScrollButton)}>
+                    <FormDockModeContext.Provider value={resolveFormDockMode(formsInChat, showScrollButton && !covered)}>
                     <ConversationProvider allowed={!pinned && !messageSelectionActive && !blocked}>
                     <ComposerSlot
                         attachComposerSlot={attachComposerSlot}
@@ -527,10 +549,10 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                         useCompactDraftLayout={useCompactDraftLayout}
                         draftPresentationExiting={draftPresentationExiting}
                         showRiders={!draftLayoutVisible && !isDesktopExpandedInput && sessionMessages.length > 0}
-                        showScrollToBottom={timelineController.showScrollToBottom}
+                        showScrollToBottom={timelineController.showScrollToBottom && !covered}
                         sessionIsWorking={sessionIsWorking}
                         onResumeToLatest={navigation.resumeToLatest}
-                        userOwnsScroll={userOwnsScroll}
+                        userOwnsScroll={userOwnsScroll && !covered}
                         onStatusOverlayNode={onStatusOverlayNode}
                         promptReadOnly={promptReadOnly}
                         messageSelectionActive={messageSelectionActive}
