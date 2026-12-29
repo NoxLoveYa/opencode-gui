@@ -34,6 +34,7 @@ const { beat, words, word, playing, paused } = useSpeechSnapshot(player);
 - `mascotRoom.ts` decides from the measured column: standing beside the text, a bust docked on the composer, the caption alone, or nothing. `hooks/useMascotRoom.ts` measures and applies it.
 - Standing, the text column slides aside by `--chat-side-room` inside its own free space. Its width never changes, so no line wraps differently. Anything that computes a position from the chat's width must subtract that variable.
 - Docked, her height is reserved through the composer's floating-panel clearance and stays the same while she is silent. Over an open question she sits on the panel, or steps out when too little of the chat would be left.
+- Drawing also stops while the desktop window is minimized or hidden (`hooks/useWindowShown.ts`). The window keeps background throttling off, so the page itself still calls itself visible.
 - `hooks/useMascotView.ts` loads the 3D package on the first switch and disposes of the view on unmount. `hooks/useMascotAct.ts` picks the pose; the greeting waits until the entrance has ended.
 - A theme with its own background gets a blurred card behind the docked mascot (`--mascot-shelf`, set in `lib/theme/themeLook.ts`), since text would otherwise show through.
 

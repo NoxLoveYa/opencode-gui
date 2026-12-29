@@ -19,6 +19,7 @@ test('she draws on one canvas in every view, says so when 3D is refused, comes b
     const { MascotLayer } = await import('./MascotLayer');
     const restoreLayout = laidOut({ clientWidth: 1364, clientHeight: 1160 });
     const drawn: Array<{ canvas: HTMLCanvasElement; disposed: number }> = [];
+    let covered = false;
     let refused = true;
     const load = async () => ({
         createMascotView: (canvas: HTMLCanvasElement): MascotView => {
@@ -26,7 +27,8 @@ test('she draws on one canvas in every view, says so when 3D is refused, comes b
             const entry = { canvas, disposed: 0 };
             drawn.push(entry);
             return {
-                want: ignore, prepare: ignore, setLayout: ignore, cover: ignore, mood: ignore, act: ignore, look: ignore,
+                want: ignore, prepare: ignore, setLayout: ignore, mood: ignore, act: ignore, look: ignore,
+                cover: (on: boolean) => { covered = on; },
                 dispose: () => { entry.disposed += 1; },
             };
         },
@@ -64,6 +66,14 @@ test('she draws on one canvas in every view, says so when 3D is refused, comes b
         expect(host.querySelector('[data-mascot-layer="stage"]')).not.toBeNull();
         await show(false);
         expect(drawn.map(({ canvas, disposed }) => [canvas === host.querySelector('canvas'), disposed])).toEqual([[true, 0]]);
+
+        const windowShown = async (detail: boolean) => act(async () => {
+            window.dispatchEvent(new CustomEvent('openchamber:window-visibility', { detail }));
+        });
+        await windowShown(false);
+        expect(covered).toBe(true);
+        await windowShown(true);
+        expect(covered).toBe(false);
 
         await act(async () => root.render(null));
         expect(drawn.map(({ disposed }) => disposed)).toEqual([1]);

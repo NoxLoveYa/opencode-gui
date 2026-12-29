@@ -9,6 +9,7 @@ import { useMascotRoom } from '@/hooks/useMascotRoom';
 import { useMascotView, type LoadMascots } from '@/hooks/useMascotView';
 import { useStageBoard, useStageWork } from '@/hooks/useStagePieces';
 import { useSceneMark, useStagePresence, useTranscriptCovers } from '@/hooks/useStageScene';
+import { useWindowShown } from '@/hooks/useWindowShown';
 import { useI18n } from '@/lib/i18n';
 import { dockedHeight, type MascotCaptionBox, type MascotFigure } from '@/lib/mascot/mascotRoom';
 import type { SpeechPlayer } from '@/lib/mascot/speechPlayer';
@@ -88,8 +89,9 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
     const boardShown = standsOnStage && board.item !== null && !board.closed;
     const pointsAway = direction === 'rtl' && (wanted === 'present' || (wanted === 'ask' && boardShown));
     const act = pointsAway ? 'heart' : wanted;
+    const windowShown = useWindowShown();
     const { state, retry } = useMascotView(canvasRef, {
-        mascot, layout, paused: !onScreen || covered, mood: scene.mood, act, player, onArrive: setArrived, load,
+        mascot, layout, paused: !onScreen || covered || !windowShown, mood: scene.mood, act, player, onArrive: setArrived, load,
     });
 
     const inScene = standsOnStage && !open && (state === 'loading' || state === 'shown');
