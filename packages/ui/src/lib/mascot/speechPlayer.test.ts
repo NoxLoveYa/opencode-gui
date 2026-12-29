@@ -48,6 +48,17 @@ describe('speech queue', () => {
         expect(now()).toBe('new');
     });
 
+    test('goes from a replayed older line straight to what is new', () => {
+        const { player, run, now } = createPlayer();
+        player.load([beat('a'), beat('b')]);
+        run(20_000);
+        player.replay('a');
+        player.load([beat('new')]);
+        expect(now()).toBe('a');
+        run(3_000);
+        expect(now()).toBe('new');
+    });
+
     test('does not say a beat again when the same scene is loaded again', () => {
         const { player, run } = createPlayer();
         player.load([beat('a')]);

@@ -55,6 +55,7 @@ const { beat, words, word, playing, paused } = useSpeechSnapshot(player);
 - She only says the agent's own words, shortened by rules, plus the fixed lines in `mascot.i18n.ts`. No model call, no prompt change.
 - Only text of the turn after the last delivered user message counts. Text followed by a tool call is work narration (two lines, no board). The last text is the reply (up to six lines, code, tables, diagrams, images and long lists on the board).
 - A streaming sentence is said once it is complete. A said beat is never rewritten.
+- Lines of a new turn replace the unsaid ones. She finishes her sentence and says the new ones, also when she was replaying an older line.
 - What is on screen when a session is opened, shown again, or brought back by an undo is `recalled`: replayable, never read out. Pending questions, permissions and retries are still said.
 - Subagent sessions are silent. A lead projection's unpublished text is not said, as in conversation mode.
 - Permissions are named by kind only. Token-like strings and addresses are removed from every line. Nothing she says is logged or stored.

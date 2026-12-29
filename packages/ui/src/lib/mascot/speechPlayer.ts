@@ -83,6 +83,7 @@ export const createSpeechPlayer = ({
     let mouthSeconds = 0;
 
     const said = new Set<string>();
+    let loaded = new Map<string, MascotBeat>();
     const listeners = new Set<() => void>();
     let snapshot: SpeechSnapshot = { beats, index, beat: null, words, word, playing, paused };
 
@@ -125,8 +126,14 @@ export const createSpeechPlayer = ({
         spokenMs = words.reduce((total, item) => total + item.ms + item.pause, 0);
     };
 
+    const following = () => {
+        const current = beats[index];
+        const unsaid = current && !loaded.has(current.id) ? beats.findIndex((beat) => !said.has(beat.id)) : -1;
+        return unsaid > index ? unsaid : index + 1;
+    };
+
     const prepareNext = () => {
-        const next = beats[index + 1];
+        const next = beats[following()];
         if (audible && next) voice?.prepare?.(next);
     };
 
@@ -228,11 +235,12 @@ export const createSpeechPlayer = ({
         if (resting) {
             clock += ms;
             const rest = voice && !voiceFailed ? BETWEEN_VOICED_MS : BETWEEN_BEATS_MS;
-            const item = beats[index + 1]?.boardId;
+            const next = following();
+            const item = beats[next]?.boardId;
             if (clock < rest + (item && item !== beat.boardId ? NEXT_ITEM_MS : 0)) return;
             resting = false;
-            if (index < beats.length - 1) {
-                go(index + 1);
+            if (next < beats.length) {
+                go(next);
                 return;
             }
             playing = false;
@@ -265,6 +273,7 @@ export const createSpeechPlayer = ({
     const load = (next: readonly MascotBeat[]) => {
         const before = beats;
         const incoming = new Map(next.map((beat) => [beat.id, beat]));
+        loaded = incoming;
         const currentId = beats[index]?.id;
         const history = beats.filter((beat) => said.has(beat.id)).map((beat) => {
             const latest = incoming.get(beat.id);
