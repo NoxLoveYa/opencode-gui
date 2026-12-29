@@ -12,7 +12,15 @@ import { smooth } from './springs';
 const { sin, min, max, PI } = Math;
 const clamp = (v: number, a: number, b: number) => min(b, max(a, v));
 const NEAR_FACE: HoldName[] = ['chin', 'cheek', 'wave'];
+const ENERGETIC: MascotAct[] = ['hello', 'happy'];
+const GESTURE = 1.6;
+const TURNING = 0.12;
+const HELD_SINCE = 2;
+const SETTLE = 0.6;
+const SETTLE_STEP = 0.05;
 const SIDES = [['left', 1, 0], ['right', -1, 1.9]] as const;
+
+export type Motion = 'settling' | 'lively' | 'calm' | 'resting';
 
 export interface Scene {
   x: number;
@@ -60,12 +68,20 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
   let weightAt = 5;
   let glance = [0, 0];
   let glanceAt = 1;
+  let lookNow: Look = 'reader';
   let away = 0;
   let awayAt = 4;
   let first = true;
+  let held = '';
+  let settling = 0;
   const drift = { left: new THREE.Vector3(), right: new THREE.Vector3() };
   const from = new THREE.Vector3();
   const offset = new THREE.Vector3();
+
+  const posed = ({ x, targets, near, bust }: Scene) => {
+    const { board, reader } = targets;
+    return [act, x, near, bust, board.x, board.y, reader.y, reader.z].map((v) => typeof v === 'number' ? v.toFixed(3) : v).join(' ');
+  };
 
   return {
     mascot,
@@ -83,25 +99,43 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
     settle() {
       first = true;
     },
-    update(dt: number, scene: Scene) {
-      time += dt;
-      since += dt;
+    update(dt: number, scene: Scene): Motion {
+      const still = !scene.moves;
       const a: Act = (scene.near && NEAR_ACTS.get(act)) || ACTS[act];
-      const calm = scene.moves ? 1 : 0.25;
+      if (still) {
+        const pose = posed(scene);
+        since = HELD_SINCE;
+        if (pose === held && !first) {
+          const changed = face.update(dt, { act, since, pose: a, look: lookNow, mouth: scene.mouth, talking: scene.talking });
+          if (settling <= 0) return changed ? 'lively' : 'resting';
+          physics.step(SETTLE_STEP);
+          settling -= SETTLE_STEP;
+          return settling > 0 ? 'settling' : 'lively';
+        }
+        held = pose;
+        first = true;
+        settling = SETTLE;
+        for (const arm of Object.values(arms)) arm.snap();
+      } else {
+        held = '';
+        time += dt;
+        since += dt;
+      }
+      const follow = (spring: ReturnType<typeof smooth>, target: number, w?: number) => still ? spring.set(target) : spring.to(target, dt, w);
 
       if (time > weightAt) {
         weightTo = -weightTo;
         weightAt = time + 5 + Math.random() * 5;
       }
-      const weight = s.weight.to(weightTo * calm, dt);
+      const weight = follow(s.weight, weightTo);
       const breath = sin(time * 1.65);
       const breathLate = sin(time * 1.65 - 0.5);
-      const x = s.place.to(scene.x, dt);
+      const x = follow(s.place, scene.x);
       const moving = clamp((scene.x - x) * 6, -1, 1);
-      const turn = s.turn.to((a.turn ?? 0) + moving * 0.3, dt);
+      const turn = follow(s.turn, (a.turn ?? 0) + moving * 0.3);
       const spin = scene.spin;
       const bounceTo = act === 'happy' && since < 0.62 ? 0.024 * Math.abs(sin((since / 0.62) * PI * 2)) : 0;
-      const bounce = s.bounce.to(bounceTo * calm, dt, 26);
+      const bounce = follow(s.bounce, bounceTo, 26);
 
       for (const name of character.humanoidNames) {
         const bone = bones[name];
@@ -117,10 +151,10 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
       set('rightUpperLeg', 0, 0, -weight * 0.03);
 
       const lean = a.lean ?? [0, 0, 0];
-      const lx = s.leanX.to(lean[0], dt);
-      const ly = s.leanY.to(lean[1], dt);
-      const lz = s.leanZ.to(lean[2], dt);
-      const slow = sin(time * 0.43) * 0.012 * calm;
+      const lx = follow(s.leanX, lean[0]);
+      const ly = follow(s.leanY, lean[1]);
+      const lz = follow(s.leanZ, lean[2]);
+      const slow = sin(time * 0.43) * 0.012;
       set('spine', lx * 0.5 + 0.004 * breath, turn * 0.12 + ly * 0.4, -weight * 0.022 + lz * 0.5 + slow);
       set('chest', lx * 0.3 - 0.008 * breath, turn * 0.1 + ly * 0.35, -weight * 0.008 + lz * 0.3);
       set('upperChest', lx * 0.2 - 0.008 * breath, turn * 0.06 + ly * 0.25, lz * 0.2);
@@ -137,6 +171,7 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
         away = time + 0.7 + Math.random() * 0.5;
         awayAt = time + 6 + Math.random() * 6;
       }
+      lookNow = look;
       const target = scene.targets[look];
       bones.head.getWorldPosition(from);
       from.y += 0.075;
@@ -152,18 +187,18 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
         glanceAt = time + 0.8 + Math.random() * 2.2;
       }
       const drifting = look === 'reader' && time < away ? 1 : 0;
-      const yawNow = s.yaw.to(yaw * 0.9 + drifting * 0.07 + 0.02 * sin(time * 0.61), dt);
-      const pitchNow = s.pitch.to(pitch * 0.85 + drifting * 0.03 + 0.012 * sin(time * 0.83), dt);
-      const rollNow = s.roll.to((a.tilt?.[1] ?? 0) + 0.018 * sin(time * 0.52) - weight * 0.012, dt);
+      const yawNow = follow(s.yaw, yaw * 0.9 + drifting * 0.07 + 0.02 * sin(time * 0.61));
+      const pitchNow = follow(s.pitch, pitch * 0.85 + drifting * 0.03 + 0.012 * sin(time * 0.83));
+      const rollNow = follow(s.roll, (a.tilt?.[1] ?? 0) + 0.018 * sin(time * 0.52) - weight * 0.012);
       const down = a.tilt?.[0] ?? 0;
       set('neck', (pitchNow + down) * 0.35, yawNow * 0.35, rollNow * 0.4);
       set('head', (pitchNow + down) * 0.65, yawNow * 0.65, rollNow * 0.6);
-      const ex = s.eyeX.to(clamp((yaw + drifting * 0.35 - yawNow) * 0.22 + glance[0], -0.06, 0.06), dt);
-      const ey = s.eyeY.to(clamp((pitch - pitchNow) * (pitch > 0.25 ? 0.7 : 0.16) + glance[1], -0.03, 0.062), dt);
+      const ex = follow(s.eyeX, clamp((yaw + drifting * 0.35 - yawNow) * 0.22 + glance[0], -0.06, 0.06));
+      const ey = follow(s.eyeY, clamp((pitch - pitchNow) * (pitch > 0.25 ? 0.7 : 0.16) + glance[1], -0.03, 0.062));
       set('leftEye', ey, ex, 0);
       set('rightEye', ey, ex, 0);
 
-      const talk = s.talk.to(scene.talking ? 1 : 0, dt);
+      const talk = follow(s.talk, scene.talking ? 1 : 0);
       const omega = a.pace ?? 8;
       const holds: { left: HoldName; right: HoldName } = scene.bust
         ? { left: 'foldedOver', right: NEAR_FACE.includes(a.right) ? a.right : 'foldedUnder' }
@@ -174,7 +209,7 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
         if (name === 'down') d.add(offset.set(air.down[0] * sign, air.down[1], air.down[2]));
         if (name === 'foldedOver' || name === 'foldedUnder' || name === 'across') d.add(offset.set(0, air.fold[1], air.fold[2]));
         if (name === 'talkLow' || name === 'talkHigh' || name === 'present') {
-          const k = talk * (name === 'present' ? 0.35 : 1) * calm;
+          const k = talk * (name === 'present' ? 0.35 : 1);
           d.x += sign * k * 0.022 * sin(time * 2.1 + phase);
           d.y += k * 0.022 * sin(time * 2.9 + phase * 1.3);
           d.z += k * 0.018 * sin(time * 1.7 + phase);
@@ -185,12 +220,12 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
           d.x += writing * (0.03 - 0.055 * line) * sign * -1 + writing * 0.004 * sin(time * 19);
           d.y += writing * 0.004 * sin(time * 23) + (1 - writing) * 0.03;
         }
-        if (name === 'wave') d.x += sign * 0.045 * sin(time * 8.5) * calm;
+        if (name === 'wave') d.x += sign * 0.045 * sin(time * 8.5);
         arms[side].update(HOLDS[name], d, first ? 60 : omega, dt);
       }
-      if (act === 'hello') bones.rightHand.rotation.z += 0.22 * sin(time * 8.5 - 0.5) * calm;
+      if (act === 'hello') bones.rightHand.rotation.z += 0.22 * sin(time * 8.5 - 0.5);
 
-      book.show(s.book.to(a.book && !scene.bust ? 1 : 0, dt));
+      book.show(follow(s.book, a.book && !scene.bust ? 1 : 0));
       root.updateMatrixWorld(true);
 
       if (first) {
@@ -200,6 +235,10 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
       physics.step(dt);
 
       face.update(dt, { act, since, pose: a, look, mouth: scene.mouth, talking: scene.talking });
+      if (still) return 'settling';
+      const walking = Math.abs(scene.x - x) > 0.003 || spin !== 0;
+      const turning = Math.abs(yaw * 0.9 + drifting * 0.07 - yawNow) > TURNING;
+      return walking || turning || since < GESTURE || ENERGETIC.includes(act) ? 'lively' : 'calm';
     },
     dispose() {
       book.dispose();

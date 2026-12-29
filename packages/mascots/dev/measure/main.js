@@ -1,4 +1,4 @@
-import { frames, keep, objects, reset, scissored } from './probes';
+import { drawn, frames, keep, objects, reset, scissored } from './probes';
 import { createMascotView } from '../../src/index';
 import { canvasFor, IDS, LAYOUTS, main, post, sleep, until } from '../shared/page';
 
@@ -16,9 +16,10 @@ const check = (name, ok, detail = '') => {
 function mount(layout = LAYOUTS.stage, canvas = canvasFor(layout)) {
   const seen = [];
   let moves = true;
+  let talking = true;
   const view = createMascotView(canvas, {
     moves: () => moves,
-    mouth: () => ({ visemes: { aa: 0.4 }, talking: true }),
+    mouth: () => ({ visemes: { aa: talking ? 0.4 : 0 }, talking }),
     onStatus: (status) => seen.push({ ...status, at: performance.now() }),
   });
   view.setLayout(layout);
@@ -34,6 +35,9 @@ function mount(layout = LAYOUTS.stage, canvas = canvasFor(layout)) {
     seen,
     still(on) {
       moves = !on;
+    },
+    quiet() {
+      talking = false;
     },
     wait,
     async show(id) {
@@ -73,8 +77,7 @@ const browser = async () => {
 };
 
 async function swapLength() {
-  await sleep(100);
-  await until('the swap to end', () => performance.now() - (scissored.at(-1) ?? 0) > 200, 20_000);
+  await until('the swap to end', () => performance.now() - (scissored.at(-1) ?? Infinity) > 300, 20_000);
 }
 
 async function loading() {
@@ -128,6 +131,31 @@ async function frameTimes() {
       await sleep(100);
     }
   }
+}
+
+async function pacing() {
+  const one = mount();
+  await one.show('claude');
+  await sleep(4000);
+  const perSecond = async (seconds) => {
+    const from = drawn.count;
+    await sleep(seconds * 1000);
+    return (drawn.count - from) / seconds;
+  };
+  const speaking = await perSecond(2);
+  one.quiet();
+  await sleep(3000);
+  const idle = await perSecond(3);
+  one.view.act('explain');
+  const woken = await perSecond(1);
+  one.still(true);
+  await sleep(2500);
+  const still = await perSecond(6);
+  await check('draws at full rate while speaking', speaking > 45 && speaking < 95, `${speaking.toFixed(1)} a second`);
+  await check('draws about 30 times a second while idle', idle > 20 && idle < 40, `${idle.toFixed(1)} a second`);
+  await check('is back at full rate for a gesture', woken > 45, `${woken.toFixed(1)} in the first second`);
+  await check('draws only blinks with reduced motion', still < 12, `${still.toFixed(1)} a second`);
+  one.release();
 }
 
 async function behaviour() {
@@ -276,6 +304,7 @@ main(async () => {
     await loading();
     await swapping();
     await frameTimes();
+    await pacing();
     await behaviour();
     await leaks();
   } finally {

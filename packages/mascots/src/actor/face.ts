@@ -1,6 +1,7 @@
 import type { Character } from '../character/character';
 import { CLOSES, FACES, MOUTHS, type Act, type Face, type Look, type Visemes } from './acts';
 
+const SEEN = 0.004;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 interface Moment {
@@ -14,6 +15,7 @@ interface Moment {
 
 export function createFace(character: Character) {
   let lids = -1.5;
+  let lidsBefore = lids;
   const face: Partial<Record<Face, number>> = {};
   const mouth = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
 
@@ -28,8 +30,10 @@ export function createFace(character: Character) {
     coverChange() {
       if (lids < -0.4) lids = -0.05;
     },
-    update(dt: number, { act, since, pose, look, mouth: heard, talking }: Moment) {
+    update(dt: number, { act, since, pose, look, mouth: heard, talking }: Moment): boolean {
       const shut = blink(dt);
+      let moved = lids > 0 || lids < lidsBefore;
+      lidsBefore = lids;
       const speakOver = talking ? 0.45 : 1;
       let closes = 1;
       for (const name of FACES) {
@@ -43,15 +47,19 @@ export function createFace(character: Character) {
         const before = face[name] ?? to;
         const weight = before + (to - before) * (1 - Math.exp(-dt * 9));
         face[name] = weight;
+        moved ||= Math.abs(to - weight) > SEEN;
         closes += weight * (CLOSES[name] - 1);
         character.setExpression(name, weight);
       }
       const lid = (face.happy ?? 0) > 0.6 ? 0 : shut * Math.max(0, closes);
       character.setExpression('blink', Math.max(lid, look === 'book' ? 0.44 : look === 'down' ? 0.55 : 0));
       for (const viseme of MOUTHS) {
-        mouth[viseme] += ((heard[viseme] ?? 0) - mouth[viseme]) * (1 - Math.exp(-dt * 24));
+        const gap = (heard[viseme] ?? 0) - mouth[viseme];
+        moved ||= Math.abs(gap) > SEEN;
+        mouth[viseme] += gap * (1 - Math.exp(-dt * 24));
         character.setExpression(viseme, mouth[viseme]);
       }
+      return moved;
     },
   };
 }

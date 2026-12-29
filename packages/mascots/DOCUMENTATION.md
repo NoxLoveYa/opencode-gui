@@ -17,6 +17,10 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 - `dispose` closes the graphics context only if the canvas has left the document by the next tick, so that React strict mode can reuse a mounted canvas. Do not reuse a canvas that was removed.
 - `createMascotView` throws when the browser refuses WebGL.
 
+## Frame rate
+
+`src/view/pace.ts` decides which display frames are drawn. While she speaks, a swap runs, a gesture is under way, or the pointer, layout or mood changed in the last moments, it is about 60 a second (50 to 90, whatever divides the display's rate). When she only waits it is about 30. A call that changes something brings the full rate back on the next display frame. The solver keeps its own fixed step at any rate.
+
 ## Layout of the package
 
 - `src/view` owns the canvas, camera, loop and swap.
@@ -41,7 +45,7 @@ The source folder is the one that holds `characters/`. It defaults to `mascot-ch
 
 Raise `FORMAT_VERSION` in `src/baked/format.ts` when the file layout changes.
 
-If the source changes the solver, copy the change into `src/physics`. The data and the solver must match.
+If the source changes the solver, copy the change into `src/physics`. The data and the solver must match. `core/search.js` is ours: it looks for possible contacts again only after something moved 6 mm, because the search was half of the solver's time while she stands still. The contacts themselves are still solved in every step. Keep it, and its calls in `solver.js`, `body-contacts.js` and `layer-contacts.js`, when copying.
 
 Collision points and skin weights are stored as 64-bit floats. Some skirt and apron contacts turn on very small differences: with 32-bit floats the whale's apron swung out sideways while presenting. The distance fields are 8-bit, about 0.14 mm per step.
 
@@ -52,7 +56,7 @@ These need a graphics card and a Chromium. Pictures and reports land in `dev/out
 ```sh
 bun run compare   # idle, talking, presenting and the swap, beside the mockup
 bun run acts      # every act and mood, beside the mockup
-bun run measure   # load, swap and frame times, leaks and view behaviour
+bun run measure   # load, swap and frame times, frame rates, leaks and view behaviour
 bun run test      # the baked files decode and drive the solver
 ```
 
@@ -61,7 +65,7 @@ bun run test      # the baked files decode and drive the solver
 ## The view's inputs
 
 - `MascotLayout`: every length is in CSS pixels of the canvas. `scale` is pixels per metre where she stands, `x` her distance from the left, `home` her place while the board is empty, `crown` the top of her hair from the top, `board` the middle of what she presents, `hint` how strongly her world shows behind her in Companion (0.2 by default; a light page needs less, or a dark world reads as a smudge).
-- `moves()` is read every frame; return false for reduced motion. `mouth(dt)` is pulled once per frame, only while she is drawn.
+- `moves()` is read every frame; return false for reduced motion. She then stands still, gestures and moods cut to their new pose, and a picture is drawn only for a blink, the mouth or a change. `mouth(dt)` is pulled once per frame, only while she is drawn.
 - `want(id)` swaps, `want(null)` lets her leave, `prepare(id)` fetches her files ahead of a likely swap.
 - `cover(true)` stops drawing while something opaque lies over the canvas. `look(x, y)` takes -1 to 1 on each axis.
 - `createMascotView` throws when the browser refuses WebGL.

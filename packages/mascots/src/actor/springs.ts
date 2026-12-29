@@ -5,6 +5,7 @@ export function smooth(omega: number) {
     set(v: number) {
       value = v;
       rate = 0;
+      return v;
     },
     to(target: number, dt: number, w = omega) {
       const steps = Math.max(1, Math.ceil(dt * 120));

@@ -4,13 +4,15 @@ import { createPlaceLight } from '../character/materials';
 import { createWorld } from '../world/world';
 import { createCameraRig, type Shot } from './camera';
 import { createCast } from './cast';
+import { createPace } from './pace';
 
 const MOST_PIXELS = 5.2e6;
-const SLOW = 21;
 const LONGEST = 0.05;
 const LONGEST_SPOKEN = 0.1;
 const HINT = 0.2;
 const LEAST_HINT = 0.001;
+const AFTER_WORDS = 700;
+const AFTER_CHANGE = 1300;
 
 const SILENT: ReturnType<MascotViewOptions['mouth']> = { visemes: {}, talking: false };
 const loudness = ({ visemes, talking }: typeof SILENT) => (talking ? Math.min(1, Object.values(visemes).reduce((a, b) => a + b, 0)) : 0);
@@ -25,7 +27,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
 
   let layout: MascotLayout = { kind: 'off', width: 1, height: 1, scale: 700, x: 0, crown: 0 };
   let clock = 0;
-  let last = 0;
+  let stale = true;
   let slow = 0;
   let heard = SILENT;
   let shot: Shot | null = null;
@@ -49,14 +51,15 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
     layout: () => layout,
     shot: () => shot ?? project(0),
     onStatus,
-    onChange: () => sync(),
+    onChange: () => {
+      stale = true;
+      sync();
+    },
   });
 
-  function render(dt: number, animate: boolean) {
-    const p = project(dt);
-    if (animate) cast.advance(dt);
+  function paint(p: Shot, dt: number) {
+    stale = false;
     world.backdrop.visible = layout.kind !== 'bust';
-    if (animate) world.update(dt, moves(), loudness(heard));
     if (world.backdrop.visible) {
       const at = cast.at();
       world.draw(renderer, {
@@ -70,25 +73,57 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
         camX: p.ox,
         camY: p.oy,
         hint: layout.kind === 'companion' ? Math.max(LEAST_HINT, layout.hint ?? HINT) : 0,
-      }, dt);
+      }, moves() ? dt : Infinity);
     }
-    cast.animate(dt, clock, heard.visemes, heard.talking);
     cast.draw();
   }
 
-  function frame(now: number) {
-    const real = last ? (now - last) / 1000 : 0.016;
-    last = now;
-    const dt = Math.min(LONGEST, Math.max(0.001, real));
+  function render(dt: number, animate: boolean) {
+    const p = project(dt);
+    if (animate) {
+      cast.advance(dt);
+      world.update(moves() ? dt : Infinity, moves(), loudness(heard));
+    }
+    cast.animate(dt, clock, heard.visemes, heard.talking);
+    paint(p, dt);
+  }
+
+  function move(dt: number) {
     clock += dt;
+    if (heard.talking) pace.lively(AFTER_WORDS);
+    if (cast.changing()) pace.lively(AFTER_CHANGE);
+    const p = project(dt);
+    cast.advance(dt);
+    world.update(dt, true, loudness(heard));
+    if (cast.animate(dt, clock, heard.visemes, heard.talking) === 'lively') pace.lively(AFTER_WORDS / 2);
+    paint(p, dt);
+  }
+
+  function hold(dt: number) {
+    const p = project(dt);
+    const motion = cast.animate(dt, clock, heard.visemes, heard.talking);
+    if (motion !== 'resting') pace.lively(AFTER_WORDS / 2);
+    if (motion === 'settling') return;
+    const swapped = cast.advance(dt);
+    world.update(Infinity, false, 0);
+    if (stale || swapped || motion !== 'resting') paint(p, dt);
+  }
+
+  function frame(real: number, late: boolean) {
+    const dt = Math.min(LONGEST, Math.max(0.001, real));
     heard = cast.drawn() ? mouth(Math.min(LONGEST_SPOKEN, Math.max(0, real))) : SILENT;
-    render(dt, true);
-    slow = real * 1000 > SLOW && real < 0.2 ? slow + 1 : Math.max(0, slow - 2);
+    if (moves()) {
+      stale = true;
+      move(dt);
+    } else hold(dt);
+    slow = late && real < 0.2 ? slow + 1 : Math.max(0, slow - 2);
     if (slow > 45) {
       slow = 0;
       world.ease();
     }
   }
+
+  const pace = createPace(frame);
 
   const visible = () => !disposed && !lost && !covered && layout.kind !== 'off' && !document.hidden;
 
@@ -97,8 +132,9 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
     const should = visible() && cast.busy();
     if (should === running) return;
     running = should;
-    last = 0;
-    renderer.setAnimationLoop(should ? frame : null);
+    stale = true;
+    pace.lively(AFTER_CHANGE);
+    pace.run(should);
     if (!should && !lost && !cast.busy()) {
       renderer.setRenderTarget(null);
       renderer.clear();
@@ -149,6 +185,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
     want(id) {
       if (disposed) return;
       cast.want(id);
+      pace.lively(AFTER_CHANGE);
       sync();
     },
     prepare(id) {
@@ -158,6 +195,8 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
       if (disposed) return;
       const before = layout;
       layout = { ...next };
+      stale = true;
+      pace.lively(AFTER_CHANGE);
       const resized = layout.kind !== 'off' && (fit() || before.kind === 'off');
       const moved = before.kind !== layout.kind && layout.kind !== 'off';
       if (layout.kind !== 'off') project(0);
@@ -172,17 +211,21 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
     },
     mood(mood) {
       world.mood(mood);
+      stale = true;
+      pace.lively(AFTER_CHANGE);
     },
     act(act) {
       cast.play(act);
+      pace.lively(AFTER_CHANGE);
     },
     look(x, y) {
       cameraRig.look(x, y);
+      if (moves()) pace.lively(AFTER_CHANGE);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      renderer.setAnimationLoop(null);
+      pace.run(false);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
       document.removeEventListener('visibilitychange', sync);

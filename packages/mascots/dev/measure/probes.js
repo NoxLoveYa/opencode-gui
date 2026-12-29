@@ -35,6 +35,14 @@ gl.enable = function watched(capability) {
   return enable.call(this, capability);
 };
 
+export const drawn = { count: 0, frame: 0 };
+const draw = gl.drawElements;
+gl.drawElements = function watched(...args) {
+  if (drawn.frame !== frames.count) drawn.count++;
+  drawn.frame = frames.count;
+  return draw.apply(this, args);
+};
+
 export const frames = { count: 0, cpu: [], gap: [], gpu: [], gl: null };
 const request = window.requestAnimationFrame.bind(window);
 let previous = 0;

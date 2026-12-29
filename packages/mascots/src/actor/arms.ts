@@ -51,6 +51,10 @@ export function createArm(character: Character, side: 'left' | 'right') {
   let twistNow = 0;
 
   return {
+    snap() {
+      held = false;
+      for (const rate of Object.values(speed)) rate.set(0, 0, 0);
+    },
     update(hold: Hold, drift: THREE.Vector3, omega: number, dt: number) {
       goal.wrist.copy(mirror(hold.wrist, s)).add(drift);
       for (const k of AIMS) goal[k].copy(mirror(hold[k], s)).normalize();

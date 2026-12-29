@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MascotAct, MascotId, MascotLayout, MascotStatus } from '../../index';
 import type { Look, Visemes } from '../actor/acts';
-import { createActor, type Actor } from '../actor/actor';
+import { createActor, type Actor, type Motion } from '../actor/actor';
 import { assembleMascot } from '../character/assemble';
 import type { PlaceLight } from '../character/materials';
 import { createStock } from '../baked/load';
@@ -14,6 +14,7 @@ const SWAP = 1.45;
 const LEAVE = 0.7;
 const QUIET = 0.3;
 const FULL_REACH = 1.7;
+const STRONGEST: Motion[] = ['settling', 'lively', 'calm', 'resting'];
 const ease = (t: number) => {
   const k = Math.min(1, Math.max(0, t));
   return k * k * (3 - 2 * k);
@@ -209,6 +210,7 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
   return {
     scene,
     drawn: () => actor !== null || leaving !== null,
+    changing: () => change !== null,
     busy: () => actor !== null || leaving !== null || glow.mesh.visible,
     at: () => actor?.root.position.x ?? null,
     want(id: MascotId | null) {
@@ -250,10 +252,12 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       asked = performance.now();
       reportSettled();
     },
-    advance(dt: number) {
-      change?.(dt);
+    advance(dt: number): boolean {
+      const running = change;
+      running?.(dt);
+      return running !== null;
     },
-    animate(dt: number, clock: number, mouth: Visemes, talking: boolean) {
+    animate(dt: number, clock: number, mouth: Visemes, talking: boolean): Motion {
       const p = shot();
       const { kind, board, width, height } = layout();
       const reach = Math.min(1, width / p.scale / FULL_REACH);
@@ -263,7 +267,7 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       line.uniforms.uReach.value = reach;
       glow.mesh.scale.setScalar(kind === 'bust' ? reach : 1);
       glow.mesh.position.set(p.x, kind === 'bust' ? p.eye + (p.ay - height * 0.55) / p.scale : 0.95, 0);
-      if (!actor && !leaving?.actor) return;
+      if (!actor && !leaving?.actor) return moves() ? 'calm' : 'resting';
       const at = (actor ?? leaving?.actor)?.root.position.x ?? p.x;
       targets.reader.copy(camera.position);
       if (board) targets.board.set((board.x - p.ax) / p.scale, p.eye + (p.ay - board.y) / p.scale, 0.75);
@@ -273,8 +277,8 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       targets.up.set(at - 0.62, 1.86, 1.1);
       targets.down.set(at, 0.9, 0.8);
       const frame = { x: p.x, spin, targets, mouth, talking, moves: moves(), near: kind !== 'stage', bust: kind === 'bust' };
-      actor?.update(dt, frame);
-      leaving?.actor?.update(dt, frame);
+      const motions = [actor?.update(dt, frame), leaving?.actor?.update(dt, frame)];
+      return STRONGEST.find((motion) => motions.includes(motion)) ?? 'resting';
     },
     draw() {
       if (!leaving) {
