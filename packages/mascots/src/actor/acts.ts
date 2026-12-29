@@ -3,7 +3,7 @@ import type { HoldName } from './holds';
 
 export type Look = 'reader' | 'board' | 'list' | 'book' | 'up' | 'down';
 export type Face = 'happy' | 'relaxed' | 'smile' | 'bright' | 'concern';
-export type Visemes = ReturnType<MascotViewOptions['mouth']>['shapes'];
+export type Visemes = ReturnType<MascotViewOptions['mouth']>['visemes'];
 
 export interface Act {
   left: HoldName;

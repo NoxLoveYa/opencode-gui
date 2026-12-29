@@ -10,8 +10,7 @@ const SLOW = 21;
 const LONGEST = 0.05;
 const LONGEST_SPOKEN = 0.1;
 
-const hear = ({ 'shapes': visemes, talking }: ReturnType<MascotViewOptions['mouth']>) => ({ visemes, talking });
-const SILENT = hear({ 'shapes': {}, talking: false });
+const SILENT: ReturnType<MascotViewOptions['mouth']> = { visemes: {}, talking: false };
 const loudness = ({ visemes, talking }: typeof SILENT) => (talking ? Math.min(1, Object.values(visemes).reduce((a, b) => a + b, 0)) : 0);
 
 export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onStatus }: MascotViewOptions): MascotView {
@@ -80,7 +79,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
     last = now;
     const dt = Math.min(LONGEST, Math.max(0.001, real));
     clock += dt;
-    heard = cast.drawn() ? hear(mouth(Math.min(LONGEST_SPOKEN, Math.max(0, real)))) : SILENT;
+    heard = cast.drawn() ? mouth(Math.min(LONGEST_SPOKEN, Math.max(0, real))) : SILENT;
     render(dt, true);
     slow = real * 1000 > SLOW && real < 0.2 ? slow + 1 : Math.max(0, slow - 2);
     if (slow > 45) {

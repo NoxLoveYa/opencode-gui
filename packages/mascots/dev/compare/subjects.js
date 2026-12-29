@@ -3,7 +3,7 @@ import { createMascotView } from '../../src/index';
 import { canvasFor, until } from '../shared/page';
 import { pump, restart } from './clock';
 
-const QUIET = { 'shapes': {}, talking: false };
+const QUIET = { visemes: {}, talking: false };
 
 export function createSubject(kind, layout, { moves = () => true, step } = {}) {
   const canvas = canvasFor(layout);
@@ -27,7 +27,7 @@ export function createSubject(kind, layout, { moves = () => true, step } = {}) {
       act: (name) => view.act(name),
       mood: (name) => view.mood(name),
       pump(frames, mouth = QUIET) {
-        pump(frames, () => view.speak(mouth['shapes'], mouth.talking));
+        pump(frames, () => view.speak(mouth.visemes, mouth.talking));
       },
       release() {
         view.setLayout({ ...layout, kind: 'off' });

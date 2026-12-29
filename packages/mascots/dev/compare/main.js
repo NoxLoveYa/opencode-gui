@@ -3,7 +3,7 @@ import { BOARDS, copy, IDS, LAYOUTS, main, post, sheet } from '../shared/page';
 import { difference } from './diff';
 import { createSubject } from './subjects';
 
-const TALK = { 'shapes': { aa: 0.7, ih: 0.1 }, talking: true };
+const TALK = { visemes: { aa: 0.7, ih: 0.1 }, talking: true };
 const POSES = [
   { name: 'idle', act: 'idle', frames: 180 },
   { name: 'talking', act: 'talk', frames: 90, mouth: TALK, mood: 'answering' },

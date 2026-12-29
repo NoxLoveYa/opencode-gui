@@ -5,7 +5,7 @@ import { BOARDS, copy, IDS, LAYOUTS, main, post, sheet } from '../shared/page';
 
 const ACTS = ['idle', 'wait', 'hello', 'listen', 'think', 'work', 'talk', 'talkBoth', 'explain', 'heart', 'present', 'ask', 'worry', 'happy'];
 const MOODS = ['idle', 'thinking', 'working', 'asking', 'permission', 'error', 'answering', 'done'];
-const MOUTH = { 'shapes': { oh: 0.8 }, talking: true };
+const MOUTH = { visemes: { oh: 0.8 }, talking: true };
 
 async function pictures(kind, id, layout, list, apply) {
   const subject = createSubject(kind, { ...LAYOUTS[layout], board: BOARDS[layout] });

@@ -6,7 +6,7 @@ export type MascotAct =
 
 export type MascotMood = 'idle' | 'thinking' | 'working' | 'asking' | 'permission' | 'error' | 'answering' | 'done';
 
-export type MouthShapes = Partial<Record<'aa' | 'ih' | 'ou' | 'ee' | 'oh', number>>;
+export type Visemes = Partial<Record<'aa' | 'ih' | 'ou' | 'ee' | 'oh', number>>;
 
 export interface MascotLayout {
   kind: 'off' | 'companion' | 'bust' | 'stage';
@@ -36,7 +36,7 @@ export interface MascotViewOptions {
   /** Read every frame. False when the user asks for reduced motion. */
   moves: () => boolean;
   /** Pulled once per frame, only while she is drawn. */
-  mouth: (dt: number) => { shapes: MouthShapes; talking: boolean };
+  mouth: (dt: number) => { visemes: Visemes; talking: boolean };
   onStatus: (status: MascotStatus) => void;
 }
 

@@ -18,7 +18,7 @@ function mount(layout = LAYOUTS.stage, canvas = canvasFor(layout)) {
   let moves = true;
   const view = createMascotView(canvas, {
     moves: () => moves,
-    mouth: () => ({ 'shapes': { aa: 0.4 }, talking: true }),
+    mouth: () => ({ visemes: { aa: 0.4 }, talking: true }),
     onStatus: (status) => seen.push({ ...status, at: performance.now() }),
   });
   view.setLayout(layout);

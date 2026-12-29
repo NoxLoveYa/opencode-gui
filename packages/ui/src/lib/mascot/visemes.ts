@@ -1,10 +1,10 @@
 import type { MascotViewOptions } from '@openchamber/mascots';
 
 export type MouthFrame = ReturnType<MascotViewOptions['mouth']>;
-type Visemes = MouthFrame['shapes'];
+type Visemes = MouthFrame['visemes'];
 type Vowel = keyof Visemes;
 
-export const mouthFrame = (visemes: Visemes, talking: boolean): MouthFrame => ({ shapes: visemes, talking });
+export const mouthFrame = (visemes: Visemes, talking: boolean): MouthFrame => ({ visemes, talking });
 
 const LETTERS = new Map<string, readonly [Vowel, number]>([
     ['a', ['aa', 0.75]], ['e', ['ee', 0.6]], ['i', ['ih', 0.65]], ['y', ['ih', 0.5]], ['o', ['oh', 0.75]],
