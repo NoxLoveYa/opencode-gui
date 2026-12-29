@@ -24,6 +24,7 @@ mock.module("@/components/ui", () => ({
 import { opencodeClient } from "@/lib/opencode/client"
 import { ChildStoreManager } from "../child-store"
 import { resetGlobalBlockingRequests } from "../global-blocking-requests"
+import * as serverEventTurn from "../server-event-turn"
 import {
   applyGlobalSessionStatusSnapshot,
   replaceGlobalSessionStatusById,
@@ -37,6 +38,8 @@ import { turnEndTracker } from "@/lib/sounds/turnEnd"
 import { getRuntimeKey } from "@/lib/runtime-switch"
 import { useGlobalSessionsStore } from "@/stores/useGlobalSessionsStore"
 import { usePermissionStore } from "@/stores/permissionStore"
+
+spyOn(serverEventTurn, "noteServerEvents").mockImplementation(() => {})
 
 const setSessionMode = (mode: "ask" | "auto") => { sessionMode = mode }
 const { applyControlStreamOnlyEvent, createEventRoutingIndex, handleDirectoryEvents, handleEvent, setExternallyViewedSession } = await import("../sync-context")

@@ -76,7 +76,7 @@ test('a same-version bundle is stale when a source it is built from changed', ()
       'web/opencode-server/wildcard-match.mjs',
       'web/opencode-server/server.mjs',
       'web/server/lib/system-ca.ts',
-      'web/server/lib/shared/object-guards.ts',
+      'web/server/lib/opencode/atomic-write.ts',
       'web/opencode-server/added-source.mjs',
     ]) {
       assert.equal(currentAfterEditing(name), false, `${name} changed`);
