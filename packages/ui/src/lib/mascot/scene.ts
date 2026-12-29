@@ -1,6 +1,6 @@
 import type { MascotAct, MascotMood } from '@openchamber/mascots';
 
-import { mayHoldUiBlock } from '@/components/chat/uiBlocks/taggedBlocks';
+import { fenceReplyUiBlocks, mayHoldUiBlock } from '@/components/chat/uiBlocks/taggedBlocks';
 import type { LatestReplyRecord } from '@/lib/messages/latestReply';
 import type { FormRequest, PermissionRequest, SessionStatus } from '@/lib/opencode/model';
 import type { VoicePublications } from '@/lib/voice/conversationSpeech';
@@ -23,7 +23,7 @@ type MascotTold = Pick<MascotScene, 'beats' | 'board'>;
 const NOTHING_TOLD: MascotTold = { beats: [], board: [] };
 
 export interface UiBlockReader {
-    fence: (text: string) => string;
+    cards: (text: string) => string;
     questions: (code: string, meta: string | null | undefined) => string[];
 }
 
@@ -112,7 +112,8 @@ const workingMood = ({ records }: Turn): MascotMood => {
 const spoken = (input: SceneInput, turn: Turn, reply: TurnText, mood: MascotMood): MascotTold => {
     if (!input.blocks && mayHoldUiBlock(reply.text)) return NOTHING_TOLD;
     const readReply = input.read ?? createReplyReader();
-    const script: ReplyScript = readReply(input.blocks?.fence(reply.text) ?? reply.text, {
+    const text = reply.cardOnly ? input.blocks?.cards(reply.text) ?? reply.text : fenceReplyUiBlocks(reply.text);
+    const script: ReplyScript = readReply(text, {
         complete: reply.complete,
         programQuestions: input.blocks?.questions,
     });

@@ -66,9 +66,9 @@ const loadBlockQuestions = async () => {
 const keepSilent = () => undefined;
 
 const useUiBlockReader = (needed: boolean, directory: string | undefined): UiBlockReader | undefined => {
-    const fence = useLeadReplyBlocks(needed, directory);
+    const cards = useLeadReplyBlocks(needed, directory);
     const questions = useOnDemandValue(needed, loadBlockQuestions, keepSilent);
-    return React.useMemo(() => fence && questions ? { fence, questions } : undefined, [fence, questions]);
+    return React.useMemo(() => cards && questions ? { cards, questions } : undefined, [cards, questions]);
 };
 
 const useVoiceUnlock = (wanted: boolean): boolean => {

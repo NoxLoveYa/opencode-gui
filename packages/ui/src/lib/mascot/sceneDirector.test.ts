@@ -78,6 +78,17 @@ describe('what she says about a session', () => {
         expect(scene.beats.at(-1)?.text).toBe(lines.rest);
     });
 
+    test('keeps the words, code and diagrams around a question block, and waits for the whole block', () => {
+        const question = '```openui-lang\nroot = Stack([card])\ncard = Card("Which one?", [Button("A")])\n```';
+        const blocks = { cards: () => question, questions: () => ['Which one?'] };
+        const director = listening();
+        const early = director({ ...busy(`Here is the plan.\n\n${question.slice(0, 50)}`), blocks });
+        expect(early).toMatchObject({ beats: [{ text: 'Here is the plan.' }], board: [] });
+        const scene = director({ ...done(`Here is the plan.\n\n${question}\n\n\`\`\`mermaid\nflowchart LR\n\`\`\``), blocks });
+        expect(said(scene)).toEqual(['Here is the plan.', 'Which one?']);
+        expect(scene.board.map((item) => item.kind)).toEqual(['questions', 'diagram']);
+    });
+
     test('does not read a half-written table as prose', () => {
         const director = listening();
         expect(said(director(busy('Timings follow.\n\n| name | ms |')))).toEqual(['Timings follow.']);

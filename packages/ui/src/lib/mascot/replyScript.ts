@@ -134,8 +134,9 @@ const readBlocks = (
         }
     };
 
-    const code = (node: Code, source: string) => {
+    const code = (node: Code, source: string, sealed: boolean) => {
         if (node.lang === 'openui-lang') {
+            if (!sealed) return;
             const asked = programQuestions?.(node.value, node.meta) ?? [];
             script.questions.push(...asked);
             show({ kind: 'questions', title: asked[0] || section, markdown: sourceOf(source, node), asks: true });
@@ -163,7 +164,7 @@ const readBlocks = (
             const after = markdown.slice(node.position?.end.offset ?? markdown.length);
             paragraph(node, markdown, complete || !last || /\n[ \t]*\n/.test(after));
         } else if (node.type === 'code') {
-            code(node, markdown);
+            code(node, markdown, complete || !last);
         } else if (node.type === 'list') {
             list(node, complete || !last);
         } else if (node.type === 'blockquote') {
