@@ -85,6 +85,7 @@ export const captionWords = (text: string): CaptionWord[] => {
 
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
     [/\b(?:https?|wss?|ssh|git|postgres(?:ql)?|mongodb(?:\+srv)?|redis):\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?。！？]/gi, '…'],
+    [/(?<![\w.])(?:localhost(?=:\d)|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?(?![\w.]*\d)/gi, '…'],
     [/\bBearer\s+[\w.~+/=-]{8,}/gi, '…'],
     [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '…'],
     [/\b(?:sk|pk|rk|ghp|gho|ghu|ghs|github_pat|glpat|xox[abprs]|npm|hf)[-_][A-Za-z0-9_*-]{6,}/g, '…'],
