@@ -4,6 +4,7 @@ import { useConfigStore } from '@/stores/useConfigStore';
 import { useMessageTTS } from '@/hooks/useMessageTTS';
 import { useAutoReadAloud } from '@/hooks/useAutoReadAloud';
 import { findLatestCompletedReply } from '@/lib/messages/latestReply';
+import { useMascotVoiceOwner } from '@/lib/mascot/voiceOwner';
 import type { Conversation } from '@/lib/voice/conversation';
 
 export const useColumnAutoReadAloud = ({
@@ -31,6 +32,7 @@ export const useColumnAutoReadAloud = ({
     );
     const autoReadAloudEnabled = useConfigStore((state) => state.autoReadAloudEnabled);
     const { play: playAutoReadAloud } = useMessageTTS(latestCompletedReply?.messageId);
+    const mascotReadsReplies = useMascotVoiceOwner((state) => state.readsReplies);
     const sessionIsActive = sessionIsWorking
         || sessionStatusType === 'busy'
         || sessionStatusType === 'retry';
@@ -41,7 +43,7 @@ export const useColumnAutoReadAloud = ({
         reply: latestCompletedReply,
         history: sessionMessages,
         olderCompletedReplyIds,
-        enabled: autoReadAloudEnabled && !pinned && !conversation,
+        enabled: autoReadAloudEnabled && !pinned && !conversation && !mascotReadsReplies,
         play: playAutoReadAloud,
     });
 };

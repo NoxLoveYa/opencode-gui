@@ -21,6 +21,7 @@ export interface MascotBeat {
   text: string;
   act: MascotAct;
   boardId?: string;
+  recalled?: true;
 }
 
 export interface MascotScene {

@@ -1,0 +1,125 @@
+import { describe, expect, test } from 'bun:test';
+
+import { createSpeechPlayer, type SpeechVoice, type VoiceEvents } from './speechPlayer';
+import type { MascotBeat } from './types';
+
+const beat = (id: string, textValue = `Sentence ${id}.`): MascotBeat => ({ id, messageId: 'msg', text: textValue, act: 'talk' });
+
+const createPlayer = () => {
+    const player = createSpeechPlayer({ frames: () => () => undefined, now: () => 0 });
+    const run = (ms: number) => {
+        for (let passed = 0; passed < ms; passed += 50) player.advance(50);
+    };
+    const now = () => player.getSnapshot().beat?.id;
+    return { player, run, now };
+};
+
+const fakeVoice = () => {
+    const spoken: string[] = [];
+    let events: VoiceEvents | undefined;
+    let stopped = 0;
+    const voice: SpeechVoice = {
+        busy: () => false,
+        speak: (next, handlers) => {
+            spoken.push(next.id);
+            events = handlers;
+            return () => { stopped += 1; };
+        },
+    };
+    return { voice, spoken, stopped: () => stopped, events: () => events };
+};
+
+describe('speech queue', () => {
+    test('reads beats in order and then rests on the last one', () => {
+        const { player, run, now } = createPlayer();
+        player.load([beat('a'), beat('b')]);
+        expect(now()).toBe('a');
+        run(20_000);
+        expect(now()).toBe('b');
+        expect(player.getSnapshot()).toMatchObject({ playing: false, word: player.getSnapshot().words.length });
+    });
+
+    test('finishes the current sentence but drops lines that newer ones replaced', () => {
+        const { player, run, now } = createPlayer();
+        player.load([beat('a'), beat('old')]);
+        player.load([beat('new')]);
+        expect(now()).toBe('a');
+        run(3_000);
+        expect(now()).toBe('new');
+    });
+
+    test('does not say a beat again when the same scene is loaded again', () => {
+        const { player, run } = createPlayer();
+        player.load([beat('a')]);
+        run(10_000);
+        player.load([beat('a')]);
+        expect(player.getSnapshot()).toMatchObject({ playing: false });
+        expect(player.getSnapshot().beats).toHaveLength(1);
+    });
+
+    test('keeps recalled beats quiet but replayable', () => {
+        const { player, now } = createPlayer();
+        player.load([{ ...beat('a'), recalled: true }, { ...beat('b'), recalled: true }]);
+        expect(player.getSnapshot()).toMatchObject({ playing: false, beat: { id: 'b' } });
+        player.replay('a');
+        expect(player.getSnapshot().playing).toBe(true);
+        expect(now()).toBe('a');
+    });
+
+    test('holds while paused and goes back and on by hand', () => {
+        const { player, run, now } = createPlayer();
+        player.load([beat('a'), beat('b')]);
+        player.pause();
+        run(20_000);
+        expect(now()).toBe('a');
+        player.resume();
+        player.skip();
+        expect(now()).toBe('b');
+        player.back();
+        expect(now()).toBe('a');
+    });
+});
+
+describe('speech with a voice', () => {
+    test('waits for the audio to end before the next beat', () => {
+        const { player, run, now } = createPlayer();
+        const { voice, spoken, events } = fakeVoice();
+        player.setVoice(voice);
+        player.load([beat('a'), beat('b')]);
+        events()?.start();
+        run(5_000);
+        expect(now()).toBe('a');
+        events()?.end();
+        run(1_000);
+        expect(spoken).toEqual(['a', 'b']);
+    });
+
+    test('goes on silently when the voice fails or never ends', () => {
+        for (const breakVoice of ['fail', 'hang'] as const) {
+            const { player, run, now } = createPlayer();
+            const { voice, spoken, events } = fakeVoice();
+            player.setVoice(voice);
+            player.load([beat('a'), beat('b')]);
+            if (breakVoice === 'fail') events()?.fail();
+            run(60_000);
+            expect([breakVoice, now(), spoken]).toEqual([breakVoice, 'b', ['a']]);
+            expect(player.getSnapshot().playing).toBe(false);
+        }
+    });
+
+    test('pauses when another reading takes over, and stops her voice on reset', () => {
+        const { player, run, now } = createPlayer();
+        const { voice, events, stopped } = fakeVoice();
+        player.setVoice(voice);
+        player.load([beat('a'), beat('b')]);
+        events()?.interrupted();
+        run(20_000);
+        expect(player.getSnapshot().paused).toBe(true);
+        expect(now()).toBe('a');
+        player.resume();
+        const before = stopped();
+        player.reset();
+        expect(stopped()).toBe(before + 1);
+        expect(player.getSnapshot().beats).toEqual([]);
+    });
+});
