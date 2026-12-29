@@ -20,8 +20,6 @@ export const wildcardMatchPlugin = (installs) => ({
       path: fileURLToPath(new URL('../opencode-server/wildcard-match.mjs', import.meta.url)),
     }));
     build.onLoad({ filter: /[/\\]@opencode[/\\]core[/\\]dist[/\\]chunks[/\\][^/\\]+\.js$/ }, async (args) => {
-      // Bun installs one copy of core per set of peer dependencies, and each loaded copy has its own matcher.
-      // The real path keeps a symlink or a Windows short name from counting as a second copy.
       const install = fs.realpathSync.native(path.resolve(args.path, '../../..'));
       if (!installs.has(install)) installs.set(install, false);
       const contents = replaceWildcardMatch(await fs.promises.readFile(args.path, 'utf8'));

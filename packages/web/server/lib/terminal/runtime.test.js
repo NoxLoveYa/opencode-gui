@@ -898,6 +898,9 @@ describe('terminal runtime', () => {
       await harness.routes.delete.get('/api/terminal/:sessionId')({ params: { sessionId: 'term-1' } }, createResponse());
       harness.processes[1].emitExit(0, 0);
       expect(exitsNamed()).toBe(1);
+    } finally { await harness.runtime.shutdown(); }
+  });
+
   it('stays closed when an exited session is closed while it is being created again', async () => {
     const gates = [Promise.resolve(), deferred()];
     const harness = createHarness({ spawnDeferred: { get promise() { return gates.length > 1 ? gates.shift() : gates[0].promise; } } });
