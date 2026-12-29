@@ -4,10 +4,10 @@ const PLAIN = 'varying vec2 vP; void main() { vP = position.xy; gl_Position = pr
 const WITH_UV = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 
 const LINE = `
-  uniform float uK; uniform float uTime; uniform vec3 uColour; varying vec2 vP;
+  uniform float uK; uniform float uTime; uniform float uReach; uniform vec3 uColour; varying vec2 vP;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
   void main() {
-    float x = vP.x / 0.8;
+    float x = vP.x / (0.8 * uReach);
     float thin = max(0.0, 1.0 - x * x);
     float core = 1.0 - smoothstep(0.010 * thin, 0.022 * thin + 0.0005, abs(vP.y));
     float under = vP.y < 0.0 ? exp(vP.y * 13.0) * 0.5 * thin * thin : exp(-vP.y * 34.0) * 0.5 * thin * thin;
@@ -35,7 +35,7 @@ const GLOW = `
   }`;
 
 function createSprite(width: number, height: number, vertexShader: string, fragmentShader: string) {
-  const uniforms = { uK: { value: 0 }, uTime: { value: 0 }, uColour: { value: new THREE.Color() } };
+  const uniforms = { uK: { value: 0 }, uTime: { value: 0 }, uReach: { value: 1 }, uColour: { value: new THREE.Color() } };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false, depthTest: false });
   const geometry = new THREE.PlaneGeometry(width, height);
   const mesh = new THREE.Mesh(geometry, material);

@@ -13,6 +13,7 @@ import { createGlow, createLine } from './effects';
 const SWAP = 1.45;
 const LEAVE = 0.7;
 const QUIET = 0.3;
+const FULL_REACH = 1.7;
 const ease = (t: number) => {
   const k = Math.min(1, Math.max(0, t));
   return k * k * (3 - 2 * k);
@@ -254,11 +255,14 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
     },
     animate(dt: number, clock: number, mouth: Visemes, talking: boolean) {
       const p = shot();
-      const { kind, board } = layout();
+      const { kind, board, width, height } = layout();
+      const reach = Math.min(1, width / p.scale / FULL_REACH);
       const still = moves() ? clock : 0;
       line.uniforms.uTime.value = still;
       glow.uniforms.uTime.value = still;
-      glow.mesh.position.set(p.x, 0.95, 0);
+      line.uniforms.uReach.value = reach;
+      glow.mesh.scale.setScalar(kind === 'bust' ? reach : 1);
+      glow.mesh.position.set(p.x, kind === 'bust' ? p.eye + (p.ay - height * 0.55) / p.scale : 0.95, 0);
       if (!actor && !leaving?.actor) return;
       const at = (actor ?? leaving?.actor)?.root.position.x ?? p.x;
       targets.reader.copy(camera.position);

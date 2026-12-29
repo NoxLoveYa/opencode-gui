@@ -17,6 +17,7 @@ export interface MascotLayout {
   home?: number;
   crown: number;
   board?: { x: number; y: number } | null;
+  hint?: number;
 }
 
 export type MascotStatus =

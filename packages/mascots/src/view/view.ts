@@ -9,6 +9,8 @@ const MOST_PIXELS = 5.2e6;
 const SLOW = 21;
 const LONGEST = 0.05;
 const LONGEST_SPOKEN = 0.1;
+const HINT = 0.2;
+const LEAST_HINT = 0.001;
 
 const SILENT: ReturnType<MascotViewOptions['mouth']> = { visemes: {}, talking: false };
 const loudness = ({ visemes, talking }: typeof SILENT) => (talking ? Math.min(1, Object.values(visemes).reduce((a, b) => a + b, 0)) : 0);
@@ -67,7 +69,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
         d: p.d,
         camX: p.ox,
         camY: p.oy,
-        hint: layout.kind === 'companion',
+        hint: layout.kind === 'companion' ? Math.max(LEAST_HINT, layout.hint ?? HINT) : 0,
       }, dt);
     }
     cast.animate(dt, clock, heard.visemes, heard.talking);

@@ -17,7 +17,7 @@ export interface Frame {
   d: number;
   camX: number;
   camY: number;
-  hint: boolean;
+  hint: number;
 }
 
 const VERTEX = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -37,7 +37,8 @@ function createBackdrop(sheet: THREE.BufferGeometry, map: THREE.Texture) {
       uniform sampler2D uMap; uniform float uHint; uniform float uFade; uniform vec2 uAt; uniform vec2 uSpan; varying vec2 vUv;
       void main() {
         float a = (uHint > 0.0 ? uHint * smoothstep(1.0, 0.25, length((vUv - uAt) / uSpan)) : 1.0) * uFade;
-        gl_FragColor = vec4(texture2D(uMap, vUv).rgb * a, a);
+        float grain = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+        gl_FragColor = max(vec4(0.0), vec4(texture2D(uMap, vUv).rgb * a, a) + (uHint > 0.0 && a > 0.0 ? grain : 0.0));
       }`,
     transparent: false,
     depthTest: false,
@@ -160,9 +161,9 @@ export function createWorld() {
       view.uView.value.set(her * ratio, (p.height - p.horizon) * ratio, p.scale * ratio, p.d);
       view.uCam.value.set(p.camX, p.camY);
       const u = backdrop.uniforms;
-      u.uHint.value = p.hint ? 0.2 : 0;
+      u.uHint.value = p.hint;
       u.uAt.value.set(p.x / p.width, 1 - (p.horizon - 0.02 * p.scale) / p.height);
-      u.uSpan.value.set((0.56 * p.scale) / p.width, (0.72 * p.scale) / p.height);
+      u.uSpan.value.set((0.46 * p.scale) / p.width, (0.72 * p.scale) / p.height);
       const old = renderer.getRenderTarget();
       const clears = renderer.autoClear;
       renderer.autoClear = false;

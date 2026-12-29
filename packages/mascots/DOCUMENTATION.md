@@ -60,7 +60,7 @@ bun run test      # the baked files decode and drive the solver
 
 ## The view's inputs
 
-- `MascotLayout`: every length is in CSS pixels of the canvas. `scale` is pixels per metre where she stands, `x` her distance from the left, `home` her place while the board is empty, `crown` the top of her hair from the top, `board` the middle of what she presents.
+- `MascotLayout`: every length is in CSS pixels of the canvas. `scale` is pixels per metre where she stands, `x` her distance from the left, `home` her place while the board is empty, `crown` the top of her hair from the top, `board` the middle of what she presents, `hint` how strongly her world shows behind her in Companion (0.2 by default; a light page needs less, or a dark world reads as a smudge).
 - `moves()` is read every frame; return false for reduced motion. `mouth(dt)` is pulled once per frame, only while she is drawn.
 - `want(id)` swaps, `want(null)` lets her leave, `prepare(id)` fetches her files ahead of a likely swap.
 - `cover(true)` stops drawing while something opaque lies over the canvas. `look(x, y)` takes -1 to 1 on each axis.
