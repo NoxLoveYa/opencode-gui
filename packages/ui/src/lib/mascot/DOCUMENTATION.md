@@ -61,4 +61,5 @@ const { beat, words, word, playing, paused } = useSpeechSnapshot(player);
 - Permissions are named by kind only. Token-like strings and addresses are removed from every line. Nothing she says is logged or stored.
 - While her voice is on in a shown session, auto read-aloud is off (`voiceOwner.ts`), so a reply is not read twice. Her beats are never summarized.
 - With the local voice the next sentence is synthesized while the current one is heard, so it follows without the synthesis wait.
+- When several windows show one session, only one of them voices it: the one focused last (`hooks/useVoiceSeat.ts`). The others run on the silent clock.
 - A voice that fails, or never starts or ends, leaves the rest of the session to the silent clock and reports once.

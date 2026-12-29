@@ -5,6 +5,7 @@ import { useChatSurfaceMode } from '@/components/chat/useChatSurfaceMode';
 import { replyUiBlockProgram, mayHoldUiBlock } from '@/components/chat/uiBlocks/taggedBlocks';
 import { useLeadReplyBlocks } from '@/components/chat/uiBlocks/useLeadReplyBlocks';
 import { useOnDemandValue } from '@/hooks/useOnDemandComponent';
+import { useVoiceSeat } from '@/hooks/useVoiceSeat';
 import { reportReadingFailed, usePlayMessageTTS } from '@/hooks/useMessageTTS';
 import { useDeviceInfo } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
@@ -150,6 +151,7 @@ export const useColumnMascot = ({
 
     const unlocked = useVoiceUnlock(voiceWanted && director !== null);
     const voiced = director !== null && voiceWanted && !conversing;
+    const seated = useVoiceSeat(voiced && unlocked && !subagent ? sceneKey : null);
 
     React.useLayoutEffect(() => () => player.reset(), [player, director]);
     React.useLayoutEffect(() => {
@@ -158,8 +160,8 @@ export const useColumnMascot = ({
         return () => useMascotVoiceOwner.setState({ readsReplies: false });
     }, [voiced]);
     React.useEffect(() => {
-        player.setVoice(voiced && unlocked && !subagent ? voice : null);
-    }, [player, voice, voiced, unlocked, subagent]);
+        player.setVoice(seated ? voice : null);
+    }, [player, voice, seated]);
     React.useEffect(() => {
         if (director && ready) player.load(scene.beats);
     }, [player, director, ready, scene]);
