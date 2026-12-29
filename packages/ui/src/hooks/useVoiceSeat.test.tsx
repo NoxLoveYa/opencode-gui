@@ -5,17 +5,17 @@ import { createRoot } from 'react-dom/client';
 
 import { useVoiceSeat } from './useVoiceSeat';
 
-type Grant = (lock: object | null) => Promise<void> | void;
+type Grant = (lock: Lock | null) => Promise<void> | void;
 
 const sharedLocks = () => {
     let holder: ((reason: Error) => void) | null = null;
     return {
-        request: (_name: string, options: { steal?: boolean }, grant: Grant) => new Promise<void>((resolve, reject) => {
+        request: (name: string, options: LockOptions, grant: Grant) => new Promise<void>((resolve, reject) => {
             queueMicrotask(() => {
                 if (holder && !options.steal) return resolve(grant(null));
                 holder?.(new Error('stolen'));
                 holder = reject;
-                void Promise.resolve(grant({})).then(() => {
+                void Promise.resolve(grant({ name, mode: 'exclusive' })).then(() => {
                     if (holder === reject) holder = null;
                     resolve();
                 });
