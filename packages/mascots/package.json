@@ -1,0 +1,31 @@
+{
+  "name": "@openchamber/mascots",
+  "version": "2.12.1",
+  "description": "Three anime mascots and their shader worlds, drawn from baked files on one canvas.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "type-check": "bun check",
+    "lint": "oxlint -c ../../oxlint.config.ts --report-unused-disable-directives src bake dev",
+    "test": "node ../../scripts/run-isolated-tests.mjs src --",
+    "bake": "node bake/bake.mjs",
+    "compare": "node dev/run.mjs compare",
+    "acts": "node dev/run.mjs acts",
+    "measure": "node dev/run.mjs measure"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.188.0",
+    "vite": "8.4.4"
+  }
+}
