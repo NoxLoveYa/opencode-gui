@@ -474,7 +474,7 @@ const SHORTCUT_GROUPS = {
     },
     {
       id: 'toggle_mascot_mode',
-      defaultBinding: 'mod+shift+alt+k',
+      defaultBinding: 'mod+shift+h',
       customizable: true,
       settingsLabelKey: 'settings.openchamber.keyboardShortcuts.action.toggle_mascot_mode.label',
     },
