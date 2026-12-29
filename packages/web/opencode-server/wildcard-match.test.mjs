@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { matchWildcard } from './wildcard-match.mjs';
 
@@ -31,6 +32,19 @@ test('a here-string full of asterisks that does not match its own pattern return
   const started = performance.now();
   assert.equal(matchWildcard(`${text}('one','1')`, `${text} *`, true), false);
   assert.ok(performance.now() - started < 1000);
+});
+
+test('a long script, compared with the pattern OpenCode makes from it, answers at once', () => {
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { matchWildcard } from ${JSON.stringify(new URL('./wildcard-match.mjs', import.meta.url).href)};
+    const bodies = ['const area = width * height * scale; /* note */\\n'.repeat(2_000), '/*' + '-'.repeat(100_000), '*' + '0,'.repeat(50_000)];
+    console.log(JSON.stringify(bodies.flatMap((body) => {
+      const script = "@'\\n" + body + "\\n'@.Replace";
+      return [matchWildcard(script + '("a", "b")', script + ' *', true), matchWildcard(script + ' "a"', script + ' *', true)];
+    })));
+  `], { encoding: 'utf8', timeout: 10_000 });
+  assert.equal(run.error, undefined);
+  assert.equal(run.stdout.trim(), '[false,true,false,true,false,true]', run.stderr);
 });
 
 // OpenCode's own matcher (packages/core/src/util/wildcard.ts, 2.6.6), the behavior to keep.

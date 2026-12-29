@@ -10,18 +10,25 @@ const scan = (text, glob, ignoreCase) => {
   let next = 0;
   let star = -1;
   let resume = 0;
+  // Stopping once the text left is shorter than the pattern needs keeps one long repeated run from costing its square.
+  let needed = glob.replaceAll('*', '').length;
+  let neededAfterStar = 0;
   while (at < text.length) {
     if (glob[next] === '*') {
       star = next++;
       resume = at;
+      neededAfterStar = needed;
     } else if (next < glob.length && (glob[next] === '?' || sameCharacter(glob[next], text[at], ignoreCase))) {
       at++;
       next++;
+      needed--;
     } else if (star === -1) {
       return false;
     } else {
       next = star + 1;
       at = ++resume;
+      needed = neededAfterStar;
+      if (text.length - at < needed) return false;
     }
   }
   while (glob[next] === '*') next++;
