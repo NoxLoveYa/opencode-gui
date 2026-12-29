@@ -1,5 +1,6 @@
 import React from 'react';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import type { ProjectSection } from '../projects/sessionProjectRender';
 import type { SessionSidebarBlock } from '../sessionSidebarBlocks';
 import { collectGroupActivityNodes, collectActivityIds, useOpenTurnSessionIds, useUnreadSessionIds } from '../sessions/collapsedActivityState';
@@ -44,5 +45,14 @@ export const useWorkingSessionIds = ({
   const working = useOpenTurnSessionIds(folded.openTurnCandidates, folded.active.size > 0, folded.linkedOwners);
   const unread = useUnreadSessionIds(folded.active);
   const listed = React.useMemo(() => (unread.size === 0 ? working : new Set([...working, ...unread])), [unread, working]);
-  return enabled ? listed : undefined;
+  const openId = useSessionUIStore((state) => (
+    state.currentSessionId && folded.active.has(state.currentSessionId) ? state.currentSessionId : null
+  ));
+  const [lastShownKey, setLastShownKey] = React.useState('');
+  // Opening a finished session marks it read, which must not pull its row from under the click.
+  const heldId = openId && !listed.has(openId) && lastShownKey.split('\n').includes(openId) ? openId : null;
+  const shown = React.useMemo(() => (heldId ? new Set([...listed, heldId]) : listed), [heldId, listed]);
+  const shownKey = [...shown].join('\n');
+  if (enabled && shownKey !== lastShownKey) setLastShownKey(shownKey);
+  return enabled ? shown : undefined;
 };

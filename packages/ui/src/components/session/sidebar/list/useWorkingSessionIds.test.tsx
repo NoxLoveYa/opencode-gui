@@ -5,6 +5,7 @@ import type { Session } from '@/lib/opencode/model';
 import { replaceGlobalSessionStatusById } from '@/sync/global-session-status';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import type { SessionGroup, SessionNode } from '../types';
 import type { ProjectSection } from '../projects/sessionProjectRender';
 import type { SessionSidebarBlock } from '../sessionSidebarBlocks';
@@ -65,6 +66,7 @@ describe('useWorkingSessionIds', () => {
   afterEach(() => {
     replaceGlobalSessionStatusById(new Map());
     setSessions();
+    useSessionUIStore.setState({ currentSessionId: null });
     useSessionDisplayStore.setState({ showWorkingInCollapsedProjects: true });
   });
 
@@ -81,6 +83,30 @@ describe('useWorkingSessionIds', () => {
     expect(sorted(view.read())).toEqual(['a-busy', 'a-unread']);
 
     await act(async () => setSessions(finished('a-unread', 2), finished('a-read', 2), finished('b-unread')));
+    expect(sorted(view.read())).toEqual(['a-busy']);
+    await view.unmount();
+  });
+
+  test('keeps a finished session listed after it is opened, until another one is', async () => {
+    const sections = [section('a', ['a-unread', 'a-read'])];
+    setSessions(finished('a-unread'), finished('a-read', 2));
+    const view = await renderWorkingIds({ sections });
+
+    await act(async () => {
+      useSessionUIStore.setState({ currentSessionId: 'a-unread' });
+      setSessions(finished('a-unread', 2), finished('a-read', 2));
+    });
+    expect(sorted(view.read())).toEqual(['a-unread']);
+
+    await act(async () => useSessionUIStore.setState({ currentSessionId: 'a-read' }));
+    expect(sorted(view.read())).toEqual([]);
+    await view.unmount();
+  });
+
+  test('keeps the open session listed when it finishes', async () => {
+    useSessionUIStore.setState({ currentSessionId: 'a-busy' });
+    const view = await renderWorkingIds({});
+    await act(async () => replaceGlobalSessionStatusById(new Map()));
     expect(sorted(view.read())).toEqual(['a-busy']);
     await view.unmount();
   });

@@ -3072,7 +3072,7 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontAria': 'Lista własnych czcionek',
   'settings.openchamber.visual.field.customFontHint': 'Czcionki zapasowe oddziel przecinkami. Cała lista może mieć do 100 znaków.',
   'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'Pokaż działające i nieprzeczytane sesje pod zwiniętymi projektami',
-  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Zwinięty projekt nadal wyświetla pod swoją nazwą sesje, które właśnie działają, z ich działającymi podagentami zagnieżdżonymi poniżej, oraz zakończone sesje, których jeszcze nie otwarto. Zakończona sesja znika z listy po jej otwarciu.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Zwinięty projekt nadal wyświetla pod swoją nazwą sesje, które właśnie działają, z ich działającymi podagentami zagnieżdżonymi poniżej, oraz zakończone sesje, których jeszcze nie otwarto. Otwarta zakończona sesja pozostaje na liście, dopóki nie przejdziesz do innej.',
   'settings.openchamber.defaults.field.showSubagents': 'Pokaż sesje podagentów',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'Wyświetla sesje tworzone przez agenta pod sesją, która je utworzyła. Po wyłączeniu wiersz sesji nadrzędnej pokazuje odznakę, gdy któraś z nich czeka na Ciebie, a jego licznik czasu mierzy turę samej sesji nadrzędnej. Odznaka otwiera sesję, która czeka.',
   'settings.openchamber.defaults.field.showChats': 'Pokazuj czaty na pasku bocznym',

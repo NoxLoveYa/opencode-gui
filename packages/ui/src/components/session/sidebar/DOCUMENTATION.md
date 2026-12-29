@@ -2337,10 +2337,13 @@ A project the user folded still lists, under its header, every session of that
 project whose turn is open now, as ordinary session rows (`appendWorkingSessions`
 in `sessionSidebarRowModel.ts`), each with its open children nested below. A
 session that stops stays while it is unread (`isSessionUnread`, the rule behind
-the row's unread dot, manual marks included) and leaves once it is opened or
-marked read, so finished work is not lost in a fold. `useWorkingSessionIds` adds
-those ids to the working ones; below, "working" covers both. Nothing else of the
-project shows: no read idle
+the row's unread dot, manual marks included), so finished work is not lost in a
+fold. Opening a session marks it read, so the open session also stays if it was
+listed just before, and leaves when another one is opened; without that, its row
+vanished under the click. A read session that was open when the project was
+folded is not listed, so folding still hides it. `useWorkingSessionIds` adds
+these ids to the working ones; below, "working" covers them all. Nothing else of
+the project shows: no other read idle
 session, no worktree header (a worktree's working sessions sit in the one flat
 list, in the main group's, then each worktree's order), no draft, no archived
 bucket. The setting is `showWorkingInCollapsedProjects` (`sidebarShowWorkingInCollapsedProjects`,

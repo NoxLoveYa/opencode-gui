@@ -3061,7 +3061,7 @@ export const settingsDict = {
   'settings.openchamber.visual.field.customFontAria': 'Lijst met aangepaste lettertypen',
   'settings.openchamber.visual.field.customFontHint': 'Scheid reservelettertypen met komma\'s. De hele lijst mag maximaal 100 tekens lang zijn.',
   'settings.openchamber.defaults.field.showWorkingInCollapsedProjects': 'Actieve en ongelezen sessies tonen onder ingeklapte projecten',
-  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Een ingeklapt project blijft onder zijn naam de sessies tonen die nu bezig zijn, met hun actieve subagents eronder genest, en de voltooide sessies die je nog niet hebt geopend. Een voltooide sessie verdwijnt uit de lijst zodra je haar opent.',
+  'settings.openchamber.defaults.field.showWorkingInCollapsedProjectsInfo': 'Een ingeklapt project blijft onder zijn naam de sessies tonen die nu bezig zijn, met hun actieve subagents eronder genest, en de voltooide sessies die je nog niet hebt geopend. Een voltooide sessie die je opent, blijft in de lijst tot je naar een andere overschakelt.',
   'settings.openchamber.defaults.field.showSubagents': 'Subagent-sessies tonen',
   'settings.openchamber.defaults.field.showSubagentsInfo': 'Toont de sessies die een agent aanmaakt onder de sessie die ze aanmaakte. Uitgeschakeld toont de rij van de bovenliggende sessie een badge wanneer er een op je wacht, en de timer meet de eigen beurt van de bovenliggende sessie. De badge opent de sessie die wacht.',
   'settings.openchamber.defaults.field.showChats': 'Chats in de zijbalk tonen',
