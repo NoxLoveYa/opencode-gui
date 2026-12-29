@@ -94,6 +94,20 @@ describe('speech with a voice', () => {
         expect(spoken).toEqual(['a', 'b']);
     });
 
+    test('has the next beat synthesized while one is heard, also one that arrives late', () => {
+        const { player } = createPlayer();
+        const { voice, events } = fakeVoice();
+        const prepared: string[] = [];
+        player.setVoice({ ...voice, prepare: (next) => { prepared.push(next.id); } });
+        player.load([beat('a')]);
+        events()?.start();
+        expect(prepared).toEqual([]);
+        player.load([beat('a'), beat('b')]);
+        expect(prepared).toEqual(['b']);
+        events()?.start();
+        expect(prepared).toEqual(['b', 'b']);
+    });
+
     test('goes on silently when the voice fails or never ends', () => {
         for (const breakVoice of ['fail', 'hang'] as const) {
             const { player, run, now } = createPlayer();

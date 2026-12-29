@@ -26,6 +26,7 @@ export interface UseLocalTTSReturn {
     isPlaying: boolean;
     error: string | null;
     speak: (text: string, options?: LocalTTSSpeakOptions) => Promise<void>;
+    prepare: (text: string, options?: LocalTTSSpeakOptions) => void;
     stop: () => void;
     unlockAudio: () => void;
 }
@@ -93,12 +94,48 @@ interface PlaybackSession {
     abort: AbortController;
 }
 
+const synthesisBody = (chunk: string, text: string, options?: LocalTTSSpeakOptions): string => JSON.stringify({
+    text: chunk,
+    model: options?.model,
+    ...(typeof options?.speakerId === 'number' ? { speakerId: options.speakerId } : {}),
+    speed: options?.speed,
+    pitch: options?.pitch,
+    language: options?.language,
+    languageSample: options?.language === 'auto' ? text.slice(0, LANGUAGE_SAMPLE_CHARS) : undefined,
+    ...languageVoiceRequest('local', options?.language),
+});
+
+const synthesize = async (body: string, signal?: AbortSignal): Promise<ArrayBuffer> => {
+    const response = await runtimeFetch('/api/dictation/tts/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        signal,
+    });
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        throw new Error(errorData.error || `HTTP ${response.status}`);
+    }
+    return (await response.blob()).arrayBuffer();
+};
+
 export function useLocalTTS(): UseLocalTTSReturn {
     const [isPlaying, setIsPlaying] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
     const sessionRef = useRef<PlaybackSession | null>(null);
+    const preparedRef = useRef<{ body: string; audio: Promise<ArrayBuffer> } | null>(null);
+
+    const prepare = useCallback((text: string, options?: LocalTTSSpeakOptions) => {
+        const [first] = splitTextForSynthesis(text);
+        if (!first) return;
+        const body = synthesisBody(first, text, options);
+        if (preparedRef.current?.body === body) return;
+        const audio = synthesize(body);
+        void audio.catch(() => {});
+        preparedRef.current = { body, audio };
+    }, []);
 
     const unlockAudio = useCallback(() => {
         try {
@@ -148,29 +185,13 @@ export function useLocalTTS(): UseLocalTTSReturn {
 
         const session: PlaybackSession = { cancelled: false, abort: new AbortController() };
         sessionRef.current = session;
-        const languageSample = options?.language === 'auto' ? text.slice(0, LANGUAGE_SAMPLE_CHARS) : undefined;
 
-        const fetchChunk = async (chunk: string): Promise<ArrayBuffer> => {
-            const response = await runtimeFetch('/api/dictation/tts/speak', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    text: chunk,
-                    model: options?.model,
-                    ...(typeof options?.speakerId === 'number' ? { speakerId: options.speakerId } : {}),
-                    speed: options?.speed,
-                    pitch: options?.pitch,
-                    language: options?.language,
-                    languageSample,
-                    ...languageVoiceRequest('local', options?.language),
-                }),
-                signal: session.abort.signal,
-            });
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
-                throw new Error(errorData.error || `HTTP ${response.status}`);
-            }
-            return (await response.blob()).arrayBuffer();
+        const fetchChunk = (chunk: string): Promise<ArrayBuffer> => {
+            const body = synthesisBody(chunk, text, options);
+            const ready = preparedRef.current;
+            if (ready?.body !== body) return synthesize(body, session.abort.signal);
+            preparedRef.current = null;
+            return ready.audio.catch(() => synthesize(body, session.abort.signal));
         };
 
         const playBuffer = async (arrayBuffer: ArrayBuffer): Promise<void> => {
@@ -249,6 +270,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
         isPlaying,
         error,
         speak,
+        prepare,
         stop,
         unlockAudio,
     };

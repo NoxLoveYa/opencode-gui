@@ -57,6 +57,7 @@ export interface PlayMessageTTSOptions {
     canStart?: () => boolean;
     fromUserGesture?: boolean;
     summarize?: boolean;
+    prepareOnly?: boolean;
     onStart?: () => void;
     onWord?: (charIndex: number, length: number) => void;
     onEnd?: () => void;
@@ -116,7 +117,7 @@ export function usePlayMessageTTS() {
     const { speak: speakSayTTS, stop: stopSayTTS, isAvailable: isSayTTSAvailable } = useSayTTS({
         enabled: shouldCheckSayAvailability,
     });
-    const { speak: speakLocalTTS, stop: stopLocalTTS, unlockAudio: unlockLocalAudio } = useLocalTTS();
+    const { speak: speakLocalTTS, prepare: prepareLocalTTS, stop: stopLocalTTS, unlockAudio: unlockLocalAudio } = useLocalTTS();
 
     const stopPlayback = useCallback(() => {
         stopServerTTS();
@@ -133,6 +134,17 @@ export function usePlayMessageTTS() {
     }, []);
 
     return useCallback(async (key: string, text: string, options?: PlayMessageTTSOptions, onStart?: (token: symbol) => void) => {
+        const localRequest = {
+            model: localTtsModelId,
+            speakerId: localTtsVoiceId,
+            speed: speechRate,
+            pitch: speechPitch,
+            language: ttsFollowTextLanguage ? 'auto' as const : undefined,
+        };
+        if (options?.prepareOnly) {
+            if (voiceProvider === 'local') prepareLocalTTS(sanitizeForTTS(text, localTtsModelId), localRequest);
+            return;
+        }
         if (!text.trim()) {
             reportNothingToRead(options);
             options?.onEnd?.();
@@ -226,12 +238,8 @@ export function usePlayMessageTTS() {
                 });
             } else if (voiceProvider === 'local') {
                 await speakLocalTTS(sanitizedText, {
-                    model: localTtsModelId,
-                    speakerId: localTtsVoiceId,
-                    speed: speechRate,
-                    pitch: speechPitch,
+                    ...localRequest,
                     volume: speechVolume,
-                    language: ttsFollowTextLanguage ? 'auto' : undefined,
                     beforePlayback,
                     onEnd: finish,
                     onError: (error) => failed(error, options?.fromUserGesture === true),
@@ -296,6 +304,7 @@ export function usePlayMessageTTS() {
         speakServerTTS,
         speakSayTTS,
         speakLocalTTS,
+        prepareLocalTTS,
         unlockLocalAudio,
         localTtsVoiceId,
         localTtsModelId,

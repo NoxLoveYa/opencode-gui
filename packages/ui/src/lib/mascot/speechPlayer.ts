@@ -23,6 +23,7 @@ export interface VoiceEvents {
 export interface SpeechVoice {
     speak: (beat: MascotBeat, events: VoiceEvents) => (() => void) | null;
     busy: () => boolean;
+    prepare?: (beat: MascotBeat) => void;
 }
 
 export interface SpeechAudio {
@@ -124,6 +125,11 @@ export const createSpeechPlayer = ({
         spokenMs = words.reduce((total, item) => total + item.ms + item.pause, 0);
     };
 
+    const prepareNext = () => {
+        const next = beats[index + 1];
+        if (audible && next) voice?.prepare?.(next);
+    };
+
     const speak = () => {
         hush();
         const beat = beats[index];
@@ -135,7 +141,11 @@ export const createSpeechPlayer = ({
         const own = generation;
         const current = () => own === generation;
         const stop = voice.speak(beat, {
-            start: () => { if (current()) audible = true; },
+            start: () => {
+                if (!current()) return;
+                audible = true;
+                prepareNext();
+            },
             word: (charIndex, length) => {
                 if (!current() || length <= 0) return;
                 const position = (charIndex / length) * beat.text.length;
@@ -280,7 +290,10 @@ export const createSpeechPlayer = ({
             word = words.length;
         }
         if (pending.length > 0 && (yielded || (!playing && !paused))) go(start);
-        else if (!sameQueue(before, beats)) emit();
+        else if (!sameQueue(before, beats)) {
+            prepareNext();
+            emit();
+        }
     };
 
     const external = (): MouthFrame => {
