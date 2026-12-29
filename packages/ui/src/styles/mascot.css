@@ -308,7 +308,7 @@
 }
 
 .stage-board {
-  max-height: calc(100% - var(--stage-top) - var(--mascot-dock) - 8.5rem);
+  max-height: calc(100% - var(--stage-top) - var(--mascot-dock) - 9.25rem);
 }
 
 .stage-board[data-clear] {
@@ -329,8 +329,8 @@
 }
 
 .stage-work {
-  bottom: calc(var(--mascot-dock) + 8.5rem);
-  max-height: calc(100% - var(--mascot-dock) - 9.75rem);
+  bottom: calc(var(--mascot-dock) + 9.25rem);
+  max-height: calc(100% - var(--mascot-dock) - 10.5rem);
 }
 
 .stage-work[data-corner] {
