@@ -155,6 +155,11 @@
   background-color: var(--surface-elevated);
 }
 
+.oc-chat-frame[data-mascot-scene] [data-floating-panel-root] .oc-glass-popover {
+  background: var(--surface-elevated);
+  backdrop-filter: none;
+}
+
 .oc-chat-frame[data-mascot-scene] [data-chat-strip] {
   background: rgb(var(--scene-shade) / 0.74);
 }

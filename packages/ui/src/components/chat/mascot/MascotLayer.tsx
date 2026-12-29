@@ -95,12 +95,14 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
         [figure, light, mascot],
     );
     const [arrived, setArrived] = React.useState<MascotId | null>(null);
-    const pointsAway = direction === 'rtl' && said?.act === 'present';
-    const act = useMascotAct(layerRef, {
+    const wanted = useMascotAct(layerRef, {
         mood: scene.mood,
-        spoken: said && playing && !speech.paused ? (pointsAway ? 'heart' : said.act) : null,
+        spoken: said && playing && !speech.paused ? said.act : null,
         arrived,
     });
+    const boardShown = standsOnStage && board.item !== null && !board.closed;
+    const pointsAway = direction === 'rtl' && (wanted === 'present' || (wanted === 'ask' && boardShown));
+    const act = pointsAway ? 'heart' : wanted;
     const { state, retry } = useMascotView(canvasRef, {
         mascot, layout, paused: !onScreen || covered, mood: scene.mood, act, player, onArrive: setArrived, load,
     });

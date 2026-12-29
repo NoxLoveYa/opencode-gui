@@ -34,6 +34,7 @@ const RAISED_HAND = 0.5;
 const SHOWN_ARM = 0.81;
 const CHIN = 0.55;
 const COLLAR = 0.62;
+const LEAST_BESIDE = 0.78;
 const LEAST_SCALE = 230;
 const CLOSE_CROWN = 44;
 const CORNER_LIST = 360;
@@ -51,16 +52,16 @@ export const stageRoom = ({ width, height, scene, textStart, rtl, draft, panel, 
 
     const boardWidth = Math.round(clamp(width * 0.32, 380, 640));
     const boardStart = width - SIDE - boardWidth;
-    const sheet = boardStart < SHOWN_ARM * restingScale;
+    const besideScale = boardStart / SHOWN_ARM;
+    const sheet = besideScale < LEAST_BESIDE * restingScale;
+    const fullScale = board && !sheet ? Math.min(restingScale, besideScale) : restingScale;
     const clear = !sheet && boardStart > width - textStart + GAP;
     const boardTop = Math.round(sheet ? Math.max(height * 0.34, 200) : clear ? Math.max(64, height * 0.17) : 60);
 
     const free = Math.min(height - DOCK - panel, board && sheet ? boardTop : height) - GAP;
-    const crowded = restingCrown + CHIN * restingScale > free;
-    const crown = crowded ? Math.min(restingCrown, CLOSE_CROWN) : restingCrown;
-    const scale = crowded
-        ? clamp((free - crown) / (board && sheet ? COLLAR : CHIN), LEAST_SCALE, restingScale)
-        : restingScale;
+    const shown = board && sheet ? COLLAR : CHIN;
+    const crown = clamp(free - shown * fullScale, Math.min(restingCrown, CLOSE_CROWN), restingCrown);
+    const scale = clamp((free - crown) / shown, LEAST_SCALE, fullScale);
 
     const half = HALF_FIGURE * scale;
     const mirroredBoard = rtl && board && !sheet;

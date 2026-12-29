@@ -102,7 +102,7 @@ export const useColumnMascot = ({
     const providerId = useConfigStore((state) => state.currentProviderId);
     const modelId = useConfigStore((state) => state.currentModelId);
     const conversing = useConversationOwner((state) => state.owner !== null);
-    const quiet = useSessionSelector(sessionId, directory, (session) => Boolean(session?.parentID));
+    const subagent = useSessionSelector(sessionId, directory, (session) => Boolean(session?.parentID));
 
     const mascot = classicOnly || preferred === 'classic' ? null : resolveMascot(providerId, modelId, defaultMascot);
     const presence: ChatPresence = mascot ? preferred : 'classic';
@@ -124,6 +124,7 @@ export const useColumnMascot = ({
         record.parts.some((part) => part.type === 'text' && mayHoldUiBlock(part.text))
     )), [director, turn]);
     const blocks = useUiBlockReader(holdsBlocks, directory);
+    const quiet = subagent && presence !== 'stage';
     const lines = React.useMemo(() => mascotLines(t, presence === 'stage'), [t, presence]);
 
     const scene = React.useMemo(
@@ -157,8 +158,8 @@ export const useColumnMascot = ({
         return () => useMascotVoiceOwner.setState({ readsReplies: false });
     }, [voiced]);
     React.useEffect(() => {
-        player.setVoice(voiced && unlocked ? voice : null);
-    }, [player, voice, voiced, unlocked]);
+        player.setVoice(voiced && unlocked && !subagent ? voice : null);
+    }, [player, voice, voiced, unlocked, subagent]);
     React.useEffect(() => {
         if (director && ready) player.load(scene.beats);
     }, [player, director, ready, scene]);
