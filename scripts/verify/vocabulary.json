@@ -74,6 +74,8 @@
   "chat.restoreRewind": {"selector": "[role=\"group\"][aria-label=\"Reverted\"] button", "means": "Restore the hidden prompt from a single-message rewind."},
   "chat.revert": {"selector": "[data-user-message-actions] button[aria-label=\"Revert to this message\"]", "means": "The revert button under a user prompt; it shows when the prompt is hovered."},
   "chat.scrollToBottom": {"selector": "button[aria-label=\"Scroll to bottom\"]", "means": "The arrow that appears when the chat is scrolled up."},
+  "chat.view": {"selector": "[data-chat-presence-switch] button", "means": "A segment of the Classic and Companion switch in the chat's header; pair it with its label."},
+  "chat.mascot": {"selector": "[data-mascot-layer=\"stand\"], [data-mascot-layer=\"bust\"]", "means": "The character beside the chat in Companion, standing or as a bust on the composer."},
   "chat.scroller": {"selector": "[data-scrollbar=\"chat\"]", "means": "The scrolling area of the transcript."},
   "chat.scrollerFocused": {"selector": "[data-scrollbar=\"chat\"]:focus", "means": "The scrolling area of the transcript while it holds the keyboard focus."},
   "chat.navigator": {"selector": "nav[aria-label=\"Prompt navigation\"] button[aria-haspopup=\"listbox\"]", "means": "The ticks at the top start corner of a chat with three prompts or more; a click opens the list of prompts."},
