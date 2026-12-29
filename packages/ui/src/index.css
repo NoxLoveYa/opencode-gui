@@ -3,6 +3,7 @@
 @import "./styles/design-system.css";
 @import "./styles/typography.css";
 @import "./styles/mobile.css";
+@import "./styles/mascot.css";
 /* KaTeX styles are loaded eagerly through `styles/katex-css` (a JS import) at
    every app entry point. Keeping them eager avoids a late stylesheet injection
    on the first markdown render, whose style recalc briefly lost the layered
@@ -632,7 +633,8 @@ div[data-chat-input-footer="true"] {
 /* The solid part also covers the status row floating above the composer
    (`--chat-status-row-clearance`, set by ChatContainer while the session
    works), so a line that lands there sits under the band, not beside the row. */
-[data-live-tail="true"] .chat-scroll-fade--end {
+[data-live-tail="true"] .chat-scroll-fade--end,
+[data-mascot-docked] .chat-scroll-fade--end {
   --scroll-shadow-end-inset: calc(var(--chat-composer-inset, 0px) + var(--chat-floating-panel-clearance, 0px) + var(--chat-status-row-clearance, 0px));
   --scroll-shadow-end-size: var(--scroll-shadow-size);
 }

@@ -28,6 +28,16 @@ const { beat, words, word, playing, paused } = useSpeechSnapshot(player);
 - `speechPlayer.ts`: the queue, the caption clock and the mouth. `visemes.ts` turns letters or loudness into the mouth frame.
 - `readingVoice.ts`: her voice as an ordinary reading in `lib/voice`.
 
+## On screen
+
+- `components/chat/mascot/Companion.tsx` owns the one canvas, the status line and the caption. `ChatContainer` mounts it through `MascotColumn.tsx`, in the main column only. In Classic it renders nothing and the 3D package is not loaded.
+- `mascotRoom.ts` decides from the measured column: standing beside the text, a bust docked on the composer, the caption alone, or nothing. `hooks/useMascotRoom.ts` measures and applies it.
+- Standing, the text column slides aside by `--chat-side-room` inside its own free space. Its width never changes, so no line wraps differently. Anything that computes a position from the chat's width must subtract that variable.
+- Docked, her height is reserved through the composer's floating-panel clearance and stays the same while she is silent. Over an open question she sits on the panel, or steps out when too little of the chat would be left.
+- `hooks/useMascotView.ts` loads the 3D package on the first switch and disposes of the view on unmount. `hooks/useMascotAct.ts` picks the pose; the greeting waits until the entrance has ended.
+- A theme with its own background gets a blurred card behind the docked mascot (`--mascot-shelf`, set in `lib/theme/themeLook.ts`), since text would otherwise show through.
+- `modes.ts` holds `STAGE_BUILT`. While it is false, Stage is not offered and a stored `stage` shows as Companion.
+
 ## Rules
 
 - She only says the agent's own words, shortened by rules, plus the fixed lines in `mascot.i18n.ts`. No model call, no prompt change.

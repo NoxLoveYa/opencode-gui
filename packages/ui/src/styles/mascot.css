@@ -1,0 +1,151 @@
+.chat-presence-switch button {
+  height: 1.5rem;
+  padding-inline: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+@container chat-header (max-width: 28rem) {
+  [data-chat-presence-switch] {
+    display: none;
+  }
+}
+
+[data-mascot-room] .chat-scroll,
+[data-mascot-room] [data-chat-hydration-skeleton] > div {
+  padding-inline-start: var(--chat-side-room, 0px);
+}
+
+[data-mascot-room] > [data-composer-slot="floating"] {
+  inset-inline-start: var(--chat-side-room, 0px);
+}
+
+[data-mascot-room] > [data-composer-slot="flow"] {
+  margin-inline-start: var(--chat-side-room, 0px);
+}
+
+.mascot-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.mascot-shelf {
+  position: absolute;
+  bottom: calc(var(--mascot-dock) - 28px);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--mascot-shelf, transparent);
+  backdrop-filter: var(--mascot-shelf-blur, none);
+}
+
+.mascot-canvas {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.mascot-canvas[hidden] {
+  display: none;
+}
+
+.mascot-layer[data-mascot-layer="stand"] .mascot-canvas {
+  mask-image:
+    linear-gradient(#000 84%, transparent 99.5%),
+    linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 14px), transparent);
+  mask-composite: intersect;
+}
+
+.mascot-layer[data-mascot-layer="bust"] .mascot-canvas {
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+}
+
+.mascot-status {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-bottom: 1.5rem;
+  color: var(--muted-foreground);
+  pointer-events: auto;
+}
+
+.mascot-status[data-mascot-status="loading"] {
+  animation: mascot-late 0.2s ease-out 0.9s backwards;
+}
+
+.mascot-caption {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  pointer-events: auto;
+}
+
+.mascot-caption__text {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+.mascot-layer[data-mascot-layer="bust"] .mascot-caption,
+.mascot-layer[data-mascot-layer="caption"] .mascot-caption {
+  padding-bottom: 0.625rem;
+}
+
+.mascot-layer:not([data-mascot-layer="stand"]) .mascot-caption__text {
+  font-size: 0.9375rem;
+}
+
+.mascot-caption__text span {
+  transition: color 0.18s;
+}
+
+.mascot-caption__text [data-yet] {
+  color: var(--muted-foreground);
+}
+
+.mascot-caption__controls {
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+
+.mascot-caption:hover .mascot-caption__controls,
+.mascot-caption:focus-within .mascot-caption__controls {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .mascot-caption__controls {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-caption {
+    animation: mascot-come 0.24s ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-caption__text span,
+  .mascot-caption__controls {
+    transition: none;
+  }
+}
+
+@keyframes mascot-late {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mascot-come {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}

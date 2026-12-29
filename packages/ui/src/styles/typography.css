@@ -108,11 +108,11 @@
      indicator stands in the column's side padding; a chat narrower than the
      column, or the full width, keeps the 12px inset. */
   .oc-prompt-navigator {
-    inset-inline-end: max(0.75rem, calc((100% - 48rem) / 2));
+    inset-inline-end: max(0.75rem, calc((100% - var(--chat-side-room, 0px) - 48rem) / 2));
   }
 
   [data-chat-width="wider"] .oc-prompt-navigator {
-    inset-inline-end: max(0.75rem, calc((100% - 64rem) / 2));
+    inset-inline-end: max(0.75rem, calc((100% - var(--chat-side-room, 0px) - 64rem) / 2));
   }
 
   [data-chat-width="full"] .oc-prompt-navigator {

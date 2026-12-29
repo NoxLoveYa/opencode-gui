@@ -21,6 +21,7 @@ import { SEMANTIC_TYPOGRAPHY, VSCODE_TYPOGRAPHY, getChatLineHeightStyle, getScal
 import { ChatSearchBar } from './search/ChatSearchBar';
 import { WorkStatusPanel } from './work-status/WorkStatusPanel';
 import { TimelineDialog } from './TimelineDialog';
+import { MascotColumn } from './mascot/MascotColumn';
 import { FormDockModeContext, resolveFormDockMode, resolveFormsInChat } from './formsInChat';
 import { ChatColumnProviders } from './column/ChatColumnProviders';
 import { ChatViewport } from './column/ChatViewport';
@@ -497,6 +498,25 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                         </div>
                     ) : null}
 
+                    {!pinned ? (
+                        <MascotColumn
+                            pinned={pinned}
+                            visible={visible}
+                            onScreen={onScreen}
+                            draft={draftLayoutVisible}
+                            expanded={isDesktopExpandedInput}
+                            sessionId={currentSessionId}
+                            directory={effectiveSessionDirectory}
+                            ready={hasRenderableSessionSnapshot && sessionMessageLoadState.status === 'ready'}
+                            records={sessionMessages}
+                            streamingMessageId={streamingMessageId}
+                            published={published}
+                            status={sessionStatusForCurrent}
+                            working={sessionIsWorking}
+                            permissions={sessionPermissions}
+                            forms={sessionForms}
+                        />
+                    ) : null}
                     <FormDockModeContext.Provider value={resolveFormDockMode(formsInChat, showScrollButton)}>
                     <ConversationProvider allowed={!pinned && !messageSelectionActive && !blocked}>
                     <ComposerSlot

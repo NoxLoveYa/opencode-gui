@@ -9,13 +9,14 @@ import {
 } from '@/components/sections/shared/SettingsSection';
 import { useDeviceInfo } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
+import { CHAT_PRESENCES, shownPresence } from '@/lib/mascot/modes';
 import { mascotModesAvailable } from '@/lib/mascot/presence';
 import { useUIStore } from '@/stores/useUIStore';
 
 export const ChatLookSettings: React.FC = () => {
   const { t } = useI18n();
   const { isMobile } = useDeviceInfo();
-  const chatPresence = useUIStore((state) => state.chatPresence);
+  const chatPresence = useUIStore((state) => shownPresence(state.chatPresence));
   const setChatPresence = useUIStore((state) => state.setChatPresence);
   const defaultMascot = useUIStore((state) => state.defaultMascot);
   const setDefaultMascot = useUIStore((state) => state.setDefaultMascot);
@@ -29,11 +30,7 @@ export const ChatLookSettings: React.FC = () => {
       <SettingsFieldRow label={t('mascot.settings.view')} info={t('mascot.settings.viewInfo')}>
         <SettingsChipGroup
           value={chatPresence}
-          options={[
-            { value: 'classic', label: t('mascot.mode.classic') },
-            { value: 'companion', label: t('mascot.mode.companion') },
-            { value: 'stage', label: t('mascot.mode.stage') },
-          ]}
+          options={CHAT_PRESENCES.map((value) => ({ value, label: t(`mascot.mode.${value}`) }))}
           onChange={setChatPresence}
           aria-label={t('mascot.settings.view')}
         />
