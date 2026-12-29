@@ -27,13 +27,18 @@ const scrollsItself = (target: Element | null, root: HTMLElement): boolean => {
 
 const atEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 2;
 
+type Scroll = TimelineController['scrollToMessage'];
+
+const shownAfter = (scroll: Scroll, reveal: () => void): Scroll => async (id, options) => {
+    const arrived = await scroll(id, options);
+    if (arrived) reveal();
+    return arrived;
+};
+
+export const useRevealingScroll = (scroll: Scroll, reveal: () => void): Scroll => React.useMemo(() => shownAfter(scroll, reveal), [scroll, reveal]);
+
 export const useRevealingController = (controller: TimelineController, reveal: () => void): TimelineController => React.useMemo(() => {
-    const shown = (scroll: TimelineController['scrollToMessage']): TimelineController['scrollToMessage'] => async (id, options) => {
-        const arrived = await scroll(id, options);
-        if (arrived) reveal();
-        return arrived;
-    };
-    return { ...controller, scrollToMessage: shown(controller.scrollToMessage), scrollToTurn: shown(controller.scrollToTurn) };
+    return { ...controller, scrollToMessage: shownAfter(controller.scrollToMessage, reveal), scrollToTurn: shownAfter(controller.scrollToTurn, reveal) };
 }, [controller, reveal]);
 
 export const useStageTranscript = ({ sessionId, draft, searching, selecting, closeSearch }: {

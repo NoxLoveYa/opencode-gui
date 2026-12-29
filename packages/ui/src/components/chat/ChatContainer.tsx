@@ -23,7 +23,7 @@ import { WorkStatusPanel } from './work-status/WorkStatusPanel';
 import { TimelineDialog } from './TimelineDialog';
 import { MascotColumn } from './mascot/MascotColumn';
 import { TranscriptCover } from './column/TranscriptCover';
-import { useRevealingController, useStageGestures, useStageTranscript } from '@/hooks/useStageTranscript';
+import { useRevealingController, useRevealingScroll, useStageGestures, useStageTranscript } from '@/hooks/useStageTranscript';
 import { FormDockModeContext, resolveFormDockMode, resolveFormsInChat } from './formsInChat';
 import { ChatColumnProviders } from './column/ChatColumnProviders';
 import { ChatViewport } from './column/ChatViewport';
@@ -321,6 +321,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
         checkLinkedMessage,
         handleLinkedMessageMissing,
     });
+    const revealQuoteSource = useRevealingScroll(scrollToQuoteSource, stage.show);
     const {
         navigation,
         handlePromptNavigatorSelect,
@@ -473,7 +474,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                     store={chatQuoteHighlights}
                     scrollNode={scrollNode}
                     loadHistoryUntilMessage={loadQuoteSource}
-                    scrollToMessage={scrollToQuoteSource}
+                    scrollToMessage={revealQuoteSource}
                 />
                 <div
                     ref={chatRootRef}
