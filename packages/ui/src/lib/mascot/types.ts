@@ -9,7 +9,7 @@ export interface MascotBoardItem {
   kind: 'code' | 'table' | 'list' | 'image' | 'diagram' | 'questions' | 'page' | 'error';
   title: string;
   markdown: string;
-  asks?: true;
+  asks?: boolean;
 }
 
 export interface MascotBeat {

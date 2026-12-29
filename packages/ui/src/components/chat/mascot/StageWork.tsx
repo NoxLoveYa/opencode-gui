@@ -10,6 +10,7 @@ import { StaticToolRow } from '@/components/chat/message/parts/ProgressiveGroup'
 import ToolPart from '@/components/chat/message/parts/ToolPart';
 import { isExpandableTool } from '@/components/chat/message/parts/toolRenderUtils';
 import type { ToolPopupContent } from '@/components/chat/message/types';
+import { useFollowedEnd } from '@/hooks/useFollowedEnd';
 import type { StageWorkState } from '@/hooks/useStagePieces';
 import { useI18n } from '@/lib/i18n';
 import type { StageRoom } from '@/lib/mascot/stageRoom';
@@ -19,7 +20,6 @@ import { hasMcpAppViews } from '@/lib/opencode/mcp-apps';
 import { useStagePopup } from './useStagePopup';
 
 const MOST_ROWS = 24;
-const NEAR_END = 60;
 
 const WorkRow = React.memo(function WorkRow({ part, expanded, onToggle, onShowPopup }: {
     part: ToolCall;
@@ -36,20 +36,6 @@ const WorkRow = React.memo(function WorkRow({ part, expanded, onToggle, onShowPo
     return <>{row}{hasMcpAppViews(part) ? <McpAppViews part={part} /> : null}</>;
 });
 
-const useFollowedEnd = (parts: readonly ToolCall[], open: boolean) => {
-    const listRef = React.useRef<HTMLDivElement>(null);
-    const atEndRef = React.useRef(true);
-    React.useLayoutEffect(() => {
-        const list = listRef.current;
-        if (open && list && atEndRef.current) list.scrollTop = list.scrollHeight;
-    }, [parts.length, open]);
-    const onScroll = (event: React.UIEvent<HTMLDivElement>) => {
-        const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-        atEndRef.current = scrollHeight - scrollTop - clientHeight < NEAR_END;
-    };
-    return { listRef, onScroll };
-};
-
 export const StageWork: React.FC<{
     work: StageWorkState;
     turn: Turn;
@@ -61,7 +47,7 @@ export const StageWork: React.FC<{
     const { open } = place;
     const [whole, setWhole] = React.useState<string | null>(null);
     const { dialog, onShowPopup } = useStagePopup();
-    const { listRef, onScroll } = useFollowedEnd(parts, open);
+    const { listRef, onScroll } = useFollowedEnd(parts.length, open);
     const shown = whole === turn.key ? parts : parts.slice(-MOST_ROWS);
     const summary = React.useMemo(() => {
         const messages: ChatMessageEntry[] = [...turn.records];

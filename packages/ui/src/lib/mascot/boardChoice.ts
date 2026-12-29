@@ -1,6 +1,6 @@
 import type { MascotBoardItem } from './types';
 
-export interface BoardChoice {
+interface BoardChoice {
     turn: string;
     picked: string | null;
     followed: string | null;
@@ -11,6 +11,11 @@ interface BoardInput {
     items: readonly MascotBoardItem[];
     talking: boolean;
     working: boolean;
+}
+
+interface BoardShown {
+    item: MascotBoardItem | null;
+    closed: boolean;
 }
 
 export const newBoardChoice = (turn: string): BoardChoice => ({ turn, picked: null, followed: null, closed: null });
@@ -25,7 +30,7 @@ export const closeBoard = (choice: BoardChoice, items: readonly MascotBoardItem[
 export const boardShown = (
     choice: BoardChoice,
     { items, talking, working }: BoardInput,
-): { item: MascotBoardItem | null; closed: boolean } => {
+): BoardShown => {
     const asking = askingItem(items);
     const named = (id: string | null) => items.find((item) => item.id === id);
     const item = named(choice.picked)

@@ -2,16 +2,16 @@ import React from 'react';
 
 import { isIMECompositionEvent } from '@/lib/ime';
 import { peekMessageFocus, subscribeMessageFocus } from '@/lib/router/messageFocus';
+import { onNextPaint } from '@/lib/timing/onNextPaint';
 import { useUIStore } from '@/stores/useUIStore';
 import { hasOpenDropdown } from '@/hooks/keyboard-shortcut-dom';
-import type { useChatTimelineController } from '../hooks/useChatTimelineController';
-import { hasBlockingChatOverlay, shouldIgnoreChatNavigationTarget } from './chatKeyboardNavigation';
+import type { useChatTimelineController } from '@/components/chat/hooks/useChatTimelineController';
+import { hasBlockingChatOverlay, shouldIgnoreChatNavigationTarget } from '@/components/chat/column/chatKeyboardNavigation';
 
 type TimelineController = ReturnType<typeof useChatTimelineController>;
 
 const REST_AT_END_MS = 350;
 const WRITES = 'input, select, textarea, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]';
-
 const COMPOSER = '[data-chat-input="true"]';
 
 const elementOf = (target: EventTarget | null): Element | null => target instanceof Element ? target : null;
@@ -136,7 +136,7 @@ export const useStageGestures = ({ rootRef, scrollRef, active, open, show, hide,
             const inTranscript = document.activeElement === document.body
                 || Boolean(document.activeElement?.closest('[data-transcript-cover]'));
             if (!fromStage || !inTranscript) return;
-            requestAnimationFrame(() => root.querySelector<HTMLElement>('[data-stage-transcript]')?.focus({ preventScroll: true }));
+            onNextPaint(() => root.querySelector<HTMLElement>('[data-stage-transcript]')?.focus({ preventScroll: true }));
         };
     }, [active, open, rootRef, scrollRef]);
 };

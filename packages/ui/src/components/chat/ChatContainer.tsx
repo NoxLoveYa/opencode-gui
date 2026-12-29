@@ -23,7 +23,7 @@ import { WorkStatusPanel } from './work-status/WorkStatusPanel';
 import { TimelineDialog } from './TimelineDialog';
 import { MascotColumn } from './mascot/MascotColumn';
 import { TranscriptCover } from './column/TranscriptCover';
-import { useRevealingController, useStageGestures, useStageTranscript } from './column/useStageTranscript';
+import { useRevealingController, useStageGestures, useStageTranscript } from '@/hooks/useStageTranscript';
 import { FormDockModeContext, resolveFormDockMode, resolveFormsInChat } from './formsInChat';
 import { ChatColumnProviders } from './column/ChatColumnProviders';
 import { ChatViewport } from './column/ChatViewport';

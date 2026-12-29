@@ -98,7 +98,7 @@
     {
       "id": "companion",
       "name": "Companion and Stage",
-      "sources": ["packages/ui/src/components/chat/mascot/", "packages/ui/src/components/chat/column/TranscriptCover.tsx", "packages/ui/src/components/chat/column/useStageTranscript.ts", "packages/ui/src/components/layout/ChatPresenceSwitch.tsx", "packages/ui/src/hooks/useStagePieces.ts", "packages/ui/src/hooks/useMascotRoom.ts", "packages/ui/src/hooks/useMascotView.ts", "packages/ui/src/hooks/useMascotAct.ts", "packages/ui/src/lib/mascot/", "packages/ui/src/styles/mascot.css"],
+      "sources": ["packages/ui/src/components/chat/mascot/", "packages/ui/src/components/chat/column/TranscriptCover.tsx", "packages/ui/src/hooks/useStageScene.ts", "packages/ui/src/hooks/useStageTranscript.ts", "packages/ui/src/components/layout/ChatPresenceSwitch.tsx", "packages/ui/src/hooks/useStagePieces.ts", "packages/ui/src/hooks/useMascotRoom.ts", "packages/ui/src/hooks/useMascotView.ts", "packages/ui/src/hooks/useMascotAct.ts", "packages/ui/src/lib/mascot/", "packages/ui/src/styles/mascot.css"],
       "what": "In Companion a character stands beside the transcript and says the short version. On Stage her scene fills the chat and the transcript slides over it on request. Switching keeps the chat as it is.",
       "reach": "The Classic, Companion and Stage switch in the chat's header, or its shortcut.",
       "proof": "The character appears with the transcript unchanged, and is gone again in Classic. On Stage the transcript opens and closes. The draft survives every switch.",

@@ -4,7 +4,7 @@ import { boardShown, closeBoard, newBoardChoice } from './boardChoice';
 import type { MascotBoardItem } from './types';
 
 const item = (id: string, asks = false): MascotBoardItem =>
-    ({ id, messageId: 'msg_1', kind: 'code', title: id, markdown: id, ...(asks ? { asks: true } : {}) });
+    ({ id, messageId: 'msg_1', kind: 'code', title: id, markdown: id, asks });
 const items = [item('a'), item('b')];
 const talking = { items, talking: true, working: true };
 

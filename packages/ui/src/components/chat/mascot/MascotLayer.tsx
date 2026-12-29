@@ -8,13 +8,12 @@ import { useMascotAct } from '@/hooks/useMascotAct';
 import { useMascotRoom } from '@/hooks/useMascotRoom';
 import { useMascotView, type LoadMascots } from '@/hooks/useMascotView';
 import { useStageBoard, useStageWork } from '@/hooks/useStagePieces';
+import { useSceneMark, useStagePresence, useTranscriptCovers } from '@/hooks/useStageScene';
 import { useI18n } from '@/lib/i18n';
-import { prefersReducedMotion } from '@/lib/layoutAnimation';
 import { dockedHeight, type MascotCaptionBox, type MascotFigure } from '@/lib/mascot/mascotRoom';
 import type { SpeechPlayer } from '@/lib/mascot/speechPlayer';
 import type { Turn } from '@/lib/mascot/turn';
 import type { ChatPresence, MascotScene } from '@/lib/mascot/types';
-import { afterDelay } from '@/lib/timing/afterDelay';
 import { MascotCaption } from './MascotCaption';
 import { StageFront, type StageTranscript } from './StageFront';
 
@@ -39,7 +38,6 @@ interface MascotLayerProps extends MascotPlace {
 }
 
 const SHELF_UNDER = 28;
-const COVER_MS = 420;
 const LIGHT_HINT = { claude: 0.16, astra: 0.07, whale: 0.08 } as const satisfies Record<MascotId, number>;
 
 const bottomOf = (bottom: number | 'composer') => bottom === 'composer' ? 'var(--mascot-dock)' : `${bottom}px`;
@@ -52,15 +50,6 @@ const figureStyle = ({ start, width, height, bottom }: MascotFigure): React.CSSP
 
 const captionStyle = ({ start, width, bottom, maxHeight }: MascotCaptionBox): React.CSSProperties =>
     ({ insetInlineStart: start, bottom: bottomOf(bottom), width, maxHeight });
-
-const useCovered = (open: boolean): boolean => {
-    const [covered, setCovered] = React.useState(open);
-    React.useEffect(() => {
-        if (open) return afterDelay(prefersReducedMotion() ? 0 : COVER_MS, () => setCovered(true));
-        setCovered(false);
-    }, [open]);
-    return open && covered;
-};
 
 export const MascotLayer: React.FC<MascotLayerProps> = ({
     presence, mascot, scene, turn, player, working, sessionId, directory, draft, expanded, onScreen, transcript, onStage, load,
@@ -81,13 +70,9 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
     });
     const { kind, figure, caption, shelf, stage } = room;
     const standsOnStage = kind === 'stage';
-    React.useLayoutEffect(() => {
-        if (!standsOnStage) return;
-        onStage(true);
-        return () => onStage(false);
-    }, [standsOnStage, onStage]);
+    useStagePresence(standsOnStage, onStage);
     const open = standsOnStage && transcript.open;
-    const covered = useCovered(open);
+    const covered = useTranscriptCovers(open);
     const docked = dockedHeight(room, said !== null);
     const light = useThemeSystem().currentTheme.metadata.variant === 'light';
     const layout = React.useMemo(
@@ -108,12 +93,7 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
     });
 
     const inScene = standsOnStage && !open && (state === 'loading' || state === 'shown');
-    React.useLayoutEffect(() => {
-        const frame = layerRef.current?.closest('.oc-chat-frame');
-        if (!inScene || !frame) return;
-        frame.setAttribute('data-mascot-scene', mascot);
-        return () => frame.removeAttribute('data-mascot-scene');
-    }, [inScene, mascot]);
+    useSceneMark(layerRef, inScene ? mascot : null);
 
     return (
         <div
@@ -122,7 +102,7 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
             data-mascot={mascot}
             data-transcript={open ? 'open' : undefined}
             className="mascot-layer"
-            style={{ ...dockStyle(panel), ...(standsOnStage && figure ? { width: figure.width } : {}) }}
+            style={{ ...dockStyle(panel), width: standsOnStage ? figure?.width : undefined }}
         >
             {shelf && docked > 0 ? (
                 <div className="mascot-shelf" style={{ insetInlineStart: shelf.start, width: shelf.width, height: docked + SHELF_UNDER }} />

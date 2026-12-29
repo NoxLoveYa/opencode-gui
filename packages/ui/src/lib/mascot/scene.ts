@@ -96,7 +96,7 @@ const stateOf = (input: SceneInput, turn: Turn, failure: TurnFailure | null): Ma
 };
 
 const cardItem = ({ messageId, part, title, waiting }: ShownCard): MascotBoardItem =>
-    ({ id: `page:${part.callID}`, messageId, kind: 'page', title, markdown: '', ...(waiting ? { asks: true } : {}) });
+    ({ id: `page:${part.callID}`, messageId, kind: 'page', title, markdown: '', asks: waiting });
 
 const workingMood = ({ records }: Turn): MascotMood => {
     const last = records.filter((record) => record.info.role === 'assistant').at(-1);
