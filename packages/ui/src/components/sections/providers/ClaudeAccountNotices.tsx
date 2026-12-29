@@ -37,7 +37,7 @@ export const ClaudeAccountNotices: React.FC<ClaudeAccountNoticesProps> = ({ view
     return (
       <div className="flex flex-wrap items-center gap-2">
         <p className="typography-meta text-[var(--status-error)]">{t('settings.providers.claude.loadFailed')}</p>
-        <Button variant="outline" size="xs" className="!font-normal" onClick={onRetry}>
+        <Button variant="outline" size="sm" onClick={onRetry}>
           {t('settings.providers.page.actions.tryAgain')}
         </Button>
       </div>
@@ -85,7 +85,7 @@ export const ClaudeAccountNotices: React.FC<ClaudeAccountNoticesProps> = ({ view
         <div key={warning.code} className="flex flex-wrap items-center gap-2">
           <p className="typography-meta text-[var(--status-warning)]">{warning.message}</p>
           {warning.code === 'live-unknown' && onSaveLive ? (
-            <Button variant="outline" size="xs" className="!font-normal" disabled={busy} onClick={onSaveLive}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={onSaveLive}>
               {t('settings.providers.claude.unsaved.saveNew')}
             </Button>
           ) : null}

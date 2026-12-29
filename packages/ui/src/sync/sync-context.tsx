@@ -67,7 +67,7 @@ import { type DirectoryReadBackoff, recordWatchdogReadFailure, CHILD_SESSION_DIS
 import { listSessionPage } from "./session-page-listing"
 import { enqueueSessionMaterialization } from "./session-materialization-recovery"
 import { statusPollingDirectories, resyncDirectorySessionStatuses, needsSnapshotAfterStatusPoll, getActiveSessionCandidateIds, getLiveSessionCandidateIds, pollMachineStatuses, retireStatusPolls } from "./session-status-recovery"
-import { isDirectoryExternallyViewed, isSessionCacheViewed } from "./viewed-sessions"
+import { isDirectoryExternallyViewed, isSessionCacheViewed, isSessionTextShown } from "./viewed-sessions"
 import { recoverDirectoriesAfterGap, resyncDirectoryAfterReconnect, createUpstreamStreamHandler } from "./session-reconnect-recovery"
 import { resyncBlockingRequestsForActiveDirectory, resyncDetachedChildRequests } from "./blocking-request-recovery"
 import { dormantLocations, wakeDormantLocations } from "./dormant-locations"
@@ -75,7 +75,7 @@ import { isUiFocused } from "./surface-notifications"
 import { handleEvent } from "./sync-event-dispatch"
 import { soundSignals } from "@/lib/sounds/signals"
 import { applyControlStreamOnlyEvent } from "./sync-control-events"
-import { createDirectoryEventBatch, publishDirectoryEventBatch } from "./directory-event-batch"
+import { beginServerEventBatch, publishDirectoryEventBatch } from "./directory-event-batch"
 import { dropCachedSessionMessageRecordsSnapshots } from "./session-message-records"
 
 useWorkflowRunsStore.subscribe((state) => {
@@ -129,7 +129,7 @@ export function handleDirectoryEvents(
   expectedRuntimeKey: string,
   streamingDirectory: string | undefined,
 ): void {
-  const batch = createDirectoryEventBatch()
+  const batch = beginServerEventBatch()
   try {
     for (const payload of payloads) {
       dispatchVSCodeRuntimeNotificationEvent(directory, payload)
@@ -560,9 +560,8 @@ export function SyncProvider(props: {
     const pipeline = createEventPipeline({
       sdk: props.sdk,
       transport: messageStreamTransport,
-      routeDirectory: (directory, payload) => {
-        return resolveDirectoryFromRoutingIndex(routingIndex, directory, payload, childStores)
-      },
+      routeDirectory: (directory, payload) => resolveDirectoryFromRoutingIndex(routingIndex, directory, payload, childStores),
+      isTextShown: (directory, sessionID) => isSessionTextShown(childStores.getChild(directory), directory, sessionID),
       onStreamActivity: () => {
         lastStreamActivityAtRef.current = Date.now()
       },

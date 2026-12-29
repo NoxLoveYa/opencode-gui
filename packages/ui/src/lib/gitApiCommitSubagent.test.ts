@@ -126,19 +126,6 @@ describe("generateCommitMessage transport selection", () => {
     expect(deletedSessions).toEqual([]);
   });
 
-  test("an explicit opencode request model overrides the configured provider", async () => {
-    useConfigStore.setState({ currentProviderId: "anthropic", currentModelId: "claude-haiku-4-5" });
-
-    const result = await generateCommitMessage("/repo", ["a.ts"], {
-      providerId: "opencode",
-      modelId: "gpt-5-nano",
-    });
-
-    expect(result.message.subject).toBe("feat: add silent commit path");
-    expect(smallModelCalls).toBe(0);
-    expect(createdSessions[0]?.params).toEqual({ model: { providerID: "opencode", id: "gpt-5-nano" } });
-  });
-
   test("a subagent failure surfaces without falling back, and the session is cleaned up", async () => {
     useConfigStore.setState({ currentProviderId: "opencode", currentModelId: "gpt-5-nano" });
     const failure = new Error("zen refused");

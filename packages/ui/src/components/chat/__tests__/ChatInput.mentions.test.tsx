@@ -900,7 +900,7 @@ test('voice stays with the original session and waits for actual microphone inpu
         await settle();
         expect(spoken.at(-1)).toContain('Run a command');
         expect(spoken.at(-1)).not.toContain('sensitive-command');
-        expect(container.textContent).toContain('Mic off');
+        expect(container.textContent).toContain('Paused');
         await act(async () => store.setState({ permission: {}, form: { [sessionId]: [{
           id: 'question', sessionID: sessionId, title: 'Choose a color', fields: [{
             key: 'color', type: 'string', options: [{ label: 'Red', value: 'internal-value' }, { label: 'Blue', value: 'blue' }],
@@ -920,7 +920,7 @@ test('voice stays with the original session and waits for actual microphone inpu
       await act(async () => owner()?.pause());
       await act(async () => transfer?.click());
       expect(owner()?.target.sessionId).toBe(other);
-      expect(container.textContent).toContain('Mic off');
+      expect(container.textContent).toContain('Paused');
       await act(async () => owner()?.resume());
       await act(async () => { frame(1); frame(1); frame(1); });
       const end = container.querySelector<HTMLButtonElement>('button[aria-label="End"]')!;
@@ -1644,6 +1644,37 @@ test('a preset that restarts after a file attaches sends its first text once and
     globalThis.fetch = originalFetch;
     prepare.mockRestore();
     send.mockRestore();
+  }
+});
+
+test('a large video waiting for a choice disables Send and keeps a starter in the composer until Cancel', async () => {
+  const names = ['Worker', 'VideoEncoder', 'VideoDecoder'];
+  const previous = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+  for (const name of names) Object.defineProperty(globalThis, name, { value: class {}, configurable: true, writable: true });
+  try {
+    await withComposer(async ({ container, view, type }) => {
+      await type('Watch this');
+      const send = () => container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!;
+      expect(send().disabled).toBe(false);
+      const clip = new File([new Uint8Array(8)], 'clip.mp4', { type: 'video/mp4' });
+      Object.defineProperty(clip, 'size', { value: 101 * 1024 * 1024 });
+      const picker = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(picker, 'files', { value: [clip], configurable: true });
+      await act(async () => picker.dispatchEvent(new Event('change', { bubbles: true })));
+      await settle();
+      const cancel = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Cancel')!;
+      expect(send().disabled).toBe(true);
+      await act(async () => attachmentInput.useInputStore.getState().requestPresetSubmit('Review this', 'skill'));
+      await settle();
+      expect(view.state.doc.toString()).toBe('Review this\nWatch this');
+      await act(async () => cancel.click());
+      expect(send().disabled).toBe(false);
+    });
+  } finally {
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
   }
 });
 

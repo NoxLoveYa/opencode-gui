@@ -16,6 +16,7 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const BUILD_RECIPE = [
   'web/scripts/prepare-opencode-server.mjs',
   'web/scripts/opencode-bundle-env.mjs',
+  'web/scripts/pacote-git-fallback-plugin.mjs',
   'web/scripts/retry-kind-plugin.mjs',
   'web/scripts/wildcard-match-plugin.mjs',
   'electron/scripts/prepare-opencode-server.mjs',

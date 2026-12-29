@@ -1,6 +1,6 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { openChamberDataDir } from '../shared/data-dir.js';
 import { writeFileDurableSync } from '../shared/durable-write.js';
 
 const VERSION = 1;
@@ -30,12 +30,7 @@ const isInstalledSourcesPayload = (value: unknown): value is { version: number; 
     && 'version' in value && value.version === VERSION
     && 'entries' in value && Array.isArray(value.entries);
 
-const installedSourcesPath = () => path.join(
-  process.env.OPENCHAMBER_DATA_DIR
-    ? path.resolve(process.env.OPENCHAMBER_DATA_DIR)
-    : path.join(os.homedir(), '.config', 'openchamber'),
-  FILE_NAME,
-);
+const installedSourcesPath = () => path.join(openChamberDataDir(), FILE_NAME);
 
 const entryKey = (entry: InstalledSourceEntry) => JSON.stringify([entry.sourceId, entry.skillDir, entry.scope, entry.source, entry.directory]);
 

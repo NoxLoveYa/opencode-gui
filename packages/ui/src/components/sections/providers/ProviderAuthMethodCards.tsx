@@ -13,7 +13,7 @@ import { ProviderAccounts } from './ProviderAccounts';
 import { useClaudeAgentLogin } from './claudeAgentLogin';
 import { ProviderApiKeyForm, type IntegrationKeyRequest } from './ProviderApiKeyForm';
 import { ProviderOAuthMethods } from './ProviderOAuthMethods';
-import { connectionNeedsAuth, type AccountRenewState, type CredentialConnection, type SignInMethod } from './providerAuth';
+import { canRenewSignIn, connectionNeedsAuth, type AccountRenewState, type CredentialConnection, type SignInMethod } from './providerAuth';
 
 type CredentialMethod = CredentialConnection['method'];
 
@@ -152,8 +152,8 @@ export const ProviderAuthMethodCards: React.FC<ProviderAuthMethodCardsProps> = (
             {methods.length > 1 && !replaceFlowActive ? (
               <Button
                 variant="ghost"
-                size="xs"
-                className="!font-normal shrink-0"
+                size="sm"
+                className="shrink-0"
                 onClick={() => setReplacingAccount(null)}
               >
                 {t('settings.providers.page.actions.cancel')}
@@ -192,8 +192,7 @@ export const ProviderAuthMethodCards: React.FC<ProviderAuthMethodCardsProps> = (
       return (
         <Button
           variant="outline"
-          size="xs"
-          className="!font-normal"
+          size="sm"
           onClick={() => {
             if (kind === 'oauth') setReplacingAccount(null);
             setAddingKinds((previous) => new Set(previous).add(kind));
@@ -278,7 +277,7 @@ export const ProviderAuthMethodCards: React.FC<ProviderAuthMethodCardsProps> = (
                   onRename={accounts.onRename}
                   onRemove={accounts.onRemove}
                   claude={kind === 'external' ? claude?.rows : undefined}
-                  onRenew={kind === 'oauth' && canAdd ? accounts.onRenew : undefined}
+                  onRenew={kind === 'oauth' && canAdd && canRenewSignIn(oauthMethods) ? accounts.onRenew : undefined}
                   terminalSignIn={canAdd ? terminalSignIn : null}
                   onReauthenticate={kind === 'oauth' && canAdd && oauthMethods.length > 0
                     ? (account, methodID) => {

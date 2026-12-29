@@ -1,7 +1,7 @@
 import React from 'react';
 import type { IntegrationConnection as ConnectionInfo } from '@/lib/opencode/model';
 import { SETTINGS_ICON_BUTTON_CLASS } from '@/components/sections/shared/SettingsSection';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonFeedback } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
@@ -137,7 +137,7 @@ const SignInAgainButton: React.FC<{ connection: ConnectionInfo; account: string 
   return (
     <Button
       variant="outline"
-      size="xs"
+      size="sm"
       onClick={() => { void openExternalUrl(url); }}
       aria-label={t('settings.providers.accounts.signInAria', { account })}
     >
@@ -182,10 +182,10 @@ const RenameField: React.FC<{
           }
         }}
         aria-label={t('settings.providers.accounts.nameAria')}
-        className="h-8 max-w-[18rem]"
+        className="max-w-[18rem]"
       />
-      <Button type="submit" size="xs">{t('settings.providers.accounts.save')}</Button>
-      <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
+      <Button type="submit" size="sm">{t('settings.providers.accounts.save')}</Button>
+      <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
         {t('settings.providers.page.actions.cancel')}
       </Button>
     </form>
@@ -243,7 +243,8 @@ export const ProviderAccounts: React.FC<ProviderAccountsProps> = ({
           && !hasExternalSignInUrl
           && replacingId !== connection.id
           && Boolean(onReauthenticate)
-          && (renewState?.status === 'needs_signin' || renewState?.status === 'unsupported');
+          && (renewState?.status === 'needs_signin' || renewState?.status === 'unsupported'
+            || (!onRenew && connectionNeedsAuth(connection)));
         const showCheckRenew = connection.method === 'oauth'
           && !hasExternalSignInUrl
           && replacingId !== connection.id
@@ -292,10 +293,10 @@ export const ProviderAccounts: React.FC<ProviderAccountsProps> = ({
                 {showInPlaceSignIn && onReauthenticate ? (
                   <Button
                     variant="outline"
-                    size="xs"
+                    size="sm"
                     disabled={busy}
-                    className="!font-normal shrink-0"
-                    onClick={() => onReauthenticate(connection, renewState?.methodID)}
+                    className="shrink-0"
+                    onClick={() => onReauthenticate(connection, renewState && 'methodID' in renewState ? renewState.methodID : undefined)}
                     aria-label={t('settings.providers.accounts.signInAria', { account: connection.label })}
                   >
                     {t('settings.providers.accounts.signInAgain')}
@@ -304,14 +305,14 @@ export const ProviderAccounts: React.FC<ProviderAccountsProps> = ({
                 {showCheckRenew && onRenew ? (
                   <Button
                     variant="outline"
-                    size="xs"
+                    size="sm"
                     disabled={busy}
-                    className="!font-normal shrink-0"
+                    aria-busy={isRenewing}
+                    className="shrink-0"
                     onClick={() => onRenew(connection)}
                     aria-label={t('settings.providers.accounts.checkRenewAria', { account: connection.label })}
                   >
-                    {isRenewing ? <Icon name="loader-4" className="size-3.5 animate-spin" /> : null}
-                    {t('settings.providers.accounts.checkRenew')}
+                    <ButtonFeedback state={isRenewing ? 'pending' : null}>{t('settings.providers.accounts.checkRenew')}</ButtonFeedback>
                   </Button>
                 ) : null}
                 {claude && loginMissing && claude.canSignIn ? (
@@ -340,15 +341,15 @@ export const ProviderAccounts: React.FC<ProviderAccountsProps> = ({
                 {canSwitch && !active && !unused ? (
                   <Button
                     variant="outline"
-                    size="xs"
+                    size="sm"
                     disabled={busy || loginMissing}
                     title={loginMissing ? t('settings.providers.claude.useNeedsLogin') : undefined}
-                    className="!font-normal shrink-0"
+                    aria-busy={busyId === connection.id}
+                    className="shrink-0"
                     onClick={() => onActivate(connection)}
                     aria-label={t('settings.providers.accounts.useAria', { account: connection.label })}
                   >
-                    {busyId === connection.id ? <Icon name="loader-4" className="size-3.5 animate-spin" /> : null}
-                    {t('settings.providers.accounts.use')}
+                    <ButtonFeedback state={busyId === connection.id ? 'pending' : null}>{t('settings.providers.accounts.use')}</ButtonFeedback>
                   </Button>
                 ) : null}
                 <DropdownMenu>

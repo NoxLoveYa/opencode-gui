@@ -1154,6 +1154,10 @@
       "scope": "device",
       "local": true
     },
+    "sidebarFoldedForSide": {
+      "scope": "device",
+      "local": true
+    },
     "sidebarWidth": {
       "scope": "device",
       "local": true

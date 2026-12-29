@@ -2,6 +2,7 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Radio } from '@/components/ui/radio';
+import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
 import { isNewSetting } from '@/lib/settings/newSettings';
@@ -19,7 +20,7 @@ export const SETTINGS_SELECT_ROW_TRIGGER_CLASS = SETTINGS_TRIGGER_WIDTH_CLASS;
 export const SETTINGS_NUMBER_INPUT_CLASS = 'typography-ui-label w-[calc(5.75rem+5ch)]';
 
 export const SETTINGS_ICON_BUTTON_CLASS =
-  'h-8 w-8 px-0 text-muted-foreground hover:text-foreground';
+  'size-8 px-0 has-[>svg]:px-0 text-muted-foreground hover:text-foreground';
 
 export const SETTINGS_CONTROL_CLUSTER_CLASS = 'w-full max-w-[24rem]';
 
@@ -31,6 +32,8 @@ export const SETTINGS_NUMBER_UNIT_CLASS =
 export const SETTINGS_FIELDS_STACK_CLASS = 'space-y-4';
 
 export const SETTINGS_OPTION_STACK_CLASS = 'space-y-1.5';
+
+export const SETTINGS_SWITCH_INSET_CLASS = 'ps-9 pointer-coarse:ps-11';
 
 export const SETTINGS_PAGE_TITLE_CLASS =
   'typography-settings-page-title text-muted-foreground';
@@ -323,10 +326,21 @@ export const SettingsInset: React.FC<SettingsInsetProps> = ({
   );
 };
 
+const NESTED_CONTROL_SELECTOR = 'a,button,input,select,textarea,label,summary,[tabindex],[role="button"],[role="switch"],[role="checkbox"],[role="radio"]';
+
+const pressedRow = (event: React.MouseEvent<HTMLElement>): boolean => {
+  const { currentTarget: row, target } = event;
+  if (!(target instanceof Element) || !row.contains(target)) return false;
+  const control = target.closest(NESTED_CONTROL_SELECTOR);
+  return control === null || control === row || !row.contains(control);
+};
+
 interface SettingsCheckboxRowProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: React.ReactNode;
+  control?: 'switch' | 'checkbox';
+  loading?: boolean;
   description?: React.ReactNode;
   disabled?: boolean;
   ariaLabel?: string;
@@ -338,16 +352,18 @@ interface SettingsCheckboxRowProps {
   /**
    * Controls at the trailing edge of the row's first line (a picker, a
    * preview button). They sit outside the clickable label, so pressing one
-   * never toggles the checkbox. On a narrow pane they wrap to a line of
+   * never toggles the row. On a narrow pane they wrap to a line of
    * their own.
    */
-  control?: React.ReactNode;
+  trailing?: React.ReactNode;
 }
 
 export const SettingsCheckboxRow: React.FC<SettingsCheckboxRowProps> = ({
   checked,
   onChange,
   label,
+  control = 'switch',
+  loading = false,
   description,
   disabled = false,
   ariaLabel,
@@ -356,55 +372,59 @@ export const SettingsCheckboxRow: React.FC<SettingsCheckboxRowProps> = ({
   labelAccessory,
   info,
   footer,
-  control,
+  trailing,
 }) => {
-  const toggle = () => {
-    if (!disabled) onChange(!checked);
-  };
-
+  const labelId = React.useId();
+  const descriptionId = React.useId();
   const hasDescription = description != null;
 
   // A footer or a trailing control wraps the row, so the anchor moves out to the wrapper.
-  const wrapped = footer != null || control != null;
+  const wrapped = footer != null || trailing != null;
 
   const row = (
     <div
       data-settings-item={wrapped ? undefined : settingsItem}
       className={cn(
-        'group flex cursor-pointer gap-2 py-0.5',
+        'group flex gap-2 py-0.5',
+        disabled ? 'cursor-not-allowed' : 'cursor-pointer',
         hasDescription ? 'items-start' : 'items-center',
-        disabled && 'cursor-not-allowed',
         className,
       )}
-      role="button"
-      tabIndex={disabled ? -1 : 0}
-      aria-pressed={checked}
-      aria-disabled={disabled || undefined}
-      onClick={toggle}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (event.key === ' ' || event.key === 'Enter') {
-          event.preventDefault();
-          toggle();
-        }
+      onClick={(event) => {
+        if (!disabled && pressedRow(event)) onChange(!checked);
       }}
     >
-      <Checkbox
-        checked={checked}
-        onChange={onChange}
-        disabled={disabled}
-        ariaLabel={ariaLabel}
-        className={hasDescription ? 'mt-0.5 self-start' : undefined}
-      />
+      {control === 'switch' ? (
+        <Switch
+          checked={checked}
+          onCheckedChange={(next) => onChange(next)}
+          disabled={disabled}
+          loading={loading}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabel ? undefined : labelId}
+          aria-describedby={hasDescription ? descriptionId : undefined}
+          className={cn('data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50', hasDescription && 'mt-0.5')}
+        />
+      ) : (
+        <Checkbox
+          checked={checked}
+          onChange={onChange}
+          disabled={disabled}
+          ariaLabel={ariaLabel}
+          ariaLabelledBy={ariaLabel ? undefined : labelId}
+          ariaDescribedBy={hasDescription ? descriptionId : undefined}
+          className={cn('data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50', hasDescription && 'mt-0.5 self-start')}
+        />
+      )}
       <div className="flex min-w-0 flex-col">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className={cn(SETTINGS_FIELD_LABEL_CLASS, disabled && 'opacity-60')}>{label}</span>
+          <span id={labelId} className={cn(SETTINGS_FIELD_LABEL_CLASS, disabled && 'opacity-60')}>{label}</span>
           <SettingsNewBadge items={[settingsItem]} />
           {labelAccessory}
           {info != null ? <SettingsInfoHint>{info}</SettingsInfoHint> : null}
         </div>
         {hasDescription ? (
-          <span className={SETTINGS_HELPER_CLASS}>{description}</span>
+          <span id={descriptionId} className={SETTINGS_HELPER_CLASS}>{description}</span>
         ) : null}
       </div>
     </div>
@@ -413,14 +433,13 @@ export const SettingsCheckboxRow: React.FC<SettingsCheckboxRowProps> = ({
   if (!wrapped) return row;
   return (
     <div data-settings-item={settingsItem}>
-      {control != null ? (
+      {trailing != null ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <div className="min-w-0">{row}</div>
-          <div className="flex max-w-full shrink-0 items-center gap-1">{control}</div>
+          <div className="flex max-w-full shrink-0 items-center gap-1">{trailing}</div>
         </div>
       ) : row}
-      {/* Checkbox (16px) plus the row's gap (8px): the footer starts under the label. */}
-      {footer != null ? <div className="ps-6">{footer}</div> : null}
+      {footer != null ? <div className={control === 'switch' ? SETTINGS_SWITCH_INSET_CLASS : 'ps-[1.375rem]'}>{footer}</div> : null}
     </div>
   );
 };
@@ -515,7 +534,6 @@ interface SettingsRadioOptionProps {
   description?: React.ReactNode;
   ariaLabel?: string;
   disabled?: boolean;
-  className?: string;
 }
 
 export const SettingsRadioOption: React.FC<SettingsRadioOptionProps> = ({
@@ -525,28 +543,18 @@ export const SettingsRadioOption: React.FC<SettingsRadioOptionProps> = ({
   description,
   ariaLabel,
   disabled = false,
-  className,
 }) => {
+  const labelId = React.useId();
+  const descriptionId = React.useId();
   return (
     <div
       className={cn(
         'flex cursor-pointer gap-2 py-0.5',
         description != null ? 'items-start' : 'items-center',
         disabled && 'cursor-not-allowed opacity-60',
-        className,
       )}
-      role="button"
-      tabIndex={disabled ? -1 : 0}
-      aria-pressed={selected}
-      aria-disabled={disabled || undefined}
-      onClick={() => {
-        if (!disabled) onSelect();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === ' ' || event.key === 'Enter') {
-          event.preventDefault();
-          if (!disabled) onSelect();
-        }
+      onClick={(event) => {
+        if (!disabled && !selected && pressedRow(event)) onSelect();
       }}
     >
       <Radio
@@ -554,16 +562,19 @@ export const SettingsRadioOption: React.FC<SettingsRadioOptionProps> = ({
         onChange={onSelect}
         disabled={disabled}
         ariaLabel={ariaLabel}
+        ariaLabelledBy={ariaLabel ? undefined : labelId}
+        ariaDescribedBy={description != null ? descriptionId : undefined}
         className={description != null ? 'mt-0.5' : undefined}
       />
       <div className="flex min-w-0 flex-col">
         <span
+          id={labelId}
           className="typography-settings-field-label font-normal text-foreground"
         >
           {label}
         </span>
         {description != null ? (
-          <span className={SETTINGS_HELPER_CLASS}>{description}</span>
+          <span id={descriptionId} className={SETTINGS_HELPER_CLASS}>{description}</span>
         ) : null}
       </div>
     </div>
@@ -573,16 +584,14 @@ export const SettingsRadioOption: React.FC<SettingsRadioOptionProps> = ({
 interface SettingsRadioGroupProps {
   'aria-label': string;
   children: React.ReactNode;
-  className?: string;
 }
 
 export const SettingsRadioGroup: React.FC<SettingsRadioGroupProps> = ({
   'aria-label': ariaLabel,
   children,
-  className,
 }) => {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn(SETTINGS_OPTION_STACK_CLASS, className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={SETTINGS_OPTION_STACK_CLASS}>
       {children}
     </div>
   );
@@ -668,7 +677,7 @@ export function SettingsChipGroup<T extends string>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        'oc-recessed inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] p-0.5',
+        'inline-flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-[var(--oc-radius-tile)] bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] p-0.5',
         className,
       )}
     >

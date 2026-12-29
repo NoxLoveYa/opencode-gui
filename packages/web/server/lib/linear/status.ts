@@ -1,11 +1,11 @@
 import fs from 'fs';
 import path from 'path';
-import { writeFileDurableSync } from '../shared/durable-write.js';
 import { getLinearAuth, getLinearAuthFilePath, getLinearSessionCommentsEnabled } from './auth.js';
 import { createLinearIssueComment } from './issues.js';
 import { isPlainObject, isString, readTrimmedString } from './parse.js';
 import { buildSessionOpenUrl, buildSessionStatusComment, isPublicSessionOrigin, readSessionOrigin } from '../trackers/session-origin.js';
 import type { TrackerSessionStatusKind, TrackerSessionStatusResult } from '../trackers/tracker-contract.js';
+import { writeJsonFile } from './json-file.js';
 
 interface LinearSessionStatusInput {
   kind?: unknown;
@@ -53,14 +53,6 @@ const inflight = new Map<string, Promise<TrackerSessionStatusResult>>();
 
 function statusFile() {
   return path.join(path.dirname(getLinearAuthFilePath()), 'linear-session-status.json');
-}
-
-function writeJsonFile(filePath: string, payload: Record<string, LinearSessionStatusRecord | undefined>) {
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  writeFileDurableSync(filePath, JSON.stringify(payload, null, 2), { mode: 0o600 });
 }
 
 export {

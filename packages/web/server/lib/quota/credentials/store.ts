@@ -1,33 +1,25 @@
+import { isMissingFileError } from '../../shared/file-errors.js';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { writeFileDurableSync } from '../../shared/durable-write.js';
 import type { CredentialJson, ManagedCredential } from './contracts.js';
+import { openChamberDataDir } from '../../shared/data-dir.js';
 
 const MANAGED_QUOTA_PROVIDERS = new Set(['exe-dev', 'cursor', 'zenmux']);
 
-const credentialsDirectory = () => path.join(
-  process.env.OPENCHAMBER_DATA_DIR
-    ? path.resolve(process.env.OPENCHAMBER_DATA_DIR)
-    : path.join(os.homedir(), '.config', 'openchamber'),
-  'quota',
-);
+const credentialsDirectory = () => path.join(openChamberDataDir(), 'quota');
 
 const credentialPath = (providerId: string) => {
   if (!MANAGED_QUOTA_PROVIDERS.has(providerId)) throw new Error('Unsupported credential provider');
   return path.join(credentialsDirectory(), `${providerId}.json`);
 };
 
-const isMissingFile = (value: unknown): value is { code: 'ENOENT' } => value !== null
-  && (typeof value === 'object' || typeof value === 'function')
-  && 'code' in value && value.code === 'ENOENT';
-
 export const readQuotaCredential = <T>(providerId: string, normalize: (value: CredentialJson) => T) => {
   try {
     const value: CredentialJson = JSON.parse(fs.readFileSync(credentialPath(providerId), 'utf8'));
     return normalize(value);
   } catch (error) {
-    if (!isMissingFile(error)) console.warn(`Failed to read ${providerId} quota credentials`);
+    if (!isMissingFileError(error)) console.warn(`Failed to read ${providerId} quota credentials`);
     return null;
   }
 };
@@ -42,7 +34,7 @@ export const writeQuotaCredential = (providerId: string, credential: ManagedCred
 
 export const deleteQuotaCredential = (providerId: string) => {
   try { fs.unlinkSync(credentialPath(providerId)); } catch (error) {
-    if (!isMissingFile(error)) throw error;
+    if (!isMissingFileError(error)) throw error;
   }
 };
 
@@ -50,14 +42,14 @@ export const deleteLegacyOpenCodeGoCredential = () => {
   try {
     fs.unlinkSync(path.join(credentialsDirectory(), 'opencode-go.json'));
   } catch (error) {
-    if (!isMissingFile(error)) throw error;
+    if (!isMissingFileError(error)) throw error;
   }
 };
 
 export const deleteLegacyOllamaCloudCredential = () => {
   const directory = credentialsDirectory();
   const report = (cause: unknown) => {
-    if (!isMissingFile(cause)) {
+    if (!isMissingFileError(cause)) {
       console.warn('Failed to remove obsolete Ollama Cloud credential:', cause);
     }
   };

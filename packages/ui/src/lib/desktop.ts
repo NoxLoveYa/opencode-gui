@@ -55,18 +55,6 @@ export const usesFramelessElectronChrome = (): boolean => {
   return platform === 'win32';
 };
 
-export const normalizeDesktopWindowControlsPosition = (
-  value: unknown,
-): DesktopWindowControlsPosition | undefined => {
-  if (value === 'left' || value === 'right') {
-    return value;
-  }
-  if (value === 'auto') {
-    return DEFAULT_DESKTOP_WINDOW_CONTROLS_POSITION;
-  }
-  return undefined;
-};
-
 export const resolveDesktopWindowControlsSide = (
   preference: DesktopWindowControlsPosition | undefined,
 ): DesktopWindowControlsSide => {
@@ -170,7 +158,6 @@ const keepAwakeStatusSchema = z.object({
   supportsPowerSource: z.boolean(), supported: z.boolean(), mode: keepAwakeModeSchema, active: z.boolean(),
 });
 type KeepAwakeStatus = z.infer<typeof keepAwakeStatusSchema>;
-export const isDesktopKeepAwakeMode = (value: unknown): value is DesktopKeepAwakeMode => keepAwakeModeSchema.safeParse(value).success;
 
 export const getDesktopLaunchAtLogin = async (): Promise<LaunchAtLoginStatus | null> => {
   if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) {
@@ -382,31 +369,13 @@ export const getDesktopKeepAwake = (): Promise<KeepAwakeStatus | null> =>
 export const setDesktopKeepAwake = (mode: DesktopKeepAwakeMode): Promise<KeepAwakeStatus | null> =>
   invokeKeepAwake('desktop_set_keep_awake', { mode }, 'Failed to set keep awake status');
 
-const normalizeOrigin = (raw: string): string | null => {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  try {
-    return new URL(trimmed).origin;
-  } catch {
-    try {
-      return new URL(trimmed.endsWith('/') ? trimmed : `${trimmed}/`).origin;
-    } catch {
-      return null;
-    }
-  }
-};
-
 const parseUrl = (raw: string): URL | null => {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   try {
     return new URL(trimmed);
   } catch {
-    try {
-      return new URL(trimmed.endsWith('/') ? trimmed : `${trimmed}/`);
-    } catch {
-      return null;
-    }
+    return null;
   }
 };
 
@@ -465,12 +434,6 @@ export const isDesktopLocalOriginActive = (): boolean => {
       isLoopbackHost(localUrl.hostname) &&
       isLoopbackHost(currentUrl.hostname)
     );
-  }
-
-  const localOrigin = normalizeOrigin(local);
-  const currentOrigin = normalizeOrigin(window.location.origin) || window.location.origin;
-  if (localOrigin && currentOrigin && localOrigin === currentOrigin) {
-    return true;
   }
 
   return Boolean(currentUrl && isLoopbackHost(currentUrl.hostname));
@@ -691,20 +654,6 @@ export const requestFileAccess = async (
   }
 
   return { success: false, error: 'Native file picker not available' };
-};
-
-export const startAccessingDirectory = async (
-  directoryPath: string
-): Promise<{ success: boolean; error?: string }> => {
-  void directoryPath;
-  return { success: true };
-};
-
-export const stopAccessingDirectory = async (
-  directoryPath: string
-): Promise<{ success: boolean; error?: string }> => {
-  void directoryPath;
-  return { success: true };
 };
 
 export const checkForDesktopUpdates = async (): Promise<UpdateInfo | null> => {

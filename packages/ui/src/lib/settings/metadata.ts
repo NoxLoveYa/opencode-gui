@@ -1,4 +1,3 @@
-import type { SidebarSection } from '@/constants/sidebar';
 import type { IconName } from '@/components/icon/icons';
 import { isIsolatedSpacesPageVisible } from '@/lib/spaces/release';
 
@@ -61,7 +60,6 @@ export interface SettingsPageMeta {
   title: string;
   group: SettingsPageGroup;
   kind: 'single' | 'split';
-  description?: string;
   keywords?: string[];
   isAvailable?: (ctx: SettingsRuntimeContext) => boolean;
 }
@@ -72,7 +70,6 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
     title: 'Settings',
     group: 'general',
     kind: 'single',
-    description: 'Search and jump to common pages.',
     keywords: ['search', 'settings'],
   },
   {
@@ -209,7 +206,6 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
     title: 'Routing',
     group: 'general',
     kind: 'single',
-    description: 'Pick the right model for each message automatically, and get asked before risky actions in auto-accepted sessions.',
     keywords: ['routing', 'auto', 'jev', 'typesafe', 'model routing', 'categories', 'safety net', 'auto-accept', 'fallback'],
     isAvailable: (ctx) => !ctx.isVSCode && ctx.routingAvailable && !ctx.jevBlockedByEnterprise,
   },
@@ -254,14 +250,8 @@ export const SETTINGS_PAGE_METADATA: readonly SettingsPageMeta[] = [
   },
 ] as const;
 
-const LEGACY_SIDEBAR_SECTION_TO_SETTINGS_SLUG: Record<SidebarSection, SettingsPageSlug> = {
-  sessions: 'sessions',
-  agents: 'agents',
-  commands: 'commands',
-  mcp: 'mcp',
+const LEGACY_SIDEBAR_SECTION_TO_SETTINGS_SLUG: Record<string, SettingsPageSlug> = {
   skills: 'skills.installed',
-  providers: 'providers',
-  usage: 'usage',
   'git-identities': 'git',
   settings: 'home',
 };
@@ -278,7 +268,7 @@ export function resolveSettingsSlug(value: string | null | undefined): SettingsP
   }
 
   if (normalized === 'machines') return 'remote-instances';
-  const legacy = (LEGACY_SIDEBAR_SECTION_TO_SETTINGS_SLUG as Record<string, SettingsPageSlug>)[normalized];
+  const legacy = LEGACY_SIDEBAR_SECTION_TO_SETTINGS_SLUG[normalized];
   if (legacy) {
     return legacy;
   }
@@ -360,7 +350,5 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
       return 'information';
     case 'home':
       return null;
-    default:
-      return 'robot-2';
   }
 }

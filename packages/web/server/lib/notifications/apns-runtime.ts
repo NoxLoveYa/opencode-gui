@@ -1,4 +1,5 @@
 
+import { isMissingFileError } from '../shared/file-errors.js';
 import { sessionKeyFor, withHashedSessionKeys } from './session-key.js';
 import { parsePushKey, sealPushContent } from './push-seal.js';
 import { createAccountPushDelivery, parseAccountDeviceIds } from './account-push-delivery.js';
@@ -17,7 +18,7 @@ import type { JsonValue, SessionRecords } from './contracts.js';
 import type { PushContent } from './push-seal.js';
 import { beforePushDeadline } from './push-deadline.js';
 import type { PushDeadline } from './push-deadline.js';
-import { hasErrorProperties, isJsonObject, isMissingFile, isNumber, isSessionRecords, isString } from './inputs.js';
+import { hasErrorProperties, isJsonObject, isNumber, isSessionRecords, isString } from './inputs.js';
 import { writeFileDurable, type DurableFsPromises } from '../shared/durable-write.js';
 
 type ApnsEnvironment = 'sandbox' | 'production';
@@ -204,7 +205,7 @@ export const createApnsRuntime = (deps: ApnsDependencies) => {
       }
       return { version: APNS_TOKENS_VERSION, tokensBySession };
     } catch (error) {
-      if (isMissingFile(error)) {
+      if (isMissingFileError(error)) {
         return emptyStore();
       }
       console.warn('Failed to read APNs tokens file:', error);

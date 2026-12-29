@@ -1,7 +1,7 @@
 
 import { asNonEmptyString } from '../shared/guards.js';
 import fsDefault from 'node:fs';
-import pathDefault from 'node:path';
+import path from 'node:path';
 import { hasCode, hasMessage, isRecord, isTimestamp } from './contracts.js';
 import { writeFileDurable } from '../shared/durable-write.js';
 import type { FileStoreOptions } from './contracts.js';
@@ -27,7 +27,6 @@ const asIdList = (ids: JsonValue | undefined) => {
 export const createArchiveStore = ({
   dataDir,
   fsPromises = fsDefault.promises,
-  path = pathDefault,
   now = Date.now,
 }: FileStoreOptions) => {
   const filePath = path.join(dataDir, ARCHIVE_FILE_NAME);
@@ -110,7 +109,7 @@ export const createArchiveStore = ({
 
   const forgetExclusive = async (targets: string[]) => {
     const loadResult = await load();
-    if (!loadResult.ok || !writable) return { failedIds: targets.filter((id) => entries.has(id)) };
+    if (!loadResult.ok || !writable) return { failedIds: targets };
     const removed = targets.filter((id) => entries.has(id)).map((id): [string, number | null] => {
       const value = entries.get(id);
       if (value === undefined) throw new Error('missing retained archive entry');

@@ -21,7 +21,7 @@ const attachLinuxBlur = (window) => (enabled) => {
 };
 
 function attachWindowTransparency(window, desktop) {
-  const { app, isLocalSender, log, readSettingsRoot, mutateSettingsRoot, windowBlur } = desktop;
+  const { app, isLocalSender, log, readSettingsRoot, mutateSettingsRoot, windowBlur, opaqueBackground } = desktop;
   const directory = addonDirectory(app);
   const preference = windowBlur?.supported ? linuxTransparencyPreference(app.getPath('userData')) : {
     read: () => readSettingsRoot().desktopWindowTransparency !== false,
@@ -35,7 +35,7 @@ function attachWindowTransparency(window, desktop) {
   const attach = () => {
     if (windowBlur?.supported) return attachLinuxBlur(window);
     if (supportsAcrylic()) return attachWindowsAcrylic(window, enabled);
-    return attachMacVibrancy(window, directory, isLocalSender, log, enabled);
+    return attachMacVibrancy(window, directory, isLocalSender, log, enabled, opaqueBackground);
   };
   const apply = attach();
   const contents = window.webContents;
@@ -70,6 +70,8 @@ export const isNativeWindowVisible = (window) => Boolean(
 export const attachWindowEvents = (window, emit, platform = process.platform, desktop) => {
   const reportVisibility = () => emit(window, 'openchamber:window-visibility', isNativeWindowVisible(window));
   for (const event of ['show', 'hide', 'minimize', 'restore']) window.on(event, reportVisibility);
+  window.on('focus', () => emit(window, 'openchamber:window-focus', true));
+  window.on('blur', () => emit(window, 'openchamber:window-focus', false));
 
   if (desktop && (process.platform === 'darwin' || supportsAcrylic() || desktop.windowBlur?.supported)) attachWindowTransparency(window, desktop);
   if (desktop && platform === 'linux') answerTransparencyFailure(window.webContents, desktop.isLocalSender);

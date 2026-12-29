@@ -316,7 +316,21 @@ constructor retains its existing `Object.assign` behavior.
   `openchamber:page-waiting` with the label as title, "Input needed"), while
   a page's answer route can never reach a secret's wait. The chat answers
   through `POST /api/openchamber/secret/answer` with the value or
-  `declined: true`. The route writes the value to
+  `declined: true`. An answer that carries a typed value (`value`, or
+  `values` with any entry, `carriesSecretValue`) is taken only from a window
+  that reaches OpenChamber over HTTPS, through the relay or on this computer
+  (`isSecureOrLocalConnection` in `../security/client-address.ts`, the rule
+  Settings' saved secrets use). Anywhere else it is a `403
+  insecure_connection`: nothing is written or handed to a command and the
+  call keeps waiting, so a window that may send the value can still answer
+  it. A decline, a run that only confirms saved secrets (`values: {}`) and a
+  forget answer carry no value and are taken on any connection. The answer
+  to a card of an isolated space is judged on the host, by the space
+  dispatcher, before it reaches the server inside, which sees only loopback
+  (`spaces/DOCUMENTATION.md`, *Route rules*).
+  `GET /api/openchamber/secret/connection` answers `{ canSendValues }` for the
+  asking window, so the card shows its note before anyone types. The route
+  writes the value to
   `<data-dir>/secrets/<random>` (file `0600` created with `wx`, directory
   `0700`) and only then settles the wait with the path; when the call
   stopped waiting meanwhile, the file is removed and the answer is a `404`.
@@ -834,7 +848,11 @@ constructor retains its existing `Object.assign` behavior.
   restores just that child and registers result delivery again, unless
   `returnResult: false` or `wait: true` was supplied. The dispatch's pre-send
   idle record is the baseline for a new registration. A failed restore is
-  logged and leaves the send standing.
+  logged and leaves the send standing. For an archived child on another machine
+  that reports back, its machine reads before the send that the session was
+  archived and registers delivery again (`remote-children.ts`). When the parent
+  itself archived it, the hub does this for a week
+  (`../nodes/DOCUMENTATION.md`, *The registry*).
 - `session.create`, `session.send` and `session.fork` called from a session
   pass that session as `promptedBySessionId` (except a send to the caller
   itself). The session service records it on the prompt's message as

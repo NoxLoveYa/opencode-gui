@@ -31,6 +31,8 @@ import { usePreviewDismissLayer } from '@/hooks/usePreviewDismissLayer';
 import { useToolDialogEntry, useToolPreviewOverlayState, type ToolPreviewLifecycle } from '@/hooks/useToolPreviewOverlayState';
 import { VirtualizedCodeBlock, type CodeLine } from './parts/VirtualizedCodeBlock';
 import { JsonTreeView } from '@/components/ui/JsonTreeView';
+import { Button } from '@/components/ui/button';
+import { Banner } from '@/components/ui/banner';
 import { Icon } from "@/components/icon/Icon";
 import { getToolIcon } from './parts/toolPresentation';
 import { useGuestToolPresentation } from '@/lib/guests/tool-presentation';
@@ -41,10 +43,13 @@ import { PIERRE_DIFF_TINT_CSS, PIERRE_SEPARATOR_CSS } from '@/lib/shiki/pierreDi
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { usePreviewViewport } from '@/hooks/usePreviewViewport';
 import { ImagePreview } from './ImagePreview';
+import { VideoPreviewCard, type VideoPreviewProps } from './VideoPreviewCard';
+import { VideoPreviewPhone } from './VideoPreviewPhone';
 import { useTabletLayout } from '@/lib/device';
 import { useImagePreviewGallery } from './useImagePreviewGallery';
 
 interface ToolOutputDialogProps extends ToolPreviewLifecycle {
+    videoFooter?: VideoPreviewProps['footer'];
     animateEntry?: boolean;
     popup: ToolPopupContent;
     onOpenChange: (open: boolean) => void;
@@ -585,29 +590,16 @@ const MermaidPreviewDialog: React.FC<ToolPreviewLifecycle & {
                             )}
 
                             {status === 'error' && (
-                                <div
-                                    className="rounded-xl p-3 space-y-3"
-                                    style={{
-                                        backgroundColor: 'var(--status-error-background)',
-                                    }}
+                                <Banner
+                                    tone="error"
+                                    action={(
+                                        <Button variant="outline" size="sm" onClick={() => void loadMermaidSource()}>
+                                            {t('chat.toolOutputDialog.mermaid.retry')}
+                                        </Button>
+                                    )}
                                 >
-                                    <p className="typography-markdown" style={{ color: 'var(--status-error)' }}>
-                                        {errorMessage || t('chat.toolOutputDialog.mermaid.renderFailed')}
-                                    </p>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            void loadMermaidSource();
-                                        }}
-                                        className="px-3 py-1.5 rounded-lg typography-meta border transition-colors hover:bg-[var(--interactive-hover)]"
-                                        style={{
-                                            borderColor: 'var(--interactive-border)',
-                                            color: 'var(--surface-foreground)',
-                                        }}
-                                    >
-                                        {t('chat.toolOutputDialog.mermaid.retry')}
-                                    </button>
-                                </div>
+                                    {errorMessage || t('chat.toolOutputDialog.mermaid.renderFailed')}
+                                </Banner>
                             )}
 
                             {status === 'ready' && (
@@ -683,7 +675,7 @@ const DocumentPreviewDialog: React.FC<ToolPreviewLifecycle & {
     );
 };
 
-const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange, isMobile, onOpenChangeComplete, returnFocus, animateEntry = false }) => {
+const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange, isMobile, onOpenChangeComplete, returnFocus, animateEntry = false, videoFooter }) => {
     const dialogOpen = useToolDialogEntry(popup.open, animateEntry);
     const { enabled: tabletLayout } = useTabletLayout();
     const phoneLayout = isMobile && !tabletLayout;
@@ -704,18 +696,13 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
         popup: popup.open === dialogOpen ? popup : { ...popup, open: dialogOpen },
         onOpenChange, isMobile, onOpenChangeComplete, returnFocus,
     };
-    if (popup.image) {
-        if (!imageGallery) return null;
-        return <ImagePreview {...previewProps} phone={phoneLayout} gallery={imageGallery} />;
+    if (popup.video) {
+        const Viewer = phoneLayout ? VideoPreviewPhone : VideoPreviewCard;
+        return <Viewer {...previewProps} open={dialogOpen} video={popup.video} size={popup.videoSize} title={popup.title} footer={videoFooter} />;
     }
-
-    if (popup.mermaid) {
-        return <MermaidPreviewDialog {...previewProps} />;
-    }
-
-    if (popup.document) {
-        return <DocumentPreviewDialog {...previewProps} />;
-    }
+    if (popup.image) return imageGallery && <ImagePreview {...previewProps} phone={phoneLayout} gallery={imageGallery} />;
+    if (popup.mermaid) return <MermaidPreviewDialog {...previewProps} />;
+    if (popup.document) return <DocumentPreviewDialog {...previewProps} />;
 
     return (
         <Dialog open={dialogOpen} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete}>
@@ -773,7 +760,6 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
                                                 code={getInputValue('command')!}
                                                 style={toolDisplayStyles.getPopupStyles()}
                                                 codeStyle={DIALOG_CODE_TAG_PROPS.style}
-                                                wrap
                                             />
                                         </div>
                                     ) : isSubagentTool(metaTool) && getInputValue('prompt') ? (
@@ -862,7 +848,6 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
                                                 code={popup.content}
                                                 style={toolDisplayStyles.getPopupContainerStyles()}
                                                 codeStyle={DIALOG_CODE_TAG_PROPS.style}
-                                                wrap
                                             />
                                         )
                                     );
@@ -889,7 +874,6 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
                                         code={popup.content}
                                         style={toolDisplayStyles.getPopupContainerStyles()}
                                         codeStyle={DIALOG_CODE_TAG_PROPS.style}
-                                        wrap
                                     />
                                 );
                             })()}

@@ -193,10 +193,10 @@ export const ClaudeAccountAddFlow: React.FC<ClaudeAccountAddFlowProps> = ({ cred
           <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="max-w-[22rem]" />
         </label>
         <div className="flex items-center gap-2">
-          <Button type="submit" variant="outline" size="xs" className="!font-normal">
+          <Button type="submit" variant="outline" size="sm">
             {t('settings.providers.claude.add.start')}
           </Button>
-          <Button type="button" variant="ghost" size="xs" className="!font-normal" onClick={cancel}>
+          <Button type="button" variant="ghost" size="sm" onClick={cancel}>
             {t('settings.providers.page.actions.cancel')}
           </Button>
         </div>
@@ -214,14 +214,13 @@ export const ClaudeAccountAddFlow: React.FC<ClaudeAccountAddFlowProps> = ({ cred
           {flow.code === 'enterprise_mode' ? null : (
             <Button
               variant="outline"
-              size="xs"
-              className="!font-normal"
+              size="sm"
               onClick={() => (flow.retryable && flow.loginId ? void retry(flow.loginId) : void start())}
             >
               {t('settings.providers.page.actions.tryAgain')}
             </Button>
           )}
-          <Button variant="ghost" size="xs" className="!font-normal" onClick={cancel}>
+          <Button variant="ghost" size="sm" onClick={cancel}>
             {t('settings.providers.page.actions.cancel')}
           </Button>
         </div>
@@ -252,10 +251,10 @@ export const ClaudeAccountAddFlow: React.FC<ClaudeAccountAddFlowProps> = ({ cred
             className="text-xs text-muted-foreground"
           />
           <div className="flex gap-1 shrink-0">
-            <Button variant="outline" size="xs" className="!font-normal" onClick={() => void openExternalUrl(status.url ?? '')}>
+            <Button variant="outline" size="sm" onClick={() => void openExternalUrl(status.url ?? '')}>
               {t('settings.providers.page.actions.open')}
             </Button>
-            <Button variant="outline" size="xs" className="!font-normal" onClick={() => void copyLink(status.url ?? '')}>
+            <Button variant="outline" size="sm" onClick={() => void copyLink(status.url ?? '')}>
               {t('settings.providers.page.actions.copy')}
             </Button>
           </div>
@@ -271,7 +270,7 @@ export const ClaudeAccountAddFlow: React.FC<ClaudeAccountAddFlowProps> = ({ cred
               ? t('settings.providers.claude.add.waiting')
               : t('settings.providers.claude.add.starting')}
         </p>
-        <Button variant="ghost" size="xs" className="!font-normal shrink-0" onClick={cancel} disabled={verifying}>
+        <Button variant="ghost" size="sm" className="shrink-0" onClick={cancel} disabled={verifying}>
           {t('settings.providers.page.actions.cancel')}
         </Button>
       </div>
@@ -294,7 +293,7 @@ export const ClaudeAccountAddFlow: React.FC<ClaudeAccountAddFlowProps> = ({ cred
               className="font-mono text-xs"
               disabled={submittingCode}
             />
-            <Button type="submit" size="xs" className="!font-normal shrink-0" disabled={submittingCode || code.trim().length === 0}>
+            <Button type="submit" size="sm" className="shrink-0" disabled={submittingCode || code.trim().length === 0}>
               {submittingCode ? t('settings.providers.page.actions.saving') : t('settings.providers.page.actions.complete')}
             </Button>
           </form>

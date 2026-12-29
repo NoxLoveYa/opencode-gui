@@ -136,7 +136,7 @@ export const SoundEventRow: React.FC<{ eventId: SoundEventId }> = ({ eventId }) 
         label={label}
         ariaLabel={label}
         info={meta.infoKey ? t(meta.infoKey) : undefined}
-        control={(
+        trailing={(
           <>
             <Select value={selectValue} onValueChange={handleSelect} disabled={storing}>
               <SelectTrigger

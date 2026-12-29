@@ -1,5 +1,4 @@
 import type { Theme } from '@/types/theme';
-import { withPrColors } from './prColors';
 import { requireTheme } from '../definition';
 
 import aura_dark_Raw from './aura-dark.json';
@@ -180,4 +179,4 @@ export const presetThemes: Theme[] = [
   opencode_gui_tidal_light_Raw,
   opencode_gui_vaporwave_dark_Raw,
   opencode_gui_vaporwave_light_Raw,
-].map((theme) => withPrColors(requireTheme(theme)));
+].map((theme) => requireTheme(theme));

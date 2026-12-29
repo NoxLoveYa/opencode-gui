@@ -28,8 +28,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
     const applyZoom = (action: ZoomAction, element: Element | null) => {
       if (element?.tagName === 'WEBVIEW' || element?.closest('webview')) return;
       const state = useUIStore.getState();
-      const isTerminal = isTerminalEventTarget(element)
-        || element?.matches('[data-terminal-hidden-input="true"]') === true;
+      const isTerminal = isTerminalEventTarget(element);
       // The rendered Markdown preview is sized by the editor font too.
       const isEditor = element?.closest('.cm-editor, .oc-file-preview') != null
         && element?.closest('[data-chat-input="true"]') == null;

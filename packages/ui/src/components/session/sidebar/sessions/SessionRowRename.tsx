@@ -2,10 +2,9 @@ import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { handleSessionRenameKeyDown } from '@/components/session/sessionRenameKeyboard';
 import { useI18n } from '@/lib/i18n';
-import type { ProjectEntry } from '@/lib/api/types';
 import { refTintStyle } from '@/lib/source-control/prVisualState';
 import { cn } from '@/lib/utils';
-import { SessionTimelineRowBody } from './SessionTimelineRowBody';
+import { SessionTimelineRowBody, type TimelineRowProject } from './SessionTimelineRowBody';
 import { sessionDetailedRowPaddingLeft, sessionTreeRowPaddingLeft } from './sessionTreeGeometry';
 import type { SessionRefLine } from './useSessionRefLines';
 import type { RowPlaceMark } from './rowPlace';
@@ -17,7 +16,7 @@ type SessionRowRenameProps = {
   isOneLineTimelineRow: boolean;
   isActive: boolean;
   repeat: boolean;
-  timelineProject: ProjectEntry | null;
+  timelineProject: TimelineRowProject | null;
   tooltipProjectLabel: string | null;
   tooltipBranchLabel: string | null;
   placeMark: RowPlaceMark | null;
@@ -104,7 +103,7 @@ export function SessionRowRename({
         className={cn(
           'group relative my-0.5 flex items-center rounded-md pe-2.5',
           'py-1.5',
-          isActive && !repeat && 'oc-selected text-interactive-selection-foreground',
+          isActive && !repeat && 'oc-selected session-row-raised text-interactive-selection-foreground',
         )}
       >
         <SessionTimelineRowBody
@@ -143,7 +142,10 @@ export function SessionRowRename({
     <div
       data-session-row-box=""
       style={{ paddingInlineStart: sessionTreeRowPaddingLeft(depth) }}
-      className="group relative my-0.5 flex items-center gap-1.5 rounded-md py-[5px] pe-2.5"
+      className={cn(
+        'group relative my-0.5 flex items-center gap-1.5 rounded-md py-[5px] pe-2.5',
+        isActive && !repeat && 'oc-selected session-row-raised text-interactive-selection-foreground',
+      )}
     >
       {leadingMarks}
       <div className="flex min-w-0 flex-1 flex-col gap-0">

@@ -199,14 +199,6 @@ const writeGuestPluginOptionsStoreUnlocked = async (store: GuestPluginOptionsSto
   await writeFileDurable(persistPath, `${JSON.stringify(parsed.data, null, 2)}\n`, { mode: 0o600, fsPromises: fs });
 };
 
-export const getStoredGuestPluginOptions = async (
-  guestId: string,
-  persistPath: string,
-): Promise<OpenCodePluginOptionsObject> => {
-  const store = await readGuestPluginOptionsStore(persistPath);
-  return store.guests[guestId] ?? {};
-};
-
 const guestPluginSecretsDir = (persistPath: string, guestId: string): string => (
   path.join(path.dirname(persistPath), 'guest-plugin-secrets', guestId)
 );

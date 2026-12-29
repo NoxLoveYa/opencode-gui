@@ -1,7 +1,7 @@
 import React from 'react';
 import { toast } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
-import { opencodeClient } from '@/lib/opencode/client';
+import { getIntegrationClient } from '@/lib/opencode/integration-catalog';
 import {
   renewProviderAccount,
   type AccountRenewState,
@@ -10,6 +10,7 @@ import {
 
 export function useProviderAccountRenewal(options: {
   providerId: string;
+  directory: string | null;
   refreshIntegrations: () => void;
   refreshProviderSources: () => void;
   /** Called when an account action starts and again when it ends. */
@@ -18,7 +19,7 @@ export function useProviderAccountRenewal(options: {
   recoverActivateFailure?: (account: CredentialConnection) => Promise<boolean>;
 }) {
   const { t } = useI18n();
-  const { providerId, refreshIntegrations, refreshProviderSources, onActionSettling, recoverActivateFailure } = options;
+  const { providerId, directory, refreshIntegrations, refreshProviderSources, onActionSettling, recoverActivateFailure } = options;
   const [accountBusyId, setAccountBusyId] = React.useState<string | null>(null);
   const [renewing, setRenewing] = React.useState<{ providerId: string; accountId: string } | null>(null);
   const [statesByProvider, setStatesByProvider] = React.useState<Record<string, Record<string, AccountRenewState>>>({});
@@ -50,34 +51,34 @@ export function useProviderAccountRenewal(options: {
   const handleActivateAccount = React.useCallback((account: CredentialConnection) => runAccountAction(
     account,
     async () => {
-      await opencodeClient.getSdkClient().credential.activate({ credentialID: account.id });
+      await getIntegrationClient(directory).credential.activate({ credentialID: account.id });
     },
     {
       success: t('settings.providers.accounts.toast.switched', { account: account.label }),
       failure: t('settings.providers.accounts.toast.switchFailed'),
     },
     recoverActivateFailure ? () => recoverActivateFailure(account) : undefined,
-  ), [recoverActivateFailure, runAccountAction, t]);
+  ), [directory, recoverActivateFailure, runAccountAction, t]);
 
   const handleRenameAccount = React.useCallback((account: CredentialConnection, label: string) => runAccountAction(
     account,
     async () => {
-      await opencodeClient.getSdkClient().credential.update({ credentialID: account.id, label });
+      await getIntegrationClient(directory).credential.update({ credentialID: account.id, label });
     },
     { failure: t('settings.providers.accounts.toast.renameFailed') },
-  ), [runAccountAction, t]);
+  ), [directory, runAccountAction, t]);
 
   const handleRemoveAccount = React.useCallback((account: CredentialConnection) => runAccountAction(
     account,
     async () => {
-      await opencodeClient.getSdkClient().credential.remove({ credentialID: account.id });
+      await getIntegrationClient(directory).credential.remove({ credentialID: account.id });
       refreshProviderSources();
     },
     {
       success: t('settings.providers.accounts.toast.removed'),
       failure: t('settings.providers.accounts.toast.removeFailed'),
     },
-  ), [refreshProviderSources, runAccountAction, t]);
+  ), [directory, refreshProviderSources, runAccountAction, t]);
 
   const updateProviderStates = React.useCallback(
     (targetProviderId: string, updater: (prev: Record<string, AccountRenewState>) => Record<string, AccountRenewState>) => {
@@ -93,12 +94,12 @@ export function useProviderAccountRenewal(options: {
     const targetProviderId = providerId;
     setRenewing({ providerId: targetProviderId, accountId: account.id });
     try {
-      const result = await renewProviderAccount(account.id);
+      const result = await renewProviderAccount(account.id, directory);
       if (result.status === 'renewed') {
         updateProviderStates(targetProviderId, (prev) => {
           const next = { ...prev };
           delete next[account.id];
-          next[result.credentialID] = { status: 'renewed', expires: result.expires };
+          next[result.credentialID] = { status: 'renewed' };
           return next;
         });
         refreshIntegrations();
@@ -134,11 +135,11 @@ export function useProviderAccountRenewal(options: {
     } finally {
       setRenewing((current) => (current?.accountId === account.id ? null : current));
     }
-  }, [providerId, refreshIntegrations, updateProviderStates]);
+  }, [directory, providerId, refreshIntegrations, updateProviderStates]);
 
   const handleReplacedAccount = React.useCallback(async (oldAccount: CredentialConnection, previousActiveId: string | null) => {
     const targetProviderId = providerId;
-    const sdk = opencodeClient.getSdkClient();
+    const sdk = getIntegrationClient(directory);
     const wasActive = oldAccount.id === previousActiveId;
     try {
       await sdk.credential.remove({ credentialID: oldAccount.id });
@@ -146,7 +147,7 @@ export function useProviderAccountRenewal(options: {
       console.error('Failed to remove replaced provider account:', error);
       toast.error(t('settings.providers.accounts.toast.removeFailed'));
     }
-    if (!wasActive && previousActiveId && previousActiveId !== oldAccount.id) {
+    if (!wasActive && previousActiveId) {
       try {
         await sdk.credential.activate({ credentialID: previousActiveId });
       } catch (error) {
@@ -160,7 +161,7 @@ export function useProviderAccountRenewal(options: {
     });
     refreshProviderSources();
     refreshIntegrations();
-  }, [providerId, refreshIntegrations, refreshProviderSources, t, updateProviderStates]);
+  }, [directory, providerId, refreshIntegrations, refreshProviderSources, t, updateProviderStates]);
 
   return {
     accountBusyId,

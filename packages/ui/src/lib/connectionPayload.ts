@@ -35,13 +35,16 @@ export type PairingConnectionPayload = {
   headers?: Record<string, string>;
 };
 
+export const linkedServerId = ({ serverId, candidates }: PairingConnectionPayload): string | undefined =>
+  serverId ?? candidates.find((candidate): candidate is PairingRelayCandidate => candidate.type === 'relay')?.serverId;
+
 const globalWithBuffer = globalThis as typeof globalThis & {
   Buffer?: {
     from: (value: string, encoding?: string) => { toString: (encoding: string) => string };
   };
 };
 
-const base64UrlEncode = (value: string): string => {
+export const base64UrlEncode = (value: string): string => {
   if (globalWithBuffer.Buffer) {
     return globalWithBuffer.Buffer.from(value, 'utf8').toString('base64url');
   }
@@ -53,7 +56,7 @@ const base64UrlEncode = (value: string): string => {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 };
 
-const base64UrlDecode = (value: string): string | null => {
+export const base64UrlDecode = (value: string): string | null => {
   try {
     if (globalWithBuffer.Buffer) {
       return globalWithBuffer.Buffer.from(value, 'base64url').toString('utf8');
@@ -243,10 +246,7 @@ export const encodeCompactPairingConnectionPayload = (payload: PairingConnection
   ];
   if (normalized.label) entries.push(['n', normalized.label]);
   if (normalized.fingerprint) entries.push(['f', normalized.fingerprint]);
-  if (normalized.expiresAt) {
-    const ms = Date.parse(normalized.expiresAt);
-    if (Number.isFinite(ms)) entries.push(['e', Math.floor(ms).toString(36)]);
-  }
+  if (normalized.expiresAt) entries.push(['e', Date.parse(normalized.expiresAt).toString(36)]);
   for (const candidate of normalized.candidates) {
     if (candidate.type === 'lan') entries.push(['l', encodeDirectCandidate(candidate.url, candidate.priority)]);
     else if (candidate.type === 'tunnel') entries.push(['t', encodeDirectCandidate(candidate.url, candidate.priority)]);
