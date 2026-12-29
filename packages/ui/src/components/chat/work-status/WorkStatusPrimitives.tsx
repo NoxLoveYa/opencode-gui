@@ -43,7 +43,7 @@ const WorkStatusCard: React.FC<{
     held(element);
   }, [held, morph]);
   return (
-    <section ref={ref} aria-label={label} data-work-status-section={sectionId} className={CARD_CLASS}>
+    <section ref={ref} aria-label={label} data-work-status-card="" data-work-status-section={sectionId} className={CARD_CLASS}>
       {children}
     </section>
   );

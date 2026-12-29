@@ -20,7 +20,7 @@ export const TranscriptCover: React.FC<{
                     size="xs"
                     data-transcript-close=""
                     onClick={onClose}
-                    className="transcript-cover__close absolute inset-x-0 top-3 z-20 mx-auto w-fit"
+                    className="absolute inset-x-0 top-3 z-20 mx-auto w-fit"
                 >
                     <Icon name="arrow-down" className="size-3.5" />
                     {t('mascot.action.closeTranscript')}

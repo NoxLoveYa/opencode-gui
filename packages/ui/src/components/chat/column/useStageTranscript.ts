@@ -12,6 +12,8 @@ type TimelineController = ReturnType<typeof useChatTimelineController>;
 const REST_AT_END_MS = 350;
 const WRITES = 'input, select, textarea, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]';
 
+const COMPOSER = '[data-chat-input="true"]';
+
 const elementOf = (target: EventTarget | null): Element | null => target instanceof Element ? target : null;
 
 const scrollsItself = (target: Element | null, root: HTMLElement): boolean => {
@@ -41,11 +43,11 @@ export const useStageTranscript = ({ sessionId, draft, searching, selecting, clo
     selecting: boolean;
     closeSearch: () => void;
 }) => {
-    const [stage, setStage] = React.useState({ on: false, opened: false, sessionId });
+    const [stage, setStage] = React.useState({ on: false, opened: false, wanted: false, sessionId });
     const railOpen = useUIStore((state) => state.isPromptNavigatorPanelOpen);
     const wanted = stage.on && (searching || selecting || railOpen);
-    if (stage.sessionId !== sessionId) setStage({ on: stage.on, opened: false, sessionId });
-    else if (wanted && !stage.opened) setStage({ ...stage, opened: true });
+    if (stage.sessionId !== sessionId) setStage({ on: stage.on, opened: false, wanted: false, sessionId });
+    else if (wanted !== stage.wanted) setStage({ ...stage, wanted, opened: wanted || stage.opened });
 
     const onStage = React.useCallback((on: boolean) => setStage((current) => ({ ...current, on, opened: false })), []);
     const show = React.useCallback(() => setStage((current) => current.on ? { ...current, opened: true } : current), []);
@@ -98,7 +100,7 @@ export const useStageGestures = ({ rootRef, scrollRef, active, open, show, hide,
             if (event.defaultPrevented || isIMECompositionEvent(event) || hasBlockingChatOverlay() || hasOpenDropdown()) return;
             const target = elementOf(event.target);
             if (open) {
-                if (event.key !== 'Escape' || target?.closest(WRITES)) return;
+                if (event.key !== 'Escape' || (target?.closest(WRITES) && !target.closest(COMPOSER))) return;
                 event.preventDefault();
                 hide();
                 return;

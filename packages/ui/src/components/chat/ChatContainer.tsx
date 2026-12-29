@@ -501,7 +501,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                         />
                     ) : null}
                     <TranscriptCover state={coverState} onClose={stage.hide}>
-                        <LivePartsVisible.Provider value={visible}>
+                        <LivePartsVisible.Provider value={visible && !covered}>
                             <PauseClock paused={!onScreen || covered}>{sessionSurface}</PauseClock>
                         </LivePartsVisible.Provider>
                     </TranscriptCover>

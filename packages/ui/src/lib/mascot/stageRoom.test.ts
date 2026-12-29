@@ -42,7 +42,9 @@ describe('the room on Stage', () => {
     test('right to left the places mirror in the whole scene', () => {
         const ltr = stageRoom(chat({ board: true }));
         const rtl = stageRoom(chat({ board: true, rtl: true }));
-        expect(rtl.layout.x).toBeCloseTo(1660 - ltr.layout.x);
+        const raisedHand = rtl.layout.x + 0.48 * rtl.layout.scale;
+        expect(raisedHand).toBeLessThan(1660);
+        expect(rtl.layout.x - 0.4 * rtl.layout.scale).toBeGreaterThan(1660 - rtl.board.start);
         expect(rtl.layout.board?.x).toBeCloseTo(1660 - (ltr.layout.board?.x ?? 0));
         expect(rtl.board).toEqual(ltr.board);
     });

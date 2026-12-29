@@ -38,7 +38,7 @@ export const StageFront: React.FC<{
     const reply = React.useMemo(() => working ? null : latestReply(turn), [turn, working]);
     return (
         <div className="stage-front" inert={transcript.open} data-covered={transcript.open ? '' : undefined}>
-            <div aria-hidden="true" className="stage-shade" style={{ insetInlineStart: room.text.start, width: room.text.width }} />
+            <div aria-hidden="true" className="stage-shade" />
             {work.list === 'none' ? null : <StageWork work={work} turn={turn} working={working} place={room.list} />}
             {board.item && !board.closed ? (
                 <StageBoard board={board} item={board.item} turn={turn} streaming={working} place={room.board} />

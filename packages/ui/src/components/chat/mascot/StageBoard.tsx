@@ -35,6 +35,8 @@ const BoardButton: React.FC<{ icon: IconName; label: string; disabled?: boolean;
     </HoverTooltip>
 );
 
+const topStyle = (top: number): React.CSSProperties & Record<'--stage-top', string> => ({ top, '--stage-top': `${top}px` });
+
 const BoardContent: React.FC<{ item: MascotBoardItem; turn: Turn; streaming: boolean }> = ({ item, turn, streaming }) => {
     const guestLinks = useGuestLinkRules();
     const inlineWidgets = useGuestInlineWidgetRules();
@@ -93,7 +95,7 @@ export const StageBoard: React.FC<{
             data-sheet={place.sheet ? '' : undefined}
             data-clear={place.clear ? '' : undefined}
             className="stage-card stage-board"
-            style={{ insetInlineStart: place.start, width: place.width, top: place.top }}
+            style={{ insetInlineStart: place.start, width: place.width, ...topStyle(place.top) }}
         >
             <header className="flex min-h-10 shrink-0 items-center gap-0.5 ps-4 pe-1.5">
                 <h2 dir="auto" className="min-w-0 flex-1 truncate typography-ui-label font-medium text-foreground">{item.title || name}</h2>

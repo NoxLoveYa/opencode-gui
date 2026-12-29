@@ -70,11 +70,20 @@ const findTable = (source: string) => {
     };
 };
 
-export const replyScript = (markdown: string, { complete, programQuestions }: ReplyScriptOptions): ReplyScript => {
-    const script: ReplyScript = { lines: [], board: [], questions: [], more: false };
-    const unplaced: number[] = [];
-    let heading = '';
-    let section = '';
+interface Reading extends ReplyScript {
+    unplaced: number[];
+    heading: string;
+    section: string;
+}
+
+const readBlocks = (
+    before: Reading, markdown: string, children: readonly RootContent[], endsAt: number, { complete, programQuestions }: ReplyScriptOptions,
+): Reading => {
+    const script: ReplyScript = {
+        lines: before.lines.map((line) => ({ ...line })), board: [...before.board], questions: [...before.questions], more: before.more,
+    };
+    const unplaced = [...before.unplaced];
+    let { heading, section } = before;
 
     const say = (text: string) => {
         for (const chunk of beatChunks(text)) {
@@ -134,7 +143,7 @@ export const replyScript = (markdown: string, { complete, programQuestions }: Re
         }
         if (!node.value.trim()) return;
         const kind = DIAGRAM_LANGUAGES.has(node.lang?.toLowerCase() ?? '') ? 'diagram' : 'code';
-        show({ kind, title: section || node.meta || node.lang || '', markdown: sourceOf(source, node) });
+        show({ kind, title: section || node.meta || '', markdown: sourceOf(source, node) });
     };
 
     const list = (node: List, sealed: boolean) => {
@@ -162,7 +171,25 @@ export const replyScript = (markdown: string, { complete, programQuestions }: Re
         }
     };
 
-    const { children } = fromMarkdown(markdown);
-    for (const [index, child] of children.entries()) block(child, index === children.length - 1);
-    return script;
+    for (const [index, child] of children.entries()) block(child, index === endsAt);
+    return { ...script, unplaced, heading, section };
+};
+
+const UNREAD: Reading = { lines: [], board: [], questions: [], more: false, unplaced: [], heading: '', section: '' };
+
+export const createReplyReader = () => {
+    let settled = { text: '', reading: UNREAD, asks: undefined as ReplyScriptOptions['programQuestions'] };
+    return (markdown: string, options: ReplyScriptOptions): ReplyScript => {
+        if (settled.asks !== options.programQuestions || !markdown.startsWith(settled.text)) {
+            settled = { text: '', reading: UNREAD, asks: options.programQuestions };
+        }
+        const open = markdown.slice(settled.text.length);
+        const { children } = fromMarkdown(open);
+        const last = children.length - 1;
+        const reading = readBlocks(settled.reading, open, children.slice(0, last), last, options);
+        const lastAt = children[last]?.position?.start.offset ?? 0;
+        settled = { ...settled, text: settled.text + open.slice(0, lastAt), reading };
+        const { lines, board, questions, more } = readBlocks(reading, open, children.slice(last), 0, options);
+        return { lines, board, questions, more };
+    };
 };

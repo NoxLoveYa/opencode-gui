@@ -54,12 +54,12 @@ interface ColumnMascot {
 const NO_IDS: readonly string[] = [];
 
 const loadBlockQuestions = async () => {
-    const { parseUiBlock, blockQuestions, spokenQuestions } = await import('@/components/chat/uiBlocks/catalog');
+    const { parseUiBlock, blockQuestions, buttonCardTitles } = await import('@/components/chat/uiBlocks/catalog');
     return (code: string, meta: string | null | undefined): string[] => {
-        const program = replyUiBlockProgram(code, meta);
-        const parsed = parseUiBlock(program, true, true);
-        const questions = parsed.kind === 'ready' ? blockQuestions(parsed.root) : [];
-        return questions.length > 0 ? questions : spokenQuestions(program).split('\n').filter(Boolean);
+        const parsed = parseUiBlock(replyUiBlockProgram(code, meta), true, true);
+        if (parsed.kind !== 'ready') return [];
+        const questions = blockQuestions(parsed.root);
+        return questions.length > 0 ? questions : buttonCardTitles(parsed.root);
     };
 };
 const keepSilent = () => undefined;
@@ -124,7 +124,7 @@ export const useColumnMascot = ({
         record.parts.some((part) => part.type === 'text' && mayHoldUiBlock(part.text))
     )), [director, turn]);
     const blocks = useUiBlockReader(holdsBlocks, directory);
-    const lines = React.useMemo(() => mascotLines(t), [t]);
+    const lines = React.useMemo(() => mascotLines(t, presence === 'stage'), [t, presence]);
 
     const scene = React.useMemo(
         () => director && ready

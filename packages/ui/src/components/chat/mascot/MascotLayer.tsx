@@ -65,7 +65,7 @@ const useCovered = (open: boolean): boolean => {
 export const MascotLayer: React.FC<MascotLayerProps> = ({
     presence, mascot, scene, turn, player, working, sessionId, directory, draft, expanded, onScreen, transcript, onStage, load,
 }) => {
-    const { t } = useI18n();
+    const { t, direction } = useI18n();
     const layerRef = React.useRef<HTMLDivElement>(null);
     const canvasRef = React.useRef<HTMLCanvasElement>(null);
     const speech = useSpeechSnapshot(player);
@@ -95,14 +95,23 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
         [figure, light, mascot],
     );
     const [arrived, setArrived] = React.useState<MascotId | null>(null);
+    const pointsAway = direction === 'rtl' && said?.act === 'present';
     const act = useMascotAct(layerRef, {
         mood: scene.mood,
-        spoken: said && playing && !speech.paused ? said.act : null,
+        spoken: said && playing && !speech.paused ? (pointsAway ? 'heart' : said.act) : null,
         arrived,
     });
     const { state, retry } = useMascotView(canvasRef, {
         mascot, layout, paused: !onScreen || covered, mood: scene.mood, act, player, onArrive: setArrived, load,
     });
+
+    const inScene = standsOnStage && !open && (state === 'loading' || state === 'shown');
+    React.useLayoutEffect(() => {
+        const frame = layerRef.current?.closest('.oc-chat-frame');
+        if (!inScene || !frame) return;
+        frame.setAttribute('data-mascot-scene', mascot);
+        return () => frame.removeAttribute('data-mascot-scene');
+    }, [inScene, mascot]);
 
     return (
         <div
@@ -139,23 +148,24 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
                     ) : null}
                 </div>
             ) : null}
+            {stage && draft ? (
+                <div aria-hidden="true" className="stage-welcome" style={{ insetInlineStart: stage.text.start, width: stage.text.width }} />
+            ) : null}
             {stage && !draft ? (
-                <div className="contents" data-scene={state === 'failed' ? undefined : ''}>
-                    <StageFront
-                        mascot={mascot}
-                        beat={said}
-                        speech={speech}
-                        player={player}
-                        turn={turn}
-                        board={board}
-                        work={work}
-                        room={stage}
-                        working={working}
-                        sessionId={sessionId}
-                        directory={directory}
-                        transcript={transcript}
-                    />
-                </div>
+                <StageFront
+                    mascot={mascot}
+                    beat={said}
+                    speech={speech}
+                    player={player}
+                    turn={turn}
+                    board={board}
+                    work={work}
+                    room={stage}
+                    working={working}
+                    sessionId={sessionId}
+                    directory={directory}
+                    transcript={transcript}
+                />
             ) : null}
             {said && caption ? (
                 <MascotCaption mascot={mascot} beat={said} speech={speech} player={player} style={captionStyle(caption)} />

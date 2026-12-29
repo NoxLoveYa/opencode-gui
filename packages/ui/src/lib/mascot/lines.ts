@@ -5,14 +5,16 @@ export interface MascotLines {
     retry: string;
     stopped: string;
     rest: string;
+    board: string;
     permission: Record<'shell' | 'edit' | 'read' | 'web' | 'folder' | 'other', string>;
 }
 
-export const mascotLines = (t: (key: I18nKey) => string): MascotLines => ({
+export const mascotLines = (t: (key: I18nKey) => string, hasBoard: boolean): MascotLines => ({
     error: t('mascot.line.error'),
     retry: t('mascot.line.retry'),
     stopped: t('mascot.line.stopped'),
     rest: t('mascot.line.rest'),
+    board: t(hasBoard ? 'mascot.line.board' : 'mascot.line.rest'),
     permission: {
         shell: t('mascot.line.permission.shell'),
         edit: t('mascot.line.permission.edit'),

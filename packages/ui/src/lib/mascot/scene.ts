@@ -6,7 +6,7 @@ import type { FormRequest, PermissionRequest, SessionStatus } from '@/lib/openco
 import type { VoicePublications } from '@/lib/voice/conversationSpeech';
 
 import { permissionLine, type MascotLines } from './lines';
-import { replyScript, type ReplyScript } from './replyScript';
+import { createReplyReader, type ReplyScript } from './replyScript';
 import { beatChunks, redactSpoken, splitSentences } from './speechText';
 import {
     currentTurn, latestText, shownCards, turnFailure, turnUsedTools,
@@ -37,6 +37,7 @@ export interface SceneInput {
     quiet: boolean;
     lines: MascotLines;
     blocks?: UiBlockReader;
+    read?: ReturnType<typeof createReplyReader>;
 }
 
 const askedBeats = (
@@ -110,7 +111,8 @@ const workingMood = ({ records }: Turn): MascotMood => {
 
 const spoken = (input: SceneInput, turn: Turn, reply: TurnText, mood: MascotMood): MascotTold => {
     if (!input.blocks && mayHoldUiBlock(reply.text)) return NOTHING_TOLD;
-    const script: ReplyScript = replyScript(input.blocks?.fence(reply.text) ?? reply.text, {
+    const readReply = input.read ?? createReplyReader();
+    const script: ReplyScript = readReply(input.blocks?.fence(reply.text) ?? reply.text, {
         complete: reply.complete,
         programQuestions: input.blocks?.questions,
     });
@@ -138,11 +140,12 @@ const spoken = (input: SceneInput, turn: Turn, reply: TurnText, mood: MascotMood
         const act = item ? 'present' : ASKS.test(line.text) ? 'talkBoth' : index === 0 ? opening : 'explain';
         return { id: beatId(index), messageId: reply.messageId, text: line.text, act, boardId: item?.id };
     });
-    if (script.more || (reply.complete && beats.length === 0 && board.length > cards.length)) {
+    const silent = beats.length === 0 && board.length > (asked.length > 0 ? cards.length : 0);
+    if (script.more || (reply.complete && silent)) {
         beats.push({
             id: `${reply.messageId}:rest`,
             messageId: reply.messageId,
-            text: input.lines.rest,
+            text: script.more ? input.lines.rest : input.lines.board,
             act: 'talkBoth',
             boardId: beats.length === 0 ? board[0]?.id : undefined,
         });

@@ -11,7 +11,7 @@ const lines = {
     error: 'Something went wrong.',
     retry: 'Trying again.',
     stopped: 'Stopped.',
-    rest: 'The rest is in the transcript.',
+    board: 'It is on the board.', rest: 'The rest is in the transcript.',
     permission: { shell: 'Run a command?', edit: 'Change a file?', read: 'Read?', web: 'Go online?', folder: 'Folder?', other: 'Use a tool?' },
 };
 
