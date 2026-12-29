@@ -14,6 +14,10 @@ export const useIsReading = (key: string): boolean => (
     useActiveReadingStore((state) => state.active?.key === key)
 );
 
+export const activeReadingKey = (): string | undefined => useActiveReadingStore.getState().active?.key;
+
+export const onReadingChange = (listener: () => void): (() => void) => useActiveReadingStore.subscribe(listener);
+
 export const isCurrentReading = (token: symbol): boolean => (
     useActiveReadingStore.getState().active?.token === token
 );

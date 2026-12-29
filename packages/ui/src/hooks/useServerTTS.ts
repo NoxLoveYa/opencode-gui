@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import type { ReadingPlayback } from '@/lib/voice/readingAudioFocus';
+import { speechAudioContext, speechDestination } from '@/lib/voice/speechOutput';
 import { openCodeVoiceFailure } from '@/lib/voice/openCodeVoiceFailure';
 
 interface ServerTTSStatusCache {
@@ -84,19 +85,6 @@ interface SpeakOptions {
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (error: string) => void;
-}
-
-let sharedAudioContext: AudioContext | null = null;
-
-function getAudioContext(): AudioContext {
-  if (!sharedAudioContext) {
-    sharedAudioContext = new (
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext
-    )();
-  }
-  return sharedAudioContext;
 }
 
 const TTS_MIN_CHUNK_LENGTH = 40;
@@ -231,7 +219,7 @@ function scheduleAudioChunk(
   gainNode.gain.value = options?.volume ?? 1.0;
 
   source.connect(gainNode);
-  gainNode.connect(ctx.destination);
+  gainNode.connect(speechDestination(ctx));
   source.start(startAt);
 
   return {
@@ -420,7 +408,7 @@ export function useServerTTS(
 
   const unlockAudio = useCallback(async (): Promise<void> => {
     try {
-      const ctx = getAudioContext();
+      const ctx = speechAudioContext();
 
       if (ctx.state === 'suspended') {
         await ctx.resume();
@@ -452,7 +440,7 @@ export function useServerTTS(
     setError(null);
 
     try {
-      const ctx = getAudioContext();
+      const ctx = speechAudioContext();
       if (ctx.state === 'suspended') {
         await ctx.resume();
         console.log('[useServerTTS] AudioContext resumed');

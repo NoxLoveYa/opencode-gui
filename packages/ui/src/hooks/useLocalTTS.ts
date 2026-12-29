@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { languageVoiceRequest } from '@/lib/voice/languageVoices';
 import type { ReadingPlayback } from '@/lib/voice/readingAudioFocus';
+import { speechAudioContext, speechDestination } from '@/lib/voice/speechOutput';
 
 export function localSpeechControls(config: { speechRate: number; speechPitch: number; speechVolume: number }) {
     return { speed: config.speechRate, pitch: config.speechPitch, volume: config.speechVolume };
@@ -87,15 +88,6 @@ function splitTextForSynthesis(text: string): string[] {
     return chunks;
 }
 
-let sharedAudioContext: AudioContext | null = null;
-
-function getAudioContext(): AudioContext {
-    if (!sharedAudioContext) {
-        sharedAudioContext = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-    }
-    return sharedAudioContext;
-}
-
 interface PlaybackSession {
     cancelled: boolean;
     abort: AbortController;
@@ -110,7 +102,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
 
     const unlockAudio = useCallback(() => {
         try {
-            const ctx = getAudioContext();
+            const ctx = speechAudioContext();
             if (ctx.state === 'running') return;
             void ctx.resume().catch(() => {});
             const buffer = ctx.createBuffer(1, 1, 22050);
@@ -182,7 +174,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
         };
 
         const playBuffer = async (arrayBuffer: ArrayBuffer): Promise<void> => {
-            const ctx = getAudioContext();
+            const ctx = speechAudioContext();
             if (ctx.state === 'suspended') {
                 await ctx.resume();
             }
@@ -198,7 +190,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
                 const gain = ctx.createGain();
                 gain.gain.value = options?.volume ?? 1;
                 source.connect(gain);
-                gain.connect(ctx.destination);
+                gain.connect(speechDestination(ctx));
                 audioSourceRef.current = source;
                 source.onended = () => {
                     if (audioSourceRef.current === source) {
