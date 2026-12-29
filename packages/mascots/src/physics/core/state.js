@@ -1,5 +1,6 @@
 import { H, SPRING } from './constants.js';
 import { NEAR } from './layer-contacts.js';
+import { createSearch } from './search.js';
 
 export function createState(model, defaults) {
   const n = model.count;
@@ -61,6 +62,7 @@ export function createState(model, defaults) {
 
     near: new Int32Array(model.samples.length * NEAR),
     nearCount: new Uint8Array(model.samples.length),
+    search: createSearch(model),
     boxes: model.sheets.map((s) => new Float64Array(s.tris.length * 2)),
 
     surfaces:  (null),

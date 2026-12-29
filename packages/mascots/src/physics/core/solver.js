@@ -1,11 +1,12 @@
 import { collideFloor, collideSheets, collideStrands, updateColliders } from './body-contacts.js';
 import { CALM_AFTER, CALM_RAMP, DISTURBED_FOR, GUARD, MAX_FRAME, MAX_TRAVEL, MAX_TURN, SUBSTEPS, TELEPORT_ANGLE, TELEPORT_DISTANCE, TICK } from './constants.js';
 import { hang, holdForm, integrate, keepLengths, keepLength, updateDeltas, updateGoals, updateVirtualAnchors, tie, weave } from './dynamics.js';
-import { collideSheetLayers, collideStrandPairs, findNearTriangles } from './layer-contacts.js';
+import { collideSheetLayers, collideStrandPairs } from './layer-contacts.js';
 import { quatDivide, quatLerp, quatMultiply, rotate } from './math.js';
 import { buildModel } from './model.js';
+import { searchContacts } from './search.js';
 import { guardSheets } from './sheet-guard.js';
-import { buildSurfaces, collideSurfaces, createSurfaceState, findSurfaces } from './surface-contacts.js';
+import { buildSurfaces, collideSurfaces, createSurfaceState } from './surface-contacts.js';
 import { updateSpin } from './shaping.js';
 import { applySettings, createState } from './state.js';
 
@@ -49,10 +50,7 @@ function substep(state, t) {
   integrate(state, (state.ticks + (t + 1) / SUBSTEPS) * TICK);
   holdForm(state);
   updateColliders(state);
-  if (t === 0) {
-    findNearTriangles(state);
-    if (state.surfaces && state.ticks % 2 === 0) findSurfaces(state);
-  }
+  if (t === 0) searchContacts(state);
   weave(state);
   tie(state);
   keepLengths(state, false);

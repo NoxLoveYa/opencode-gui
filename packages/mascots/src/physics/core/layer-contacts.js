@@ -4,6 +4,7 @@ import { CROSS_DEPTH } from './constants.js';
 const BEST = new Float64Array(3);
 export const NEAR = 4;
 const MARGIN = 0.13;
+const CLOSE = 0.045;
 const DISTANCE = new Float64Array(NEAR);
 
 function nudge(state, i, dx, dy, dz) {
@@ -53,6 +54,7 @@ export function findNearTriangles(state) {
     const face = sheet.sign * side;
     const box = boxes[sheetId];
     let count = 0;
+    let nearest = Infinity;
     for (let c = 0; c < candidates.length; c++) {
       const t = candidates[c] * 3;
       const o = t * 2;
@@ -69,9 +71,15 @@ export function findNearTriangles(state) {
       } else count++;
       near[n * NEAR + slot] = t;
       DISTANCE[slot] = distance;
+      if (distance < nearest) nearest = distance;
     }
-    nearCount[n] = count;
+    nearCount[n] = nearest < CLOSE ? count : 0;
   }
+}
+
+function anyLost(lost, indices) {
+  for (let j = 0; j < indices.length; j++) if (lost[indices[j]]) return true;
+  return false;
 }
 
 export function collideSheetLayers(state) {
@@ -82,7 +90,7 @@ export function collideSheetLayers(state) {
     const sheet = model.sheets[sample.sheet];
     const { indices, weights, side } = sample;
     const nearby = nearCount[n];
-    if (nearby === 0 || indices.some((i) => lost[i])) continue;
+    if (nearby === 0 || anyLost(lost, indices)) continue;
     let px = 0, py = 0, pz = 0;
     for (let j = 0; j < indices.length; j++) {
       const k = indices[j] * 3;
@@ -168,10 +176,28 @@ export function collideSheetLayers(state) {
   }
 }
 
-export function collideStrandPairs(state) {
-  const { model, x, invMass, radius } = state;
+export function gatherStrandPairs(state, spare) {
+  const { model, x, radius, search } = state;
   const { strandPairs, strandRest, segA, segB } = model;
+  let found = 0;
   for (let n = 0; n < strandRest.length; n++) {
+    const s = strandPairs[n * 2], u = strandPairs[n * 2 + 1];
+    const reach = Math.min(radius[segB[s]] + radius[segB[u]], strandRest[n]) + spare;
+    let apart = false;
+    for (let d = 0; d < 3 && !apart; d++) {
+      const p = x[segA[s] * 3 + d], q = x[segB[s] * 3 + d], r = x[segA[u] * 3 + d], t = x[segB[u] * 3 + d];
+      apart = Math.min(p, q) > Math.max(r, t) + reach || Math.max(p, q) < Math.min(r, t) - reach;
+    }
+    if (!apart) search.strandPairs[found++] = n;
+  }
+  search.strandPairCount = found;
+}
+
+export function collideStrandPairs(state) {
+  const { model, x, invMass, radius, search } = state;
+  const { strandPairs, strandRest, segA, segB } = model;
+  for (let e = 0; e < search.strandPairCount; e++) {
+    const n = search.strandPairs[e];
     const s = strandPairs[n * 2], u = strandPairs[n * 2 + 1];
     const a = segA[s], b = segB[s], c = segA[u], d = segB[u];
     const reach = Math.min(radius[b] + radius[d], strandRest[n]);

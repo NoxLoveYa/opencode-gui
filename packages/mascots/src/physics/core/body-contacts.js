@@ -53,14 +53,47 @@ function yieldEnd(state, i, dx, dy, dz) {
   xp[k + 2] += dz * 0.7;
 }
 
+const sheetThickness = (state, sheet) => {
+  let thickness = state.settings[sheet.group].radius;
+  for (let n = 0; n < sheet.under.length; n++) thickness += state.settings[sheet.under[n]].radius + LAYER_GAP;
+  return thickness;
+};
+
+export function gatherSheets(state, spare) {
+  const { model, x, colA, colB, search } = state;
+  for (let s = 0; s < model.sheets.length; s++) {
+    const sheet = model.sheets[s];
+    const { tris, first } = search.sheets[s];
+    const count = sheet.tris.length / 3;
+    const thickness = sheetThickness(state, sheet) + spare;
+    let found = 0;
+    for (let slot = 0; slot < sheet.colliders.length; slot++) {
+      first[slot] = found;
+      const c = sheet.colliders[slot];
+      const reach = model.colliders[c].r + thickness;
+      for (let t = 0; t < count; t++) {
+        if (sheet.restDist[slot * count + t] < 0) continue;
+        let apart = false;
+        for (let d = 0; d < 3 && !apart; d++) {
+          const p = x[sheet.tris[t * 3] * 3 + d], q = x[sheet.tris[t * 3 + 1] * 3 + d], r = x[sheet.tris[t * 3 + 2] * 3 + d];
+          const a = colA[c * 3 + d], b = colB[c * 3 + d];
+          apart = Math.max(p, q, r) < Math.min(a, b) - reach || Math.min(p, q, r) > Math.max(a, b) + reach;
+        }
+        if (!apart) tris[found++] = t;
+      }
+    }
+    first[sheet.colliders.length] = found;
+  }
+}
+
 export function collideSheets(state) {
-  const { model, x, colA, colB, colAp, colBp, invMass, lost } = state;
+  const { model, x, colA, colB, colAp, colBp, invMass, lost, search } = state;
   for (let s = 0; s < model.sheets.length; s++) {
     const sheet = model.sheets[s];
     const tris = sheet.tris;
     const count = tris.length / 3;
-    let thickness = state.settings[sheet.group].radius;
-    for (let n = 0; n < sheet.under.length; n++) thickness += state.settings[sheet.under[n]].radius + LAYER_GAP;
+    const thickness = sheetThickness(state, sheet);
+    const near = search.sheets[s];
     for (let slot = 0; slot < sheet.colliders.length; slot++) {
       const c = sheet.colliders[slot];
       const col = model.colliders[c];
@@ -71,9 +104,9 @@ export function collideSheets(state) {
       const minX = Math.min(ax, bx) - full, maxX = Math.max(ax, bx) + full;
       const minY = Math.min(ay, by) - full, maxY = Math.max(ay, by) + full;
       const minZ = Math.min(az, bz) - full, maxZ = Math.max(az, bz) + full;
-      for (let t = 0; t < count; t++) {
+      for (let e = near.first[slot]; e < near.first[slot + 1]; e++) {
+        const t = near.tris[e];
         const rest = sheet.restDist[slot * count + t];
-        if (rest < 0) continue;
         const i0 = tris[t * 3], i1 = tris[t * 3 + 1], i2 = tris[t * 3 + 2];
         if (lost[i0] || lost[i1] || lost[i2]) continue;
         const p = i0 * 3, q = i1 * 3, r = i2 * 3;
@@ -157,10 +190,29 @@ export function collideSheets(state) {
   }
 }
 
-export function collideStrands(state) {
-  const { model, x, goal, colA, colB, colAp, colBp, invMass, radius } = state;
+export function gatherStrands(state, spare) {
+  const { model, x, colA, colB, radius, search } = state;
   const { bodyPairs, bodyRest, segA, segB } = model;
+  let found = 0;
   for (let n = 0; n < bodyRest.length; n++) {
+    const p = segA[bodyPairs[n * 2]], q = segB[bodyPairs[n * 2]];
+    const c = bodyPairs[n * 2 + 1];
+    const reach = Math.min(model.colliders[c].r + radius[q] + state.pad[n], bodyRest[n]) + spare;
+    let apart = false;
+    for (let d = 0; d < 3 && !apart; d++) {
+      const i = x[p * 3 + d], j = x[q * 3 + d], a = colA[c * 3 + d], b = colB[c * 3 + d];
+      apart = Math.min(i, j) > Math.max(a, b) + reach || Math.max(i, j) < Math.min(a, b) - reach;
+    }
+    if (!apart) search.strands[found++] = n;
+  }
+  search.strandCount = found;
+}
+
+export function collideStrands(state) {
+  const { model, x, goal, colA, colB, colAp, colBp, invMass, radius, search } = state;
+  const { bodyPairs, bodyRest, segA, segB } = model;
+  for (let e = 0; e < search.strandCount; e++) {
+    const n = search.strands[e];
     const s = bodyPairs[n * 2];
     const c = bodyPairs[n * 2 + 1];
     const a = segA[s], b = segB[s];
