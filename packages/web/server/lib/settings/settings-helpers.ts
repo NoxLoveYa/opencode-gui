@@ -14,6 +14,7 @@ import { sshHostSchema } from '../spaces/places/ssh-host.js';
 import { customProviderIconsSchema, customProviderLogosSchema, sanitizeCustomProviderIcons, sanitizeCustomProviderLogos } from './provider-appearance-settings.js';
 export { customProviderIcon } from './provider-appearance-settings.js';
 import { sanitizeChatActivitySettings } from './settings-chat-activity.js';
+import { sanitizeChatLayoutSettings } from './settings-chat-layout.js';
 import { sanitizeSelectionQuickReplies } from './settings-selection-quick-replies.js';
 import { sanitizeOutboundProxySettings } from './settings-outbound-proxy.js';
 import { sanitizeDictationSettings } from './settings-dictation.js';
@@ -217,6 +218,8 @@ export type SanitizedSettings = Partial<Record<BooleanSettingsKey, boolean>>
     mermaidRenderingMode?: 'svg' | 'ascii';
     userMessageRenderingMode?: 'markdown' | 'plain';
     chatWidth?: 'default' | 'wider' | 'full';
+    chatPresence?: 'classic' | 'companion' | 'stage';
+    defaultMascot?: 'claude' | 'astra' | 'whale' | 'none';
     shortcutOverrides?: Record<string, string>;
     favoriteModels?: NonNullable<ReturnType<Normalization['sanitizeModelRefs']>>;
     recentModels?: NonNullable<ReturnType<Normalization['sanitizeModelRefs']>>;
@@ -1005,12 +1008,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     if (isBoolean(candidate.promptNavigatorEnabled)) {
       result.promptNavigatorEnabled = candidate.promptNavigatorEnabled;
     }
-    if (candidate.chatWidth === 'default' || candidate.chatWidth === 'wider' || candidate.chatWidth === 'full') {
-      result.chatWidth = candidate.chatWidth;
-    }
-    if (isBoolean(candidate.wideChatLayoutEnabled)) {
-      result.wideChatLayoutEnabled = candidate.wideChatLayoutEnabled;
-    }
+    sanitizeChatLayoutSettings(candidate, result);
     if (isBoolean(candidate.showSplitAssistantMessageActions)) {
       result.showSplitAssistantMessageActions = candidate.showSplitAssistantMessageActions;
     }

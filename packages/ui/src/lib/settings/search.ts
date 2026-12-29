@@ -16,6 +16,7 @@ import { GENERAL_ENVIRONMENT_SEARCH_ITEMS } from './search-general-environment';
 import { CHAT_ACTIVITY_SEARCH_ITEMS } from './search-chat-activity';
 import { CHAT_ASSISTANCE_SEARCH_ITEMS } from './search-chat-assistance';
 import { CHAT_IMAGE_SEARCH_ITEMS } from './search-chat-images';
+import { CHAT_LOOK_SEARCH_ITEMS } from './search-chat-look';
 import { CHAT_SENDING_SEARCH_ITEMS } from './search-chat-sending';
 import { SESSION_DEFAULTS_SEARCH_ITEMS } from './search-session-defaults';
 import { SIDEBAR_SESSION_SEARCH_ITEMS } from './search-sidebar-sessions';
@@ -353,13 +354,7 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.openchamber.visual.field.collapsibleUserMessages',
     keywords: ['collapse', 'expand', 'clamp', 'long messages', 'user messages'],
   },
-  {
-    id: 'chat.width',
-    page: 'chat',
-    titleKey: 'settings.openchamber.visual.field.chatWidth',
-    descriptionKey: 'settings.openchamber.visual.field.chatWidthInfo',
-    keywords: ['layout', 'wide', 'wider', 'full', 'width', 'column', 'messages'],
-  },
+  ...CHAT_LOOK_SEARCH_ITEMS,
   {
     id: 'chat.message-appearance',
     page: 'chat',

@@ -523,6 +523,13 @@
       "scope": "profile",
       "perSurface": true
     },
+    "chatPresence": {
+      "scope": "profile",
+      "perSurface": true
+    },
+    "defaultMascot": {
+      "scope": "profile"
+    },
     "showSplitAssistantMessageActions": {
       "scope": "profile"
     },
@@ -1307,6 +1314,14 @@
       "local": true
     },
     "questionsInChat": {
+      "scope": "device",
+      "local": true
+    },
+    "mascotVoice": {
+      "scope": "device",
+      "local": true
+    },
+    "lastMascotMode": {
       "scope": "device",
       "local": true
     },

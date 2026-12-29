@@ -241,6 +241,10 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'enterToSendConfigured'
   | 'mobileReturnKeySends'
   | 'chatWidth'
+  | 'chatPresence'
+  | 'lastMascotMode'
+  | 'defaultMascot'
+  | 'mascotVoice'
   | 'codeBlockLineWrap'
   | 'tableCellWrap'
   | 'copyMessagesAsPlainText'
@@ -508,6 +512,10 @@ export const createInitialUIState = (): Pick<UIStore,
   enterToSendConfigured: false,
   mobileReturnKeySends: false,
   chatWidth: 'default',
+  chatPresence: 'classic',
+  lastMascotMode: 'companion',
+  defaultMascot: 'claude',
+  mascotVoice: false,
   codeBlockLineWrap: true,
   tableCellWrap: true,
   copyMessagesAsPlainText: true,

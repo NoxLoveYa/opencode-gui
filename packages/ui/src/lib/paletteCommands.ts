@@ -2,6 +2,7 @@ import { toast } from '@/components/ui';
 import type { I18nKey, I18nParams } from '@/lib/i18n';
 import { isChatDirectoryPath } from '@/lib/chatDirectories';
 import { openParallelComposer } from '@/lib/multirun/openParallelComposer';
+import { mascotModesAvailable } from '@/lib/mascot/presence';
 import { copySessionId, copySessionLink } from '@/lib/sessionClipboard';
 import { showOpenCodeStatus } from '@/lib/openCodeStatus';
 import { restartOpenCodeWithFeedback } from '@/lib/restartOpenCode';
@@ -53,6 +54,11 @@ export const openOverview: PaletteCommand = () => {
 
 export const reloadUi: PaletteCommand = () => {
   window.location.reload();
+};
+
+export const toggleMascotMode: PaletteCommand = () => {
+  if (!mascotModesAvailable()) return false;
+  useUIStore.getState().toggleMascotMode();
 };
 
 export const openArchive: PaletteCommand = () => {

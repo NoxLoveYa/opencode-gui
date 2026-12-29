@@ -1,7 +1,8 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import type { I18nKey } from '@/lib/i18n';
-import { toggleReasoningTraces } from '@/lib/paletteCommands';
+import { mascotModesAvailable } from '@/lib/mascot/presence';
+import { toggleMascotMode, toggleReasoningTraces } from '@/lib/paletteCommands';
 import { shortcutRegistry, type ShortcutActionId } from '@/lib/shortcuts';
 
 type AppearanceCommand = {
@@ -38,4 +39,13 @@ export const appearanceCommands = (
     searchText: t('commandPalette.item.toggleReasoningTraces'),
     onSelect: run(toggleReasoningTraces),
   },
+  ...(mascotModesAvailable() ? [{
+    id: 'toggle-mascot-mode',
+    secondary: true as const,
+    title: t('commandPalette.item.toggleMascot'),
+    icon: <Icon name="emotion-happy" className="me-2 h-4 w-4" />,
+    shortcutId: 'toggle_mascot_mode' as const,
+    searchText: t('commandPalette.item.toggleMascot'),
+    onSelect: run(toggleMascotMode),
+  }] : []),
 ];

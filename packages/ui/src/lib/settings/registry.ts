@@ -26,7 +26,6 @@ import {
   mapParser,
   parseKeepEarlierReplies,
   parseBoolean,
-  parseChatWidth,
   parseCustomProviderIcons,
   parseCustomProviderLogos,
   parseDesktopWindowControlsPosition,
@@ -70,6 +69,7 @@ import {
   type UsageModelGroups,
 } from './parsers';
 import { CHANGES_VIEW_FIELDS } from './changesViewFields';
+import { CHAT_LAYOUT_DEVICE_KEYS, CHAT_LAYOUT_FIELDS } from './chatLayoutFields';
 import { REFERENCE_PREVIEW_DISPLAY_FIELDS } from './referencePreviewDisplayFields';
 import { SESSION_COST_FIELDS } from './sessionCostFields';
 import { createSidebarFields } from './sidebarFields';
@@ -386,8 +386,7 @@ export const SETTINGS_REGISTRY = {
   collapsibleUserMessages: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('collapsibleUserMessages', (v) => useUIStore.getState().setCollapsibleUserMessages(v)) }),
   stickyUserHeader: field({ scope: 'profile', perSurface: true, parse: parseBoolean, ui: uiStore('stickyUserHeader', (v) => useUIStore.getState().setStickyUserHeader(v)) }),
   promptNavigatorEnabled: field({ scope: 'profile', perSurface: true, parse: parseBoolean, ui: uiStore('promptNavigatorEnabled', (v) => useUIStore.getState().setPromptNavigatorEnabled(v)) }),
-  chatWidth: field({ scope: 'profile', perSurface: true, parse: parseChatWidth, ui: uiStore('chatWidth', (v) => useUIStore.getState().setChatWidth(v)) }),
-  wideChatLayoutEnabled: field({ scope: 'profile', perSurface: true, parse: parseBoolean }),
+  ...CHAT_LAYOUT_FIELDS,
   showSplitAssistantMessageActions: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('showSplitAssistantMessageActions', (v) => useUIStore.getState().setShowSplitAssistantMessageActions(v)) }),
   showToolFileIcons: field({ scope: 'profile', parse: parseBoolean, ui: uiStore('showToolFileIcons', (v) => useUIStore.getState().setShowToolFileIcons(v)) }),
   mcpSwitchRuntimeOnly: field({ scope: 'profile', parse: parseBoolean, defaultOnRead: true, ui: { read: readMcpSwitchRuntimeOnly, write: writeMcpSwitchRuntimeOnly, autoSave: false, initial: () => false } }),
@@ -674,6 +673,7 @@ export const LOCAL_DEVICE_KEYS = [
   'alwaysShowScrollbars',
   'mobileKeepScreenAwake',
   'questionsInChat',
+  ...CHAT_LAYOUT_DEVICE_KEYS,
   'agentMemoryViewedAt',
   'lastSelectedModelOrigin',
 ] as const;
