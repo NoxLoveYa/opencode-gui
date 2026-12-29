@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { registerComposerInsetReader } from '@/components/chat/composer/state/composerInsetReaders';
 import { holdDockClearance, watchPanelClearance } from '@/components/chat/composer/state/floatingPanelStack';
 import { useI18n } from '@/lib/i18n';
-import { dockedHeight, mascotRoom, NO_ROOM, type MascotRoom } from '@/lib/mascot/mascotRoom';
+import { dockedHeight, mascotRoom, NO_ROOM, type MascotRoom, type TextBox } from '@/lib/mascot/mascotRoom';
 import type { StageList } from '@/lib/mascot/stageRoom';
 import { useUIStore } from '@/stores/useUIStore';
 
@@ -14,6 +14,28 @@ const SIDE_ROOM = '--chat-side-room';
 
 const composerBox = (column: HTMLElement) =>
     column.querySelector<HTMLElement>('[data-composer-slot] [data-chat-input="true"]');
+
+const textBoxes = (column: HTMLElement, title: Element | null, rtl: boolean): TextBox[] => {
+    if (!title) return [];
+    const own = column.getBoundingClientRect();
+    const boxes: TextBox[] = [];
+    const nodes = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    while (nodes.nextNode()) {
+        if (nodes.currentNode.parentElement?.closest('.sr-only')) continue;
+        range.selectNodeContents(nodes.currentNode);
+        for (const { left, right, top, bottom, width } of range.getClientRects()) {
+            if (width < 1) continue;
+            boxes.push({
+                start: Math.round(rtl ? own.right - right : left - own.left),
+                end: Math.round(rtl ? own.right - left : right - own.left),
+                top: Math.round(top - own.top),
+                bottom: Math.round(bottom - own.top),
+            });
+        }
+    }
+    return boxes;
+};
 
 const sceneWidth = (column: HTMLElement, frame: Element | null, rtl: boolean): number => {
     if (!frame) return column.clientWidth;
@@ -53,6 +75,7 @@ export const useMascotRoom = (
         const column = layerRef.current?.parentElement;
         if (!column) return;
         const composer = draft ? composerBox(column) : null;
+        const title = draft ? column.querySelector('[data-draft-title]') : null;
         const frame = stagePresent ? column.closest('.oc-chat-frame') : null;
         const rtl = direction === 'rtl';
         let shown = '';
@@ -68,6 +91,7 @@ export const useMascotRoom = (
                 expanded,
                 panel,
                 stage: stagePresent ? { scene: sceneWidth(column, frame, rtl), board: stageBoard, list: stageList } : null,
+                draftText: textBoxes(column, title, rtl),
                 composerTop: composer ? composer.getBoundingClientRect().top - column.getBoundingClientRect().top : null,
             });
             const key = JSON.stringify(next);
@@ -83,8 +107,11 @@ export const useMascotRoom = (
         observer?.observe(column);
         if (frame) observer?.observe(frame);
         if (composer) observer?.observe(composer);
+        const retitled = title ? new MutationObserver(measure) : null;
+        if (title) retitled?.observe(title, { subtree: true, childList: true, characterData: true });
         return () => {
             observer?.disconnect();
+            retitled?.disconnect();
             frame?.removeAttribute('data-mascot-stage');
         };
     }, [layerRef, draft, expanded, chatWidth, direction, panel, stagePresent, stageBoard, stageList]);

@@ -31,7 +31,7 @@ const { beat, words, word, playing, paused } = useSpeechSnapshot(player);
 ## On screen
 
 - `components/chat/mascot/MascotLayer.tsx` owns the one canvas of Companion and Stage, the status line and the caption. A switch between the two only gives the canvas a new layout, so she is not loaded again. `ChatContainer` mounts it through `MascotColumn.tsx`, in the main column only. In Classic it renders nothing and the 3D package is not loaded.
-- `mascotRoom.ts` decides from the measured column: standing beside the text, a bust docked on the composer, the caption alone, or nothing. `hooks/useMascotRoom.ts` measures and applies it.
+- `mascotRoom.ts` decides from the measured column: standing beside the text, a bust docked on the composer, the caption alone, or nothing. In an empty chat she sits on the composer when the title leaves that corner free, else above the title as a small portrait, else nowhere. `hooks/useMascotRoom.ts` measures the chat and the title's text, and applies it.
 - Standing, the text column slides aside by `--chat-side-room` inside its own free space. Its width never changes, so no line wraps differently. Anything that computes a position from the chat's width must subtract that variable.
 - Docked, her height is reserved through the composer's floating-panel clearance and stays the same while she is silent. Over an open question she sits on the panel, or steps out when too little of the chat would be left.
 - Drawing also stops while the desktop window is minimized or hidden (`hooks/useWindowShown.ts`). The window keeps background throttling off, so the page itself still calls itself visible.

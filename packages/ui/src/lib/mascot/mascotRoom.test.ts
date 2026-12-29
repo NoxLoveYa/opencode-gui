@@ -4,7 +4,7 @@ import { dockedHeight, mascotRoom, type RoomInput } from './mascotRoom';
 
 const REM = 16;
 const chat = (over: Partial<RoomInput> = {}): RoomInput => ({
-    width: 1364, height: 1160, column: 48 * REM, composerColumn: 48 * REM, rtl: false, draft: false, expanded: false, composerTop: null, panel: 0, stage: null, ...over,
+    width: 1364, height: 1160, column: 48 * REM, composerColumn: 48 * REM, rtl: false, draft: false, expanded: false, composerTop: null, draftText: [], panel: 0, stage: null, ...over,
 });
 
 describe('the room a mascot gets in the chat', () => {
@@ -57,6 +57,21 @@ describe('the room a mascot gets in the chat', () => {
         expect(mascotRoom({ ...draft, composerTop: 376 })).toMatchObject({ kind: 'bust', caption: null, shelf: null });
         expect(mascotRoom({ ...draft, composerTop: 120 }).kind).toBe('none');
         expect(mascotRoom({ ...draft, composerTop: null }).kind).toBe('none');
+    });
+
+    test('in an empty chat she never covers the title: beside a short one, above a long one, gone where neither fits', () => {
+        const titled = (width: number, half: number, top: number) => mascotRoom(chat({
+            width, height: 764, draft: true, composerTop: top + 120,
+            draftText: [{ start: width / 2 - half, end: width / 2 + half, top, bottom: top + 40 }],
+        }));
+        expect(titled(654, 160, 213)).toMatchObject({ kind: 'bust', figure: { start: 24, width: 122 } });
+        for (const [width, half] of [[654, 260], [434, 130], [804, 245]]) {
+            const { kind, figure } = titled(width, half, 257);
+            expect(kind).toBe('portrait');
+            expect((figure?.start ?? 0) + (figure?.width ?? 0) / 2).toBe(width / 2);
+            expect(764 - Number(figure?.bottom)).toBeLessThanOrEqual(257);
+        }
+        expect(titled(654, 260, 130).kind).toBe('none');
     });
 
     test('right to left she stands at the same distance from her own edge', () => {

@@ -60,6 +60,13 @@
   mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
 }
 
+.mascot-layer[data-mascot-layer="portrait"] .mascot-canvas {
+  mask-image:
+    linear-gradient(#000 70%, transparent 97%),
+    linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  mask-composite: intersect;
+}
+
 .mascot-status {
   position: absolute;
   display: flex;

@@ -2,6 +2,13 @@ import type { MascotLayout } from '@openchamber/mascots';
 
 import { stageFits, stageRoom, type StageInput, type StageRoom } from './stageRoom';
 
+export interface TextBox {
+    start: number;
+    end: number;
+    top: number;
+    bottom: number;
+}
+
 export interface RoomInput {
     width: number;
     height: number;
@@ -11,6 +18,7 @@ export interface RoomInput {
     draft: boolean;
     expanded: boolean;
     composerTop: number | null;
+    draftText: readonly TextBox[];
     panel: number;
     stage: Pick<StageInput, 'scene' | 'board' | 'list'> | null;
 }
@@ -31,7 +39,7 @@ export interface MascotCaptionBox {
 }
 
 export interface MascotRoom {
-    kind: 'stage' | 'stand' | 'bust' | 'caption' | 'none';
+    kind: 'stage' | 'stand' | 'bust' | 'portrait' | 'caption' | 'none';
     sideRoom: number;
     figure: MascotFigure | null;
     caption: MascotCaptionBox | null;
@@ -58,7 +66,9 @@ const BUST_COLUMN = 620;
 const SMALL_BUST_COLUMN = 400;
 const BUST_HEIGHT = 560;
 const DRAFT_BUST_COLUMN = 720;
-const DRAFT_BUST_TOP = 190;
+const DRAFT_ROOM_ABOVE = 22;
+const DRAFT_TEXT_GAP = 10;
+const PORTRAIT_GAP = 4;
 const CAPTION_COLUMN = 300;
 const CAPTION_HEIGHT = 360;
 const DOCK_CAPTION_HEIGHT = 118;
@@ -105,36 +115,58 @@ const stand = ({ width, height, column, rtl }: RoomInput, start: number): Mascot
 const composerStart = (width: number, column: number) =>
     Math.round((width - column) / 2) + (column >= BUST_COLUMN ? COLUMN_GAP : 12);
 
-const bust = ({ width, height, column, rtl, draft, composerTop }: RoomInput): MascotRoom => {
+const bustFigure = (size: typeof BUST, start: number, bottom: MascotFigure['bottom'], rtl: boolean): MascotFigure => {
+    const board = { x: size.width * 1.5, y: 20 };
+    return {
+        start,
+        width: size.width,
+        height: size.height,
+        bottom,
+        layout: {
+            kind: 'bust',
+            width: size.width,
+            height: size.height,
+            scale: size.scale,
+            x: size.width / 2,
+            crown: size.crown,
+            board: rtl ? { ...board, x: size.width - board.x } : board,
+        },
+    };
+};
+
+const draftRoom = ({ width, height, column, rtl, composerTop, draftText }: RoomInput): MascotRoom => {
+    if (composerTop === null) return NO_ROOM;
+    const start = composerStart(width, column);
+    const sizes = column >= DRAFT_BUST_COLUMN ? [BUST, SMALL_BUST] : [SMALL_BUST];
+    const onComposer = sizes.find((size) => {
+        const top = composerTop - size.height;
+        return column >= SMALL_BUST_COLUMN && top >= DRAFT_ROOM_ABOVE
+            && draftText.every((text) => text.start >= start + size.width + DRAFT_TEXT_GAP || text.end <= start || text.bottom <= top || text.top >= composerTop);
+    });
+    if (onComposer) {
+        return { ...NO_ROOM, kind: 'bust', figure: bustFigure(onComposer, start, Math.round(height - composerTop), rtl) };
+    }
+    const titleTop = Math.min(...draftText.map((text) => text.top)) - PORTRAIT_GAP;
+    const aboveTitle = draftText.length > 0 && column >= CAPTION_COLUMN && sizes.find((size) => titleTop - size.height >= DRAFT_ROOM_ABOVE);
+    if (!aboveTitle) return NO_ROOM;
+    return { ...NO_ROOM, kind: 'portrait', figure: bustFigure(aboveTitle, Math.round((width - aboveTitle.width) / 2), Math.round(height - titleTop), rtl) };
+};
+
+const bust = ({ width, column, rtl }: RoomInput): MascotRoom => {
     const size = column >= BUST_COLUMN ? BUST : SMALL_BUST;
     const inner = composerStart(width, column);
-    const board = { x: size.width * 1.5, y: 20 };
     const captionStart = inner + size.width + DOCK_GAP;
     return {
         kind: 'bust',
         sideRoom: 0,
-        figure: {
-            start: inner,
-            width: size.width,
-            height: size.height,
-            bottom: draft && composerTop !== null ? Math.round(height - composerTop) : 'composer',
-            layout: {
-                kind: 'bust',
-                width: size.width,
-                height: size.height,
-                scale: size.scale,
-                x: size.width / 2,
-                crown: size.crown,
-                board: rtl ? { ...board, x: size.width - board.x } : board,
-            },
-        },
-        caption: draft ? null : {
+        figure: bustFigure(size, inner, 'composer', rtl),
+        caption: {
             start: captionStart,
             width: Math.round((width + column) / 2) - captionStart - COLUMN_GAP,
             bottom: 'composer',
             maxHeight: Math.min(DOCK_CAPTION_HEIGHT, size.height - size.crown),
         },
-        shelf: draft ? null : { start: inner, width: width - 2 * inner },
+        shelf: { start: inner, width: width - 2 * inner },
     };
 };
 
@@ -152,7 +184,7 @@ const onStage = (input: RoomInput, stage: NonNullable<RoomInput['stage']>): Masc
 };
 
 export const mascotRoom = (input: RoomInput): MascotRoom => {
-    const { width, height, draft, expanded, composerTop } = input;
+    const { width, height, draft, expanded } = input;
     if (expanded || width <= 0 || height <= 0) return NO_ROOM;
     const column = Math.min(width, input.column);
     const fitted = { ...input, column };
@@ -160,9 +192,7 @@ export const mascotRoom = (input: RoomInput): MascotRoom => {
     if (input.stage && stageFits(input)) return onStage(docked, input.stage);
     const start = Math.max((width - column) / 2, Math.min(width - column - COLUMN_GAP, STAND_LEFT_TARGET));
     if (start >= STAND_LEFT && height >= STAND_HEIGHT) return stand(fitted, start);
-    if (draft) {
-        return docked.column >= DRAFT_BUST_COLUMN && composerTop !== null && composerTop >= DRAFT_BUST_TOP ? bust(docked) : NO_ROOM;
-    }
+    if (draft) return draftRoom(docked);
     if (input.panel > 0 && height - input.panel - BUST.height < CHAT_LEFT_OVER_PANEL) return NO_ROOM;
     if (docked.column >= SMALL_BUST_COLUMN && height >= BUST_HEIGHT) return bust(docked);
     if (docked.column < CAPTION_COLUMN || height < CAPTION_HEIGHT) return NO_ROOM;
