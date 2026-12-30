@@ -20,6 +20,7 @@ export const createIdleUpdateQueue = ({
   let countTimer = null;
   let chain = Promise.resolve();
   let installPromise = null;
+  let asked = false;
   let suspended = false;
   let stopped = false;
 
@@ -71,7 +72,7 @@ export const createIdleUpdateQueue = ({
     if (!idle) {
       transition('waiting', queued);
     } else if (final) {
-      return beginInstall();
+      return beginInstall(queued);
     } else if (phase !== 'counting') {
       phase = 'counting';
       remainingMs = countdownMs;
@@ -83,19 +84,40 @@ export const createIdleUpdateQueue = ({
     pollTimer = setTimer(() => later(() => checkIdle(current)), pollMs);
   };
 
-  const beginInstall = () => {
+  // `install` may take a while before it restarts anything (macOS prepares the update first), so it
+  // calls `stillWanted` right before the restart. An idle install asks for idleness again and goes
+  // back to waiting when work started meanwhile; an asked-for restart asks about unsaved changes.
+  const beginInstall = (idleRelease = null) => {
+    if (!idleRelease) asked = true;
     if (installPromise) return installPromise;
     if (stopped) return Promise.reject(new Error('OpenChamber is quitting'));
+    asked = !idleRelease;
     transition('installing');
+    let postponed = false;
+    const stillWanted = async () => {
+      const idle = asked || await Promise.resolve().then(readIdle).then((status) => status?.state === 'idle', () => false);
+      if (asked) return confirmInstall(() => !stopped);
+      return idle;
+    };
     installPromise = Promise.resolve().then(() => {
       if (stopped) throw new Error('OpenChamber is quitting');
-      return install();
+      return install({ stillWanted });
+    }).then((result) => {
+      if (result !== false) return result;
+      postponed = !asked && !stopped;
+      return null;
     }).catch((error) => {
       reason = 'install-failed';
       throw error;
     }).finally(() => {
-      phase = 'idle';
       installPromise = null;
+      if (postponed) {
+        transition('waiting', idleRelease);
+        const current = generation;
+        pollTimer = setTimer(() => later(() => checkIdle(current)), pollMs);
+        return;
+      }
+      phase = 'idle';
       emit();
     });
     return installPromise;

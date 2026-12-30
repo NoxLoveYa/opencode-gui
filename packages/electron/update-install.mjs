@@ -1,8 +1,15 @@
 const UPDATE_INSTALL_GRACE_MS = 15_000;
+const SQUIRREL_HANDOFF_TIMEOUT_MS = 30_000;
 const UPDATE_SHUTDOWN_TIMEOUT_MS = 40_000;
-const OS_SHUTDOWN_POLL_MS = 250;
+const HOLD_POLL_MS = 250;
 
-export const installDownloadedDesktopUpdate = ({
+const pause = () => new Promise((resume) => setTimeout(resume, HOLD_POLL_MS));
+
+const toError = (error) => error instanceof Error ? error : new Error(String(error));
+
+// Stops the backend and hands control to the platform installer. `staged` says Squirrel.Mac already
+// holds the verified update, so the app has to be gone within moments of the handoff.
+const handOffToInstaller = ({
   state,
   systemShutdown,
   autoUpdater,
@@ -12,6 +19,7 @@ export const installDownloadedDesktopUpdate = ({
   installLinuxPackage,
   readLinuxPackageType,
   performConfirmedQuit,
+  staged,
 }) => new Promise((resolve, reject) => {
   let settled = false;
   let graceTimer;
@@ -32,7 +40,7 @@ export const installDownloadedDesktopUpdate = ({
     autoUpdater.off('error', fail);
     rollbackQuitState();
     log.error('[electron] update install failed', error);
-    reject(error instanceof Error ? error : new Error(String(error)));
+    reject(toError(error));
     if (backendStopped) {
       log.info('[electron] relaunching on the current version after the failed install');
       void performConfirmedQuit({ relaunch: true });
@@ -55,9 +63,7 @@ export const installDownloadedDesktopUpdate = ({
         }),
       ]);
       if (!settled && systemShutdown.isActive()) log.info('[electron] OS shutdown requested; holding the update install');
-      while (!settled && state.updateInstallPending && systemShutdown.isActive()) {
-        await new Promise((resume) => setTimeout(resume, OS_SHUTDOWN_POLL_MS));
-      }
+      while (!settled && state.updateInstallPending && systemShutdown.isActive()) await pause();
       if (settled) return;
       if (!state.updateInstallPending) {
         settled = true;
@@ -82,10 +88,11 @@ export const installDownloadedDesktopUpdate = ({
       }
       graceTimer = setTimeout(() => {
         if (settled) return;
+        if (staged) return fail(new Error('OpenChamber did not restart to install the update'));
         settled = true;
         autoUpdater.off('error', fail);
         resolve(null);
-      }, UPDATE_INSTALL_GRACE_MS);
+      }, staged ? SQUIRREL_HANDOFF_TIMEOUT_MS : UPDATE_INSTALL_GRACE_MS);
       state.quitRequested = true;
       state.installingUpdate = true;
       state.quitConfirmationPending = false;
@@ -100,3 +107,31 @@ export const installDownloadedDesktopUpdate = ({
     }
   });
 });
+
+// Squirrel.Mac fetches and verifies the update while the app runs as usual. No quit or install flag
+// is set until it is ready, so a rejection or a long wait leaves the app as it was.
+const stageThenHandOff = async ({ stageUpdate, stillWanted, ...handoff }) => {
+  const { state, systemShutdown, log } = handoff;
+  try {
+    await stageUpdate();
+  } catch (error) {
+    log.error('[electron] update install failed', error);
+    throw toError(error);
+  }
+  while (state.quitConfirmationPending || systemShutdown.isActive()) await pause();
+  if (state.quitInProgress) return null;
+  if (stillWanted && !(await stillWanted())) {
+    log.info('[electron] the update is ready, but the restart is on hold');
+    return false;
+  }
+  if (state.quitInProgress) return null;
+  return handOffToInstaller({ ...handoff, staged: true });
+};
+
+// Resolves `false` when `stillWanted` held the restart back, `null` otherwise. `stageUpdate` exists
+// only where Squirrel.Mac installs; elsewhere the handoff starts at once and `stillWanted` is unused.
+export const installDownloadedDesktopUpdate = ({ stageUpdate, stillWanted, ...handoff }) => (
+  stageUpdate
+    ? stageThenHandOff({ stageUpdate, stillWanted, ...handoff })
+    : handOffToInstaller(handoff)
+);
