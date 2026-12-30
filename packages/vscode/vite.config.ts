@@ -4,6 +4,7 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localeSlicesPlugins } from '../web/vite-locale-slices';
+import { withoutMascots } from '../mascots/distribution/terms.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -11,6 +12,7 @@ export default defineConfig(({ mode }) => ({
   root: path.resolve(__dirname, 'webview'),
   base: './',  // Use relative paths for VS Code webview
   plugins: [
+    withoutMascots(),
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     ...localeSlicesPlugins(),

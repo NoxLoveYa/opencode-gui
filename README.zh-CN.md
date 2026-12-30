@@ -210,4 +210,4 @@ Bug 请提交到 [issues](https://github.com/openchamber/openchamber/issues/new/
 
 ## 许可证
 
-MIT
+MIT。吉祥物模型不在此许可范围内，另有[单独的条款](packages/mascots/assets/LICENSE.md)。

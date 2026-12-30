@@ -4,7 +4,7 @@ Draws one of three mascots (`claude`, `astra`, `whale`) and their shader world o
 
 ## Keep it lazy
 
-Load it only with `await import('@openchamber/mascots')`. A static import puts three.js in the start-up chunk and adds the baked files, about 7.8 MB, to every build that reaches the import. The mobile app copies the web build, and the VS Code webview would emit the files too.
+Load it only with `await import('@openchamber/mascots')`. A static import puts three.js in the start-up chunk and adds the baked files, about 7.8 MB, to every build that reaches the import. The mobile app and the VS Code webview leave them out (see Credits and terms).
 
 ## Using the view
 
@@ -30,6 +30,7 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 - `src/world` is the three worlds and their moods.
 - `src/baked` reads the files in `assets/`.
 - `bake/` builds those files. `dev/` checks them. Neither ships.
+- `distribution` is for the builds that package the app: it keeps the model terms with the files (below).
 
 ## Baked files
 
@@ -53,7 +54,15 @@ Collision points and skin weights are stored as 64-bit floats. Some skirt and ap
 
 ## Credits and terms
 
-The models are fan art after other artists' designs, with their own terms: Claude and Astra may not be sold or uploaded again, DeepSeek (`whale`) is CC BY-NC-SA 4.0. `assets/LICENSE.md` has the exact text, taken from the model source's `characters/shared/terms.js`, and the bake writes the same text into each file's header (`terms`). The app shows the credits in Settings, Chat, Messages (`lib/mascot/credits.ts` in `packages/ui`). Keep all three when the models change hands or terms.
+The models are fan art after other artists' designs, with their own terms: Claude and Astra may not be sold or uploaded again, DeepSeek (`whale`) is CC BY-NC-SA 4.0. `assets/LICENSE.md` has the exact text, taken from the model source's `characters/shared/terms.js`, and the bake writes the same text into each file's header (`terms`). The app shows the credits in Settings, Chat, Messages (`lib/mascot/credits.ts` in `packages/ui`). Keep all three when the models change hands or terms. The repository's `LICENSE` excludes the model files from MIT by name, so add a new one there too.
+
+`distribution/terms.mjs` is what keeps the terms with the files. It knows the models by the names in `assets/`.
+
+- The web build (`mascotTerms`) writes `assets/LICENSE.md` as `MASCOT-LICENSE.md` beside the models in `dist/assets`, and fails without it. The npm package, the Docker image, the desktop app and Nix all ship that `dist`. The desktop `afterPack` hook and `check:packed-install` check it again in what they packaged.
+- The VS Code webview never shows a mascot: `withoutMascots` replaces the package with a stub there and fails a build that a model gets into.
+- The phone app copies the web build and leaves the models out (`packages/mobile/scripts/prepare-web-assets.mjs`).
+
+A new way of shipping the app uses one of these.
 
 ## Checking a change
 

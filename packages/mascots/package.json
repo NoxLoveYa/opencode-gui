@@ -14,8 +14,8 @@
   },
   "scripts": {
     "type-check": "bun check",
-    "lint": "oxlint -c ../../oxlint.config.ts --report-unused-disable-directives src bake dev",
-    "test": "node ../../scripts/run-isolated-tests.mjs src --",
+    "lint": "oxlint -c ../../oxlint.config.ts --report-unused-disable-directives src bake dev distribution",
+    "test": "node ../../scripts/run-isolated-tests.mjs src distribution --",
     "bake": "node bake/bake.mjs",
     "compare": "node dev/run.mjs compare",
     "acts": "node dev/run.mjs acts",

@@ -14,6 +14,8 @@ module.exports = async (context) => {
     : path.join(context.appOutDir, 'resources');
   const { readBinaryArchitecture } = await import('./binary-architecture.mjs');
   verifyPackagedAppContents(resourcesPath, { platform: context.electronPlatformName, arch: Arch[context.arch] }, readBinaryArchitecture);
+  const { assertTerms } = await import('../../mascots/distribution/terms.mjs');
+  assertTerms(path.join(resourcesPath, 'web-dist'));
   if (context.electronPlatformName !== 'darwin') return;
   writeDirectoryUpdateConfig(context, resourcesPath);
   require('./build-mac-vibrancy.cjs')(resourcesPath, Arch[context.arch]);

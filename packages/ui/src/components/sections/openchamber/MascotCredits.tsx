@@ -27,9 +27,13 @@ export const MascotCredits: React.FC = () => {
             </React.Fragment>
           ))}
           {' · '}
-          {licence
-            ? <SettingsInlineLink onClick={() => void openExternalUrl(licence.url)}>{licence.name}</SettingsInlineLink>
-            : <bdi>{t('mascot.credits.freeOnly')}</bdi>}
+          {licence ? (
+            <>
+              {t('mascot.credits.adapted')}
+              {' '}
+              <SettingsInlineLink onClick={() => void openExternalUrl(licence.url)}>{licence.name}</SettingsInlineLink>
+            </>
+          ) : <bdi>{t('mascot.credits.freeOnly')}</bdi>}
         </p>
       ))}
     </SettingsControlGroup>
