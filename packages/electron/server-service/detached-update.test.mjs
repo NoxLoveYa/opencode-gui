@@ -58,7 +58,8 @@ test('reads the manifest of the installed platform and architecture', async () =
   for (const [platform, architecture, manifest] of [
     ['linux', 'x64', 'latest-linux.yml'],
     ['linux', 'arm64', 'latest-linux-arm64.yml'],
-    ['darwin', 'arm64', 'latest-mac.yml'],
+    ['darwin', 'arm64', 'signed-mac.yml'],
+    ['darwin', 'x64', 'latest-mac.yml'],
     ['win32', 'x64', 'latest.yml'],
     ['win32', 'arm64', 'latest-arm64.yml'],
   ]) {

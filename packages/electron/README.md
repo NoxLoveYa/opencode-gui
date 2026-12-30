@@ -838,7 +838,7 @@ This fork's desktop app updates only from the [GitHub releases of `NoxLoveYa/ope
 - **First install**: builds up to and including `v2.11.1-fork.1` read upstream's feed. Install the first later build by hand, and accept no update in the app before that.
 - **Order**: semver puts `X.Y.Z-fork.N` below `X.Y.Z`, so an app at plain `X.Y.Z` is never offered that release's fork builds.
 - **Windows** (x64, unsigned) updates itself from the newest release's `latest.yml`.
-- **macOS** (arm64, ad-hoc signed) cannot replace itself. No `latest-mac.yml` is published; download the zip from the release.
+- **macOS** (arm64, signed with the fork's own certificate) updates itself from the newest release's `signed-mac.yml`. Never publish `latest-mac.yml`: the ad-hoc signed builds installed before read that name and could only fail to install what it offers. Install the first signed build by hand (see below).
 - A newest release without a platform's manifest offers that platform nothing, also in the desktop's detached server.
 
 Set up once: upstream's `release.yml` and `vscode-extension.yml` also run on `v*` tags in the fork, and `canary.yml` runs on a schedule. Turn them off:
@@ -849,7 +849,9 @@ gh workflow disable vscode-extension.yml -R NoxLoveYa/opencode-gui
 gh workflow disable canary.yml -R NoxLoveYa/opencode-gui
 ```
 
-To release, keep the release a draft until both builds are attached, because apps see a failed check or no update while the newest release has no `latest.yml`:
+Also set the two repository secrets the macOS workflow signs with (next section); it fails without them.
+
+To release, keep the release a draft until both builds are attached, because apps see a failed check or no update while the newest release has no manifest for them:
 
 1. Tag the commit to build and push the tag: `git tag vX.Y.Z-fork.N <commit>`, then `git push origin vX.Y.Z-fork.N`. `X.Y.Z` must be the version in that commit's `packages/electron/package.json`.
 2. `gh release create vX.Y.Z-fork.N --draft --verify-tag --notes "<notes>" -R NoxLoveYa/opencode-gui`
@@ -857,6 +859,45 @@ To release, keep the release a draft until both builds are attached, because app
    - `gh workflow run fork-windows-release.yml -f tag=vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui`
    - `gh workflow run fork-macos-release.yml -f tag=vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui`
 4. `gh release edit vX.Y.Z-fork.N --draft=false --latest -R NoxLoveYa/opencode-gui`
+
+### macOS releases of this fork
+
+There is no Apple account. Releases are signed with one self-signed code-signing certificate, "OpenChamber Fork Signing" (valid until December 2051). macOS installs an update only when it satisfies the running app's designated requirement, here `identifier "dev.openchamber.desktop" and certificate leaf = H"<the certificate's SHA-1>"`, so every release must be signed with this same certificate. `scripts/mac-release-files.mjs` pins its fingerprint and refuses to write release files for anything else.
+
+The certificate and its password are two files kept outside the repository, in `%USERPROFILE%\.openchamber-signing\` on the maintainer's Windows machine:
+
+| Repository secret | From |
+|---|---|
+| `FORK_MAC_SIGNING_P12_BASE64` | `OpenChamber-Fork-Signing.p12`, base64 encoded |
+| `FORK_MAC_SIGNING_PASSWORD` | `password.txt` |
+
+Set them once, in PowerShell:
+
+```powershell
+$dir = "$env:USERPROFILE\.openchamber-signing"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$dir\OpenChamber-Fork-Signing.p12")) | gh secret set FORK_MAC_SIGNING_P12_BASE64 -R NoxLoveYa/opencode-gui
+Get-Content -Raw "$dir\password.txt" | gh secret set FORK_MAC_SIGNING_PASSWORD -R NoxLoveYa/opencode-gui
+```
+
+**Back up** both files somewhere off that machine, such as a password manager that holds attachments or an encrypted drive. GitHub never gives a secret back, so the secrets are not a backup. Keep them private: the key is what installed Macs trust an update by.
+
+**If the certificate is lost** (or leaked), installed Macs cannot be moved to a new one by an update, because they accept only the old certificate. Create a new self-signed code-signing certificate with the same name and no organization, put its SHA-1 in `FORK_MAC_CERTIFICATE_SHA1`, set both secrets again, release, and replace the app by hand on every Mac once. Then updates work again.
+
+To build and sign a release on a Mac, from a checkout of the tag, with copies of the two files:
+
+```sh
+bun install --frozen-lockfile
+npm pkg set version=X.Y.Z-fork.N --workspace @openchamber/electron --workspace @openchamber/web --workspace @openchamber/ui --include-workspace-root
+cd packages/electron
+CSC_IDENTITY_AUTO_DISCOVERY=false ELECTRON_BUILDER_ARCH=arm64 bun run package -- --mac dir --arm64 --publish=never -c.mac.notarize=false -c.mac.identity=null
+node ./scripts/sign-mac-release.mjs --p12 <folder>/OpenChamber-Fork-Signing.p12 --password-file <folder>/password.txt
+```
+
+`dist/` then holds the zip, its `.blockmap` and `signed-mac.yml`. The script signs in a temporary keychain that it adds to the keychain search list and removes again; the login keychain and the trust settings are not touched. To publish by hand, upload `signed-mac.yml` last, after the zip and the blockmap.
+
+The blockmap lets an app that still holds the previous zip download only the changed blocks. On the first feed (`releases/latest/download/`, the `generic` provider) electron-updater asks for many ranges at once, which GitHub answers with `501`, so it downloads the whole zip instead, as on Windows. The `github` fallback asks for one range at a time.
+
+**First install on a Mac.** An ad-hoc signed build does not know about `signed-mac.yml`, so unzip the first signed release and replace the app in Applications by hand. It is not notarized, so macOS blocks its first launch: allow it under System Settings → Privacy & Security, or run `xattr -cr /Applications/OpenChamber.app`. macOS may ask once more for permissions granted to the ad-hoc build. Later releases arrive as updates in the app.
 
 ## Update channels and Canary
 
