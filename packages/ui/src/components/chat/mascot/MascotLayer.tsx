@@ -8,7 +8,8 @@ import { useMascotAct } from '@/hooks/useMascotAct';
 import { useMascotRoom } from '@/hooks/useMascotRoom';
 import { useMascotView, type LoadMascots } from '@/hooks/useMascotView';
 import { useStageBoard, useStageWork } from '@/hooks/useStagePieces';
-import { useSceneMark, useStagePresence, useTranscriptCovers } from '@/hooks/useStageScene';
+import { useSceneMark, useTranscriptCovers } from '@/hooks/useStageScene';
+import { useStagePresence } from '@/hooks/useStageTranscript';
 import { useWindowShown } from '@/hooks/useWindowShown';
 import { useI18n } from '@/lib/i18n';
 import { dockedHeight, type MascotCaptionBox, type MascotFigure } from '@/lib/mascot/mascotRoom';
@@ -61,7 +62,7 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
     const speech = useSpeechSnapshot(player);
     const { beat, playing } = speech;
     const said = beat && (playing || scene.beats.some((item) => item.id === beat.id)) ? beat : null;
-    const board = useStageBoard(scene, turn, speech, working);
+    const board = useStageBoard(scene, turn, speech, working, sessionId);
     const work = useStageWork(turn, working);
     const { room, panel } = useMascotRoom(layerRef, {
         draft,

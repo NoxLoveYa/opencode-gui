@@ -59,6 +59,7 @@ export interface PlayMessageTTSOptions {
     fromUserGesture?: boolean;
     summarize?: boolean;
     prepareOnly?: boolean;
+    signal?: AbortSignal;
     onStart?: () => void;
     onWord?: (charIndex: number, length: number) => void;
     onClip?: (clip: SpokenClip) => void;
@@ -144,7 +145,7 @@ export function usePlayMessageTTS() {
             language: ttsFollowTextLanguage ? 'auto' as const : undefined,
         };
         if (options?.prepareOnly) {
-            if (voiceProvider === 'local') prepareLocalTTS(sanitizeForTTS(text, localTtsModelId), localRequest);
+            if (voiceProvider === 'local') prepareLocalTTS(sanitizeForTTS(text, localTtsModelId), { ...localRequest, signal: options.signal });
             return;
         }
         if (!text.trim()) {

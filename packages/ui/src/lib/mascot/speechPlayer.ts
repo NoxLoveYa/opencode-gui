@@ -25,7 +25,7 @@ export interface VoiceEvents {
 export interface SpeechVoice {
     speak: (beat: MascotBeat, events: VoiceEvents) => (() => void) | null;
     busy: () => boolean;
-    prepare?: (beat: MascotBeat) => void;
+    prepare?: (beat: MascotBeat) => (() => void) | void;
 }
 
 export interface SpeechAudio {
@@ -152,9 +152,22 @@ export const createSpeechPlayer = ({
         return unsaid > index ? unsaid : index + 1;
     };
 
+    let prepared: { line: string; retire: (() => void) | void } | null = null;
+
+    const retirePrepared = () => {
+        prepared?.retire?.();
+        prepared = null;
+    };
+
+    const lineOf = (beat: MascotBeat | undefined) => beat ? `${beat.id}\n${beat.text}` : '';
+
     const prepareNext = () => {
         const next = beats[following()];
-        if (audible && next) voice?.prepare?.(next);
+        const line = lineOf(next);
+        if (prepared && prepared.line !== line && prepared.line !== lineOf(beats[index])) retirePrepared();
+        if (!audible || !next) return;
+        if (prepared?.line !== line) retirePrepared();
+        prepared = { line, retire: voice?.prepare?.(next) };
     };
 
     const speak = () => {
@@ -212,6 +225,7 @@ export const createSpeechPlayer = ({
 
     const fallBack = () => {
         hush();
+        retirePrepared();
         voiceFailed = true;
         show(index);
         emit();
@@ -357,6 +371,7 @@ export const createSpeechPlayer = ({
         setVoice: (next: SpeechVoice | null) => {
             if (next === voice) return;
             hush();
+            retirePrepared();
             voice = next;
             voiceFailed = false;
             if (playing && !paused) {
@@ -401,6 +416,7 @@ export const createSpeechPlayer = ({
         replay: (beatId: string) => go(beats.findIndex((beat) => beat.id === beatId)),
         reset: () => {
             settle();
+            retirePrepared();
             stopFrames?.();
             stopFrames = null;
             beats = [];

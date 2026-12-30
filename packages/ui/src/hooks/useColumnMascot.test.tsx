@@ -5,7 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
 
 import { useColumnAutoReadAloud } from '@/components/chat/column/useColumnAutoReadAloud';
 import { I18nProvider } from '@/lib/i18n';
+import { useMascotVoiceOwner } from '@/lib/mascot/voiceOwner';
 import type { LatestReplyRecord } from '@/lib/messages/latestReply';
+import type { Session } from '@/lib/opencode/model';
 import { activeReadingKey, stopActiveReading } from '@/lib/voice/activeReading';
 import { browserVoiceService } from '@/lib/voice/browserVoiceService';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -30,12 +32,12 @@ let caption: string | undefined;
 
 const Column: React.FC<{ records: LatestReplyRecord[]; working: boolean }> = ({ records, working }) => {
     const { player } = useColumnMascot({
-        pinned: false, visible: true, sessionId: 'ses_1', directory: '/repo', ready: true, records,
+        visible: true, sessionId: 'ses_1', directory: '/repo', ready: true, records,
         streamingMessageId: null, status: { type: working ? 'busy' : 'idle' }, working, permissions: NONE, forms: NONE,
     });
     caption = useSpeechSnapshot(player).beat?.text;
     useColumnAutoReadAloud({
-        pinned: false, currentSessionKey: 'ses_1', ready: true, sessionIsWorking: working,
+        pinned: false, currentSessionKey: 'ses_1', currentSessionId: 'ses_1', ready: true, sessionIsWorking: working,
         sessionStatusType: working ? 'busy' : 'idle', sessionMessages: records, olderCompletedReplyIds: NO_OLDER,
     });
     return null;
@@ -74,6 +76,7 @@ beforeEach(() => {
         navigator: dom.navigator,
         requestAnimationFrame: () => 0,
         cancelAnimationFrame: () => undefined,
+        CustomEvent: dom.CustomEvent,
         IS_REACT_ACT_ENVIRONMENT: true,
     };
     for (const [name, value] of Object.entries(globals)) {
@@ -121,6 +124,42 @@ describe('her voice and auto read-aloud', () => {
         expect(caption).toBe('All done.');
         expect(readers).toHaveLength(1);
         expect(readers[0].startsWith('mascot:')).toBe(true);
+    });
+
+    test('leaves the reply to auto read-aloud in a subagent, where she has no voice', async () => {
+        useUIStore.setState({ chatPresence: 'stage', mascotVoice: true });
+        // SAFETY: the hook reads only whether the stored session has a parent.
+        runtime.childStores.ensureChild('/repo', { bootstrap: false }).setState({
+            session: [{ id: 'ses_1', parentID: 'ses_0', title: 'Child', directory: '/repo', time: { created: 1, updated: 1 } } as Session],
+        });
+        await finishOneReply();
+        expect(readers).toEqual(['msg_reply']);
+    });
+
+    test('leaves the reply to auto read-aloud until the page may play audio', async () => {
+        Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive: false } });
+        useUIStore.setState({ chatPresence: 'companion', mascotVoice: true });
+        await finishOneReply();
+        expect(readers).toEqual(['msg_reply']);
+    });
+
+    test('falls silent when the window is minimized, and keeps the reply to replay on return', async () => {
+        useUIStore.setState({ chatPresence: 'companion', mascotVoice: true });
+        const windowShown = (detail: boolean) => act(async () => {
+            window.dispatchEvent(new CustomEvent('openchamber:window-visibility', { detail }));
+        });
+        await finishOneReply();
+        expect(activeReadingKey()?.startsWith('mascot:')).toBe(true);
+
+        await windowShown(false);
+        expect(activeReadingKey()).toBeUndefined();
+        expect(caption).toBeUndefined();
+        expect(useMascotVoiceOwner.getState().readsSession).toBeNull();
+
+        await windowShown(true);
+        expect(caption).toBe('All done.');
+        expect(readers).toHaveLength(1);
+        expect(useMascotVoiceOwner.getState().readsSession).toBe('ses_1');
     });
 
     test('leaves auto read-aloud alone while her voice is off', async () => {

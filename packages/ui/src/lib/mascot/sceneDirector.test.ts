@@ -11,7 +11,7 @@ const lines = {
     error: 'Something went wrong.',
     retry: 'Trying again.',
     stopped: 'Stopped.',
-    board: 'It is on the board.', rest: 'The rest is in the transcript.',
+    board: 'It is on the board.', rest: 'The rest is in the transcript.', secret: 'A secret is asked for.',
     permission: { shell: 'Run a command?', edit: 'Change a file?', read: 'Read?', web: 'Go online?', folder: 'Folder?', other: 'Use a tool?' },
 };
 
@@ -136,7 +136,7 @@ describe('what she says about a session', () => {
         expect(scene.mood).toBe('permission');
     });
 
-    test('says one short line when stopped, and the first sentence of an error', () => {
+    test('says one short line when stopped or failed, and puts the diagnostic on the board', () => {
         const idle = (outcome: 'interrupted' | 'failed'): LatestReplyRecord => ({
             info: {
                 id: 'msg_idle', role: 'idle', sessionID: 'ses_1', time: { created: 4 }, outcome,
@@ -147,8 +147,9 @@ describe('what she says about a session', () => {
         const stopped = listening()(input([user, reply([text('Half a sent')], false), idle('interrupted')]));
         expect(said(stopped)).toEqual(['Stopped.']);
         const failed = listening()(input([user, idle('failed')]));
-        expect(said(failed)).toEqual(['Something went wrong. The key was refused.']);
+        expect(said(failed)).toEqual(['Something went wrong.']);
         expect(failed.mood).toBe('error');
+        expect(failed.board).toMatchObject([{ kind: 'error', markdown: 'The key was refused. Check it.' }]);
     });
 
     test('stays silent for a subagent session', () => {

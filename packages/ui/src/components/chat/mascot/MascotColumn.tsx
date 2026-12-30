@@ -1,12 +1,18 @@
 import React from 'react';
 
-import { useColumnMascot } from '@/hooks/useColumnMascot';
+import { useColumnMascot, type ColumnMascotInput } from '@/hooks/useColumnMascot';
+import { useStageGestures } from '@/hooks/useStageGestures';
 import { MascotLayer, type MascotPlace } from './MascotLayer';
 
-export const MascotColumn: React.FC<MascotPlace & Parameters<typeof useColumnMascot>[0]> = ({
-    draft, expanded, onScreen, transcript, onStage, ...input
+export type MascotColumnProps = MascotPlace & ColumnMascotInput & {
+    gestures: Parameters<typeof useStageGestures>[0];
+};
+
+export const MascotColumn: React.FC<MascotColumnProps> = ({
+    draft, expanded, onScreen, transcript, onStage, gestures, ...input
 }) => {
     const { presence, mascot, scene, turn, player } = useColumnMascot(input);
+    useStageGestures(gestures);
     if (!mascot) return null;
     return (
         <MascotLayer

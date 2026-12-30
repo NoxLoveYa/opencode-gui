@@ -16,6 +16,7 @@ rendererWindow.close();
 
 const { ComposerFloatingPanel } = await import('../ComposerFloatingPanel');
 const { publishFloatingPanelClearance, registerComposerInsetReader } = await import('../../state/composerInsetReaders');
+const { holdDockClearance } = await import('../../state/floatingPanelStack');
 
 const DOM_GLOBAL_NAMES = ['window', 'document', 'navigator', 'Node', 'Element', 'HTMLElement', 'Event', 'CustomEvent', 'ResizeObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT'] as const;
 
@@ -113,6 +114,20 @@ describe('composer floating panel', () => {
         publishFloatingPanelClearance(column, { clearance: 44, tailReserve: 296 });
         await act(async () => root.render(<ComposerFloatingPanel header="Questions" compact holdReserve />));
         expect(spacer.style.getPropertyValue('--chat-floating-panel-reserve')).toBe('296px');
+    });
+
+    test('a panel that takes over the room counts what is docked under it once', async () => {
+        const release = holdDockClearance(column, 120);
+        panelHeights.set('Old', 300);
+        await renderPanels(['Old']);
+        expect(spacer.style.getPropertyValue('--chat-floating-panel-reserve')).toBe('420px');
+        // The panel before it is still leaving while the next one arrives, as in the docks.
+        await act(async () => root.render(<>
+            <ComposerFloatingPanel key="Old" header="Old" ariaLabel="Old" />
+            <ComposerFloatingPanel key="next" header="next" compact holdReserve />
+        </>));
+        expect(spacer.style.getPropertyValue('--chat-floating-panel-reserve')).toBe('420px');
+        release();
     });
 
     test('a panel that does not hold the room takes its own height', async () => {

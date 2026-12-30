@@ -173,3 +173,27 @@ describe('speech with a voice', () => {
         expect(player.getSnapshot().beats).toEqual([]);
     });
 });
+
+test('gives up the audio made ahead once its line will not be said', () => {
+    const { player } = createPlayer();
+    const retired: string[] = [];
+    let events: VoiceEvents | undefined;
+    player.setVoice({
+        busy: () => false,
+        speak: (_beat, handlers) => {
+            events = handlers;
+            return () => undefined;
+        },
+        prepare: (next) => () => { retired.push(next.id); },
+    });
+    player.load([beat('a'), beat('b')]);
+    events?.start();
+    player.pause();
+    expect(retired).toEqual([]);
+    player.load([beat('a'), beat('c')]);
+    expect(retired).toEqual(['b']);
+    player.resume();
+    events?.start();
+    player.setVoice(null);
+    expect(retired).toEqual(['b', 'c']);
+});

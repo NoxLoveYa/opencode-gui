@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { installDom } from '@/components/chat/engine/native/testing/dom';
+import type { LatestReplyRecord } from '@/lib/messages/latestReply';
 import { laidOut } from './testing/laidOut';
 
 const directory = '/repo';
@@ -44,6 +45,8 @@ const withChat = async (run: (chat: { host: HTMLElement; show: (mode: 'classic' 
             host,
             show: async (chatPresence) => {
                 await act(async () => useUIStore.setState({ chatPresence }));
+                // A character view arrives behind its own import.
+                if (chatPresence !== 'classic') await act(async () => { await import('./MascotColumn'); });
                 await settle();
             },
         });
@@ -107,3 +110,93 @@ test('on Stage the same transcript waits out of reach, and opens and closes with
     expect(state()).toEqual(['', false]);
     parts().forEach((part, at) => expect(part === before[at]).toBe(true));
 }));
+
+test('on Stage a secret request opens the closed board at once, is answered in one place, and can be asked for again', async () => {
+    const dom = installDom(() => new Promise<Response>(() => {}));
+    const { ParityProviders } = await import('@/components/chat/engine/native/testing/ParityProviders');
+    const { MascotColumn } = await import('./MascotColumn');
+    const { dict } = await import('@/lib/i18n/messages/en');
+    const { useUIStore } = await import('@/stores/useUIStore');
+    const { applyWaitingPageEvent, resetGlobalBlockingRequests } = await import('@/sync/global-blocking-requests');
+    const { revealWaitingPage } = await import('@/sync/request-reveal');
+    const uiBefore = useUIStore.getState();
+    const restoreLayout = laidOut({ clientWidth: 1364, clientHeight: 1160 });
+    const host = document.createElement('div');
+    host.className = 'oc-chat-frame';
+    document.body.append(host);
+    const root = createRoot(host);
+    const settle = async () => {
+        for (let round = 0; round < 20; round += 1) await act(async () => { await Promise.resolve(); });
+    };
+    const ignore = () => undefined;
+    const ref = { current: null };
+    const records: LatestReplyRecord[] = [
+        { info: { id: 'msg_1', sessionID, role: 'user', time: { created: 1 } }, parts: [] },
+        {
+            info: { id: 'msg_2', sessionID, role: 'assistant', agent: 'build', providerID: 'anthropic', modelID: 'opus', time: { created: 2 } },
+            parts: [
+                {
+                    id: 'call_0', sessionID, messageID: 'msg_2', type: 'tool', callID: 'call_0', tool: 'openchamber_render',
+                    state: { status: 'completed', input: { title: 'Chart', html: '<p>Chart</p>' }, output: '', metadata: { openchamber: { ok: true } }, time: { start: 2, end: 3 } },
+                },
+                {
+                    id: 'call_1', sessionID, messageID: 'msg_2', type: 'tool', callID: 'call_1', tool: 'openchamber_secret',
+                    state: { status: 'running', input: { action: 'secret.request', parameters: { label: 'Deploy key', reason: 'To deploy' } }, time: { start: 3 } },
+                },
+            ],
+        },
+    ];
+    const show = async (transcriptOpen: boolean) => {
+        await act(async () => root.render(
+            <ParityProviders sessionId={sessionID} directory={directory}>
+                <div>
+                    <MascotColumn
+                        visible sessionId={sessionID} directory={directory} ready records={records} streamingMessageId={null}
+                        status={{ type: 'busy' }} working permissions={[]} forms={[]} draft={false} expanded={false} onScreen
+                        transcript={{ open: transcriptOpen, show: ignore }} onStage={ignore}
+                        gestures={{ rootRef: ref, scrollRef: ref, active: false, open: transcriptOpen, show: ignore, hide: ignore, previousTurn: ignore }}
+                    />
+                </div>
+            </ParityProviders>,
+        ));
+        await settle();
+    };
+    const board = () => host.querySelector<HTMLElement>('[data-stage-board]');
+    const title = () => board()?.querySelector('h2')?.textContent;
+    const press = async (label: string) => { await act(async () => board()?.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click()); };
+    // The cards of the board the reader can act on: a covered front is inert.
+    const answerable = () => [...host.querySelectorAll('[data-secret-request-status="waiting"]')].filter((card) => !card.closest('[inert]')).length;
+    try {
+        useUIStore.setState({ isMobile: false, chatPresence: 'stage', defaultMascot: 'claude' });
+        await show(false);
+        // The reader looks at the earlier page, then closes the board.
+        await press(dict['mascot.board.next']);
+        await press(dict['mascot.board.previous']);
+        expect(title()).toBe('Chart');
+        await press(dict['mascot.board.close']);
+        expect(board()).toBeNull();
+
+        await act(async () => applyWaitingPageEvent(
+            { type: 'openchamber.page-waiting', properties: { sessionID, directory, page: { id: 'call_1', title: 'Deploy key' } } },
+            () => directory,
+        ));
+        await settle();
+        expect(answerable()).toBe(1);
+
+        await press(dict['mascot.board.close']);
+        expect(board()).toBeNull();
+        await act(async () => revealWaitingPage(sessionID));
+        await settle();
+        expect(answerable()).toBe(1);
+
+        // With the transcript open, its own card is the one place to answer.
+        await show(true);
+        expect(answerable()).toBe(0);
+    } finally {
+        await act(async () => root.unmount());
+        resetGlobalBlockingRequests();
+        restoreLayout();
+        useUIStore.setState(uiBefore);
+        await dom.restore();
+    }
+});

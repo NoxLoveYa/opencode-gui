@@ -15,13 +15,6 @@ export const useTranscriptCovers = (open: boolean): boolean => {
     return open && covered;
 };
 
-export const useStagePresence = (standsOnStage: boolean, onStage: (onStage: boolean) => void): void => {
-    React.useLayoutEffect(() => {
-        if (!standsOnStage) return;
-        onStage(true);
-        return () => onStage(false);
-    }, [standsOnStage, onStage]);
-};
 
 export const useSceneMark = (layerRef: React.RefObject<HTMLElement | null>, mascot: MascotId | null): void => {
     React.useLayoutEffect(() => {

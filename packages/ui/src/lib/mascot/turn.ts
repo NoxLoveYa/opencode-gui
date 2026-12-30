@@ -73,6 +73,7 @@ export interface ShownCard {
     part: ToolPart;
     title: string;
     waiting: boolean;
+    secret: boolean;
 }
 
 const cardsOf = (part: ToolPart): readonly ToolPart[] => isShownInPlace(part.tool, part.state) ? [part] : scriptCards(part);
@@ -85,6 +86,7 @@ export const shownCards = ({ records }: Turn): ShownCard[] => records.flatMap((r
             part: card,
             title: page?.title ?? '',
             waiting: page?.ask.kind === 'waiting' || page?.ask.kind === 'later',
+            secret: card.tool === 'openchamber_secret',
         };
     }) : [])
 ));

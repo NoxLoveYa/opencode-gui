@@ -5,6 +5,8 @@ interface BoardChoice {
     picked: string | null;
     followed: string | null;
     closed: string | null;
+    met: readonly string[];
+    revealed: number;
 }
 
 interface BoardInput {
@@ -18,11 +20,30 @@ interface BoardShown {
     closed: boolean;
 }
 
-export const newBoardChoice = (turn: string): BoardChoice => ({ turn, picked: null, followed: null, closed: null });
+export const newBoardChoice = (turn: string): BoardChoice =>
+    ({ turn, picked: null, followed: null, closed: null, met: [], revealed: 0 });
 
 const NOTHING_ASKED = '-';
 
-const askingItem = (items: readonly MascotBoardItem[]) => items.find((item) => item.asks);
+const waitingItem = (items: readonly MascotBoardItem[]) => items.find((item) => item.waits);
+
+const askingItem = (items: readonly MascotBoardItem[]) => waitingItem(items) ?? items.find((item) => item.asks);
+
+export const meetWaiting = (choice: BoardChoice, items: readonly MascotBoardItem[]): BoardChoice => {
+    const fresh = items.filter((item) => item.waits && !choice.met.includes(item.id));
+    if (fresh.length === 0) return choice;
+    return { ...choice, met: [...choice.met, ...fresh.map((item) => item.id)], picked: null, closed: null };
+};
+
+export const revealOnBoard = (
+    choice: BoardChoice,
+    items: readonly MascotBoardItem[],
+    { pageID, serial }: { pageID: string | null; serial: number },
+): BoardChoice => {
+    if (serial <= choice.revealed) return choice;
+    const wanted = pageID === null ? waitingItem(items) : items.find((item) => item.id === `page:${pageID}`);
+    return wanted ? { ...choice, revealed: serial, picked: wanted.id, closed: null } : choice;
+};
 
 export const closeBoard = (choice: BoardChoice, items: readonly MascotBoardItem[]): BoardChoice =>
     ({ ...choice, closed: askingItem(items)?.id ?? NOTHING_ASKED });
@@ -34,6 +55,7 @@ export const boardShown = (
     const asking = askingItem(items);
     const named = (id: string | null) => items.find((item) => item.id === id);
     const item = named(choice.picked)
+        ?? waitingItem(items)
         ?? (working ? undefined : asking)
         ?? named(choice.followed)
         ?? (talking ? undefined : items[0])

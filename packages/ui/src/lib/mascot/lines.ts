@@ -6,6 +6,7 @@ export interface MascotLines {
     stopped: string;
     rest: string;
     board: string;
+    secret: string;
     permission: Record<'shell' | 'edit' | 'read' | 'web' | 'folder' | 'other', string>;
 }
 
@@ -15,6 +16,7 @@ export const mascotLines = (t: (key: I18nKey) => string, hasBoard: boolean): Mas
     stopped: t('mascot.line.stopped'),
     rest: t('mascot.line.rest'),
     board: t(hasBoard ? 'mascot.line.board' : 'mascot.line.rest'),
+    secret: t('mascot.line.secret'),
     permission: {
         shell: t('mascot.line.permission.shell'),
         edit: t('mascot.line.permission.edit'),

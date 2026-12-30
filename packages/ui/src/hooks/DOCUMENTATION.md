@@ -115,7 +115,7 @@ transcript appears or leaves (`components/chat/lib/scroll/DOCUMENTATION.md`).
 ### Read-aloud, TTS and dictation
 
 - Mobile Safari only unlocks audio inside a user gesture. Playback uses one shared `AudioContext`, resumes it when suspended, and plays a silent buffer to unlock; preparation must happen before the first asynchronous step.
-- Local TTS synthesizes sentence chunks in a pipeline: the first chunk plays while the next synthesizes. Only the first chunk gets a clause split; splitting every sentence would chop prosody once playback hides synthesis time.
+- Local TTS synthesizes sentence chunks in a pipeline: the first chunk plays while the next synthesizes. Only the first chunk gets a clause split; splitting every sentence would chop prosody once playback hides synthesis time. A sentence prepared ahead (`prepare`) has its own abort signal until playback takes it over, so a line that will never be heard stops being synthesized.
 - Dictation streams microphone chunks while recording and keeps the server's partial transcript plus the audio segments so a failed dictation can be salvaged or retried instead of recording again.
 - Confirmation notifies its caller after locking the action and before waiting for audio to stop. A rejected confirmation leaves the transcript's destination and the composer's hold unchanged.
 - Cancelling dictation dismisses the overlay immediately. Tearing down the audio graph can take about a second on mobile WebViews and must not delay the visible response.

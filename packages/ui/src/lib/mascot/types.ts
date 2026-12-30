@@ -10,6 +10,7 @@ export interface MascotBoardItem {
   title: string;
   markdown: string;
   asks?: boolean;
+  waits?: boolean;
 }
 
 export interface MascotBeat {

@@ -22,7 +22,7 @@
 - Providers call `beforePlayback` after asynchronous preparation and before scheduling audible audio. Once the first chunk starts, foreground changes do not prevent subsequent chunks.
 - A failed server reading shows its error only while it is current. An automatic reading that became ineligible before playback started ends without an error; once it has started, a failure is shown. A caller that passes `onError` to `usePlayMessageTTS` reports the failure itself and no error is shown for it.
 - The server, Say and Local providers share one `AudioContext` and play through the analyser in `speechOutput.ts`, which is what moves a mascot's mouth. Browser speech has no audio to measure and reports word boundaries instead (`onWord`).
-- A mascot's voice is an ordinary reading under a `mascot:` key (`lib/mascot/readingVoice.ts`). While it is on for the shown session, automatic read-aloud is off.
+- A mascot's voice is an ordinary reading under a `mascot:` key (`lib/mascot/readingVoice.ts`). While a window will voice the shown session, automatic read-aloud is off for that session (`lib/mascot/DOCUMENTATION.md`, "Rules").
 - Manual readings do not require foreground eligibility. A replaced reading must never begin late.
 - On desktop Linux, browser speech rejects an empty voice list after voice discovery, before taking playback ownership. Callers finish the reading on rejection so a missing speech-dispatcher backend cannot leave it marked as playing. Other platforms, Android included, go on to speak with the default voice, because an empty list there does not prove synthesis is unavailable.
 - Android WebViews can report a Linux platform. Desktop Linux detection excludes Android so its empty voice list does not prevent default-voice playback.
