@@ -38,10 +38,10 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 The models are built by code that stays outside this repository. Bake after that code changes:
 
 ```sh
-bun run bake [source folder] [output folder]
+bun run bake <source folder> [output folder]
 ```
 
-The source folder is the one that holds `characters/`, and is only read. It defaults to the `MASCOT_SOURCE` environment variable, else to `C:/Models-backup/deepseek-mascott/threejs/src`. The bake runs in a headless Chromium, the same canvas the textures were designed on. Set `MASCOT_BROWSER` if none is found. It fails when a value read back from the file differs from the source by more than its stored precision.
+The source folder is the one that holds `characters/`, and is only read. Without the argument it is the `MASCOT_SOURCE` environment variable; one of the two is required, here and in `bun run compare`. The bake runs in a headless Chromium, the same canvas the textures were designed on. Set `MASCOT_BROWSER` if none is found. It fails when a value read back from the file differs from the source by more than its stored precision.
 
 The faces are the model's own expressions, split into brows, eyes and mouth (`happy:mouth`). Only the parts in `FACES` (`src/actor/acts.ts`) are baked, so bake again after adding one there. The `blinks` table in the header says how far a blink still has to close the lids over each expression.
 
@@ -67,7 +67,7 @@ bun run measure   # load, swap and frame times, frame rates, leaks and view beha
 bun run test      # the baked files decode and drive the solver
 ```
 
-`compare` finds the model source like the bake does, or takes it as `node dev/run.mjs compare <output folder> <source folder>`. Standing still, model and faces match it to within a few hundredths of 255. In motion, hair and cloth are 1 to 3 mm off on average and up to 11 cm for a moment, about as much as the source differs from itself when she starts a hundredth of a millimetre further on.
+`compare` takes the model source from `MASCOT_SOURCE`, or as `node dev/run.mjs compare <output folder> <source folder>`. Standing still, model and faces match it to within a few hundredths of 255. In motion, hair and cloth are 1 to 3 mm off on average and up to 11 cm for a moment, about as much as the source differs from itself when she starts a hundredth of a millimetre further on.
 
 `acts` needs the mockup the poses were approved on (`mascot-chat-mockup` next to this repository, or a third argument). It shows the earlier models, so use it for poses and places, not for faces or materials.
 
