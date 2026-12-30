@@ -106,26 +106,44 @@ const handOffToInstaller = ({
   });
 });
 
-const stageThenHandOff = async ({ stageUpdate, stillWanted, ...handoff }) => {
+const stageThenHandOff = async ({ stageUpdate, discardUpdate, stillSelected, stillWanted, ...handoff }) => {
   const { state, systemShutdown, log } = handoff;
+  const interrupted = () => {
+    if (!stillSelected()) return 'superseded';
+    return systemShutdown.isActive() ? 'postponed' : null;
+  };
+  if (state.quitInProgress) return null;
+  const early = state.quitConfirmationPending ? 'postponed' : interrupted();
+  if (early) return early;
   try {
     await stageUpdate();
   } catch (error) {
     log.error('[electron] update install failed', error);
     throw toError(error);
   }
-  while (state.quitConfirmationPending || systemShutdown.isActive()) await pause();
-  if (state.quitInProgress) return null;
-  if (stillWanted && !(await stillWanted())) {
-    log.info('[electron] the update is ready, but the restart is on hold');
-    return false;
+  let refusal = null;
+  do {
+    while (state.quitConfirmationPending) await pause();
+    if (state.quitInProgress) return null;
+    refusal = await stillWanted?.();
+    if (state.quitInProgress) return null;
+  } while (!refusal && state.quitConfirmationPending);
+  const held = refusal || interrupted();
+  if (held) {
+    log.info(`[electron] the update is ready, but the restart is on hold reason=${held}`);
+    return discardUpdate() ? held : 'installs-on-quit';
   }
-  if (state.quitInProgress) return null;
   return handOffToInstaller({ ...handoff, staged: true });
 };
 
-export const installDownloadedDesktopUpdate = ({ stageUpdate, stillWanted, ...handoff }) => (
+export const installDownloadedDesktopUpdate = ({
+  stageUpdate,
+  discardUpdate,
+  stillSelected = () => true,
+  stillWanted,
+  ...handoff
+}) => (
   stageUpdate
-    ? stageThenHandOff({ stageUpdate, stillWanted, ...handoff })
+    ? stageThenHandOff({ stageUpdate, discardUpdate, stillSelected, stillWanted, ...handoff })
     : handOffToInstaller(handoff)
 );

@@ -56,7 +56,7 @@ export function installNativeElectron({ directory, app: appOverrides = {}, fetch
     }
   }
   const electron = {
-    app, BrowserWindow, autoUpdater: new EventEmitter(),
+    app, BrowserWindow, autoUpdater: Object.assign(new EventEmitter(), { setFeedURL() {}, checkForUpdates() {} }),
     clipboard: {}, ClipboardItem: class {}, dialog: {},
     globalShortcut: { register: () => true, isRegistered: () => false, unregister() {}, unregisterAll() {} },
     ipcMain: Object.assign(new EventEmitter(), { handle: (name, handler) => handlers.set(name, handler) }),

@@ -4,6 +4,7 @@ export const PREPARE_FOR_QUIT_TIMEOUT_MS = 40_000;
 export const OS_SHUTDOWN_QUIT_TIMEOUT_MS = 3_000;
 export const DETACH_SERVER_LIMIT_MS = 5_000;
 export const UPDATE_PLAN_LIMIT_MS = 15_000;
+export const UPDATE_STAGE_LIMIT_MS = 15_000;
 
 export const settleBestEffort = (tasks, onRejected) => Promise.allSettled(tasks).then((results) => {
   for (const result of results) {
@@ -46,6 +47,7 @@ export const createQuitLifecycle = ({
   quitUpdateCandidate,
   keepsServerAfterQuit,
   saveDeferral,
+  preparedUpdate = null,
   onQuitStart,
   onForcedExit,
   log,
@@ -109,12 +111,45 @@ export const createQuitLifecycle = ({
 
   const planUpdate = async (quit, release, deferred) => {
     const interrupted = new Promise((resolve) => { quit.interruptPlanning = () => resolve('skip'); });
-    const plan = deferred ? 'defer' : await raceWithTimeout(
-      Promise.race([planQuitUpdate({ release, keepRunning: keepsServerAfterQuit(), server: state.serverHandle }), interrupted]),
-      UPDATE_PLAN_LIMIT_MS,
+    const bounded = (promise, limitMs) => raceWithTimeout(
+      Promise.race([promise, interrupted]),
+      limitMs,
       { setTimeoutFn, clearTimeoutFn },
+    );
+    const readPlan = async () => await bounded(
+      planQuitUpdate({ release, keepRunning: keepsServerAfterQuit(), server: state.serverHandle }),
+      UPDATE_PLAN_LIMIT_MS,
     ) ?? 'defer';
+
+    const prepare = async () => {
+      if (preparedUpdate.wasUnready(release)) return 'skip';
+      const ready = await bounded(
+        preparedUpdate.stage(release.version).then(() => true, (error) => error),
+        UPDATE_STAGE_LIMIT_MS,
+      );
+      if (quit.escalated) return 'skip';
+      if (ready !== true) {
+        log?.info?.('[electron] the update was not ready in time to install on quit', ready?.message ?? '');
+        try {
+          preparedUpdate.saveUnready(release);
+        } catch (error) {
+          log?.warn?.('[electron] could not save that the update was not ready', error);
+        }
+        return 'skip';
+      }
+      const again = await readPlan();
+      if (again !== 'install') return again;
+      return preparedUpdate.isSelected(release) ? 'install' : 'skip';
+    };
+
+    let plan = deferred ? 'defer' : await readPlan();
     if (quit.escalated) return;
+    if (plan === 'install' && preparedUpdate && release === quitUpdateCandidate() && !systemShutdown.isActive()) {
+      plan = await prepare();
+      if (quit.escalated) return;
+      const current = quitUpdateCandidate();
+      if (current?.version === release.version) release = current;
+    }
     if (plan === 'defer') {
       log?.info?.('[electron] update deferred on quit: background server not confirmed idle');
       try {
@@ -239,6 +274,11 @@ export const createQuitLifecycle = ({
       try {
         if (shouldInstall && tryInstallUpdateOnQuit?.()) {
           return;
+        }
+        try {
+          preparedUpdate?.discard();
+        } catch (error) {
+          log?.warn?.('[electron] could not discard the prepared update:', error);
         }
         let exitCode = 0;
         if (shouldRelaunch) {

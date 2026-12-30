@@ -15,7 +15,9 @@ import updaterPkg from 'electron-updater';
 import { createDesktopIdleUpdate } from './idle-update-window.mjs';
 import { createKeepAwake, createWindowsStayAwake, watchLocalWork } from './keep-awake.mjs';
 import { attachSystemIdleMonitor, readSystemIdleState } from './system-idle.mjs';
-import { installDownloadedDesktopUpdate } from './update-install.mjs';
+import { createRequestedUpdateInstall } from './requested-update-install.mjs';
+import { createRestartCommands } from './restart-commands.mjs';
+import { createUpdateReleaseMarks } from './update-release-marks.mjs';
 import { createMacUpdateStage } from './mac-update-stage.mjs';
 import { makeAppImageInstallAtomic } from './appimage-install.mjs';
 import { z } from 'zod';
@@ -306,7 +308,9 @@ const INSTALLED_APPS_CACHE_FILE = 'discovered-apps.json';
 const INSTALLED_APPS_CACHE_VERSION = 4;
 const LINUX_DESKTOP_ENTRIES_CACHE_TTL_MS = 30_000;
 const { autoUpdater } = updaterPkg;
-const macUpdateStage = process.platform === 'darwin' ? createMacUpdateStage({ nativeUpdater: squirrelUpdater, log }) : null;
+const macUpdateStage = process.platform === 'darwin' ? createMacUpdateStage({
+  nativeUpdater: squirrelUpdater, log, onInstallsOnQuit: () => requestedInstall.tellInstallsOnQuit(),
+}) : null;
 
 const state = {
   serverHandle: null,
@@ -505,19 +509,16 @@ const unsavedPageGuard = createUnsavedPageGuard({
 const quitUpdateCandidate = () => state.pendingUpdate?.downloaded && isDesktopAutoUpdateEnabled()
   && isAutoUpdateSupported({ app, isLinuxPackageInstall }) ? state.pendingUpdate : null;
 
-const deferredFile = () => path.join(app.getPath('userData'), 'deferred-update');
-const releaseKey = (version) => `${APP_VERSION}:${state.updaterChannel}:${version}`;
-const wasDeferred = (version) => {
-  try {
-    return fs.readFileSync(deferredFile(), 'utf8') === releaseKey(version);
-  } catch { return false; }
-};
+const releaseMarks = createUpdateReleaseMarks({
+  userDataPath: () => app.getPath('userData'), appVersion: APP_VERSION, state, readChannel: () => readUpdateChannel(),
+});
 
 const quitLifecycle = createQuitLifecycle({
   state, systemShutdown, prepareForQuit, relaunchApp, log, quitUpdateCandidate,
   keepsServerAfterQuit: () => keepsServerAfterQuit(),
-  saveDeferral: (release) => fs.writeFileSync(deferredFile(), releaseKey(release.version)),
-  tryInstallUpdateOnQuit: () => tryInstallUpdateOnQuit({ app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, stageUpdate: macUpdateStage?.stage, onFallbackExit: () => app.exit(0) }),
+  saveDeferral: (release) => releaseMarks.deferred.save(release.version),
+  preparedUpdate: macUpdateStage && releaseMarks.preparedBy(macUpdateStage),
+  tryInstallUpdateOnQuit: () => tryInstallUpdateOnQuit({ app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, isPrepared: macUpdateStage?.isReady, onFallbackExit: () => app.exit(0) }),
   onForcedExit: () => tearDownSshLocally(sshManager),
   exitApp: (code) => app.exit(code),
   onQuitStart: () => backgroundWindowNotifications.stop(),
@@ -531,8 +532,8 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   });
 }
 
-const confirmUserExit = ({ stopServer = false, checkQuitRisk = true, isCurrent } = {}) => unsavedPageGuard.confirmUserExit({
-  state, quitRisk, isCurrent,
+const confirmUserExit = ({ stopServer = false, checkQuitRisk = true, isCurrent, accepted } = {}) => unsavedPageGuard.confirmUserExit({
+  state, quitRisk, isCurrent, accepted,
   shouldCheckRisk: checkQuitRisk && (stopServer || !keepsServerAfterQuit()),
 });
 
@@ -1248,7 +1249,7 @@ const localDesktopUpdater = {
     await handleInvoke(null, 'desktop_download_and_install_update');
     return updateInfo;
   },
-  restart: () => handleInvoke(null, 'desktop_restart'),
+  restart: () => restartCommands.installForRemote(),
 };
 const localRuntimeConfig = () => ({ apiBaseUrl: state.apiBaseUrl || '', requestHeaders: sanitizeRuntimeRequestHeaders(state.requestHeaders || {}), serverId: savedServerId(readDesktopHostsConfig().hosts, { runtimeKey: state.runtimeKey, url: state.apiBaseUrl || '', clientToken: state.clientToken || '' }) });
 const showLocalNotification = (payload) => maybeShowNativeNotification({ ...payload, runtimeKey: 'local' });
@@ -2910,38 +2911,32 @@ const setupAutoUpdater = () => {
   backgroundTransfer.attach({ autoUpdater, log, setTaskbarProgress, mapUpdaterProgressEvent, idleUpdateController });
 };
 
-const installDownloadedUpdate = ({ stillWanted } = {}) => {
-  assertDownloadedUpdateReady({ app, pendingUpdate: state.pendingUpdate });
-  if (state.updateInstallPending || state.installingUpdate) return null;
-  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-    try {
-      debounceWindowStatePersist(state.mainWindow, true);
-    } catch {
-    }
-  }
-  const { version } = state.pendingUpdate;
-  return installDownloadedDesktopUpdate({
-    stageUpdate: macUpdateStage ? () => macUpdateStage.stage(version) : null,
-    stillWanted,
-    state,
-    systemShutdown,
-    autoUpdater,
-    log,
+const requestedInstall = createRequestedUpdateInstall({
+  state, macStage: macUpdateStage, isSelected: releaseMarks.isSelected, unsavedPages: unsavedPageGuard, confirmUserExit,
+  assertReady: () => assertDownloadedUpdateReady({ app, pendingUpdate: state.pendingUpdate }),
+  persistWindow: (window) => debounceWindowStatePersist(window, true),
+  dialog, locale: () => appMenuLocale, log,
+  handoff: {
+    systemShutdown, autoUpdater, isLinuxPackageInstall, installLinuxPackage, readLinuxPackageType, performConfirmedQuit,
     shutdownBackgroundServices: () => Promise.all([flushRendererStorage(), shutdownBackgroundServices()]),
-    isLinuxPackageInstall,
-    installLinuxPackage,
-    readLinuxPackageType,
-    performConfirmedQuit,
-  });
-};
+  },
+});
 
 const idleUpdateController = createDesktopIdleUpdate({
   state,
   emitToAllWindows,
   isLocalRuntimeUrl,
-  confirmInstall: confirmUnsavedPages,
-  install: installDownloadedUpdate,
+  confirmInstall: requestedInstall.confirmUnsaved,
+  install: requestedInstall.install,
   locale: () => appMenuLocale, hasUnsavedChanges: () => unsavedPageGuard.hasAny(),
+});
+
+const restartCommands = createRestartCommands({
+  state,
+  confirmUnsaved: confirmUnsavedPages,
+  confirmUnsavedForInstall: requestedInstall.confirmUnsaved,
+  beginInstall: () => idleUpdateController.beginInstall(),
+  performConfirmedQuit,
 });
 
 const parseRelevantChangelogNotes = (fromVersion, toVersion) => fetchUpdateNotes(fromVersion, toVersion, compareVersions);
@@ -4015,7 +4010,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
       return {
         available,
         downloaded: pendingUpdate?.downloaded === true,
-        deferred: available && wasDeferred(nextVersion),
+        deferred: available && releaseMarks.deferred.has(nextVersion),
         transfer: backgroundTransfer.snapshot(nextVersion),
         currentVersion,
         version: available ? nextVersion : null,
@@ -4044,17 +4039,13 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
     case 'desktop_cancel_idle_update':
       return await idleUpdateController.cancel();
 
-    case 'desktop_restart': {
-      const applyUpdate = Boolean(state.pendingUpdate?.downloaded && app.isPackaged);
-      log.info(`[electron] desktop_restart applyUpdate=${applyUpdate} packaged=${app.isPackaged}`);
-      if (state.updateInstallPending || state.installingUpdate) return null;
-      if (!(await confirmUnsavedPages())) return null;
-      if (applyUpdate) return await idleUpdateController.beginInstall();
-      setImmediate(() => {
-        void performConfirmedQuit({ relaunch: true });
-      });
-      return null;
-    }
+    case 'desktop_restart':
+      log.info('[electron] desktop_restart');
+      return await restartCommands.restart();
+
+    case 'desktop_install_update':
+      log.info('[electron] desktop_install_update');
+      return await restartCommands.installAndRestart();
 
     case 'desktop_get_lan_address':
       return await detectLanIPv4Address();
@@ -4906,7 +4897,10 @@ app.on('before-quit', (event) => {
     state.quitRequested = true;
     closeAllDevTunnels();
     if (state.installingUpdate) return;
-    if (osShuttingDown) quitLifecycle.escalateForSystemShutdown('before-quit');
+    if (osShuttingDown) {
+      quitLifecycle.escalateForSystemShutdown('before-quit');
+      macUpdateStage?.discard();
+    }
     if (!state.backgroundShutdownComplete) {
       event.preventDefault();
       void performConfirmedQuit(osShuttingDown ? { installOnQuit: false } : undefined);

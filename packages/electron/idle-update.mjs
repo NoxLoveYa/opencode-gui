@@ -1,3 +1,5 @@
+const HOLD_REASONS = new Set(['declined', 'postponed', 'superseded', 'installs-on-quit']);
+
 export const createIdleUpdateQueue = ({
   readIdle,
   onChange,
@@ -90,31 +92,31 @@ export const createIdleUpdateQueue = ({
     if (stopped) return Promise.reject(new Error('OpenChamber is quitting'));
     asked = !idleRelease;
     transition('installing');
-    let postponed = false;
+    let held = null;
     const stillWanted = async () => {
       const idle = asked || await Promise.resolve().then(readIdle).then((status) => status?.state === 'idle', () => false);
-      if (asked) return confirmInstall(() => !stopped);
-      return idle;
+      if (asked) return await confirmInstall(() => !stopped) ? null : 'declined';
+      return idle ? null : 'postponed';
     };
     installPromise = Promise.resolve().then(() => {
       if (stopped) throw new Error('OpenChamber is quitting');
       return install({ stillWanted });
     }).then((result) => {
-      if (result !== false) return result;
-      postponed = !asked && !stopped;
-      return null;
+      held = HOLD_REASONS.has(result) ? result : null;
+      return held;
     }).catch((error) => {
       reason = 'install-failed';
       throw error;
     }).finally(() => {
       installPromise = null;
-      if (postponed) {
+      if (held && held !== 'superseded' && !asked && !stopped) {
         transition('waiting', idleRelease);
         const current = generation;
         pollTimer = setTimer(() => later(() => checkIdle(current)), pollMs);
-        return;
+      } else {
+        phase = 'idle';
       }
-      phase = 'idle';
+      reason = held ?? reason;
       emit();
     });
     return installPromise;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type { UpdateInfo } from '@/lib/desktop'
 
 let restartAttempts = 0
-let restartOutcome: 'pending' | 'reject' | 'success' = 'pending'
+let restartOutcome: 'pending' | 'reject' | 'success' | 'declined' | 'postponed' | 'installs-on-quit' = 'pending'
 let desktopCheckResult: UpdateInfo | null = null
 let desktopCheckError: Error | null = null
 let downloadHandler: () => Promise<boolean> = async () => true
@@ -36,12 +36,12 @@ mock.module('@/lib/desktop', () => ({
   restartToApplyUpdate: () => {
     restartAttempts += 1
     if (restartOutcome === 'pending') {
-      return new Promise<boolean>(() => {})
+      return new Promise<'restarting'>(() => {})
     }
     if (restartOutcome === 'reject') {
       return Promise.reject(new Error('The command is disabled and cannot be executed'))
     }
-    return Promise.resolve(true)
+    return Promise.resolve(restartOutcome === 'success' ? 'restarting' : restartOutcome)
   },
 }))
 
@@ -107,6 +107,16 @@ describe('useUpdateStore restartToUpdate', () => {
 
     expect(useUpdateStore.getState().installing).toBe(true)
     expect(useUpdateStore.getState().error).toBeNull()
+  })
+
+  test('a restart that will not happen leaves "Restarting" and keeps the download offered', async () => {
+    for (const outcome of ['declined', 'postponed', 'installs-on-quit'] as const) {
+      restartOutcome = outcome
+      await useUpdateStore.getState().restartToUpdate()
+
+      expect(useUpdateStore.getState()).toMatchObject({ installing: false, downloaded: true, error: null })
+    }
+    expect(restartAttempts).toBe(3)
   })
 
   test('dismiss clears the restarting state', async () => {
@@ -175,6 +185,16 @@ describe('useUpdateStore idle install', () => {
     expect(useUpdateStore.getState().idlePhase).toBe('idle')
     expect(useUpdateStore.getState().idleReason).toBe('install-failed')
     expect(useUpdateStore.getState().downloaded).toBe(true)
+  })
+
+  test('an install held back after it started is no longer shown as installing', () => {
+    const status = { remainingMs: 0, version: null, channel: null }
+    for (const reason of ['declined', 'superseded', 'installs-on-quit']) {
+      useUpdateStore.getState().applyIdleUpdate({ ...status, reason: null, phase: 'installing' })
+      useUpdateStore.getState().applyIdleUpdate({ ...status, reason, phase: 'idle' })
+
+      expect(useUpdateStore.getState().installing).toBe(false)
+    }
   })
 
   test('an idle install held back after it started is waiting again, not installing', () => {
