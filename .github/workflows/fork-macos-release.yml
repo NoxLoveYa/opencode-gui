@@ -1,11 +1,13 @@
-name: Fork macOS release build (arm64, unsigned)
+name: Fork macOS release build (arm64, self-signed)
 
-# Fork-only: builds an ad-hoc signed macOS app (no Apple account needed) and attaches it to a release.
+# Fork-only: builds the macOS app, signs it with the fork's own certificate (no Apple
+# account needed) and attaches it and its update manifest to a release. Installed
+# desktop apps update from the newest release's signed-mac.yml.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to build and attach the app to
+        description: Release tag (vX.Y.Z-fork.N) to build and attach the app to
         required: true
 
 permissions:
@@ -15,6 +17,17 @@ jobs:
   build:
     runs-on: macos-15
     steps:
+      # Fails before the long build. The app is never published under another signature.
+      - name: Check the signing secrets
+        env:
+          P12: ${{ secrets.FORK_MAC_SIGNING_P12_BASE64 }}
+          PASSWORD: ${{ secrets.FORK_MAC_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Set the repository secrets FORK_MAC_SIGNING_P12_BASE64 and FORK_MAC_SIGNING_PASSWORD (packages/electron/README.md, macOS releases of this fork)"
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,7 +68,7 @@ jobs:
             --workspace @openchamber/ui \
             --include-workspace-root
 
-      - name: Build app (arm64, unsigned)
+      - name: Build app (arm64)
         working-directory: packages/electron
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -63,19 +76,21 @@ jobs:
         run: |
           bun run package -- --mac dir --arm64 --publish=never -c.mac.notarize=false -c.mac.identity=null
 
-      - name: Ad-hoc sign and zip
+      - name: Sign, zip and write the update manifest
         working-directory: packages/electron
-        run: |
-          set -euo pipefail
-          APP=$(ls -d dist/mac*/OpenChamber.app | head -n 1)
-          codesign --force --deep --sign - "$APP"
-          codesign --verify --deep --strict "$APP"
-          VERSION=$(node -p "require('./package.json').version")
-          ditto -c -k --keepParent "$APP" "dist/OpenChamber-$VERSION-mac-arm64.zip"
+        env:
+          FORK_MAC_SIGNING_P12_BASE64: ${{ secrets.FORK_MAC_SIGNING_P12_BASE64 }}
+          FORK_MAC_SIGNING_PASSWORD: ${{ secrets.FORK_MAC_SIGNING_PASSWORD }}
+        run: node ./scripts/sign-mac-release.mjs
 
+      # signed-mac.yml goes last: apps are offered the update as soon as it is there.
+      # A re-run removes the old one first, so it never describes a new zip.
       - name: Attach to release
+        working-directory: packages/electron/dist
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        # No latest-mac.yml: an ad-hoc signed app cannot replace itself, so macOS updates by hand.
-        run: gh release upload "$TAG" packages/electron/dist/OpenChamber-*-mac-arm64.zip --clobber -R "$GITHUB_REPOSITORY"
+        run: |
+          gh release delete-asset "$TAG" signed-mac.yml --yes -R "$GITHUB_REPOSITORY" || true
+          gh release upload "$TAG" OpenChamber-*-mac-arm64.zip OpenChamber-*-mac-arm64.zip.blockmap --clobber -R "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" signed-mac.yml --clobber -R "$GITHUB_REPOSITORY"

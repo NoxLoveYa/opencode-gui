@@ -8,6 +8,10 @@ test('uses an architecture-specific Windows ARM64 update channel', () => {
 
 test('keeps the default channel for other desktop targets', () => {
   assert.equal(resolveUpdaterChannel({ platform: 'win32', architecture: 'x64' }), null);
-  assert.equal(resolveUpdaterChannel({ platform: 'darwin', architecture: 'arm64' }), null);
   assert.equal(resolveUpdaterChannel({ platform: 'linux', architecture: 'arm64' }), null);
+});
+
+test('reads the signed manifest on Apple Silicon, the only Mac build that is published', () => {
+  assert.equal(resolveUpdaterChannel({ platform: 'darwin', architecture: 'arm64' }), 'signed');
+  assert.equal(resolveUpdaterChannel({ platform: 'darwin', architecture: 'x64' }), null);
 });
