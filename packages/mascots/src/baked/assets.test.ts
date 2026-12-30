@@ -65,3 +65,60 @@ describe.each(['claude', 'astra', 'whale'] as const)('the baked files of %s', (i
     character.dispose();
   });
 });
+
+test("Astra's hair stays behind her wings when she turns her head", () => {
+  const data = load('astra');
+  const character = createCharacter(data, data.maps.map(() => new THREE.Texture()), createPlaceLight());
+  const physics = createPhysics({ character, spec: character.rig, solids: data.solids });
+  const { head, neck, upperChest } = character.bones;
+  for (let i = 1; i <= 180; i++) {
+    const k = Math.min(1, i / 40);
+    head.rotation.y = 0.5 * k;
+    neck.rotation.y = 0.3 * k;
+    character.root.updateMatrixWorld(true);
+    physics.step(1 / 60);
+  }
+  character.root.updateMatrixWorld(true);
+
+  // The vertices as drawn, seen from her chest, which carries the wings: +z is forward.
+  const meshes = character.root.children.filter((child): child is THREE.SkinnedMesh => child instanceof THREE.SkinnedMesh);
+  const drawn = [...new Map(meshes.map((mesh) => [mesh.geometry, mesh])).values()];
+  const toChest = upperChest.matrixWorld.clone().invert();
+  const at = (mesh: THREE.SkinnedMesh, i: number) => mesh.getVertexPosition(i, new THREE.Vector3())
+    .applyMatrix4(mesh.matrixWorld).applyMatrix4(toChest);
+  const follows = (mesh: THREE.SkinnedMesh, i: number, chain: string) => {
+    const weights = mesh.geometry.getAttribute('skinWeight');
+    const joints = mesh.geometry.getAttribute('skinIndex');
+    const most = [0, 1, 2, 3].reduce((best, k) => weights.getComponent(i, k) > weights.getComponent(i, best) ? k : best, 0);
+    return data.rig.bones[joints.getComponent(i, most)].name.startsWith(chain);
+  };
+  const hair: THREE.Vector3[] = [];
+  const wings: THREE.Triangle[] = [];
+  for (const mesh of drawn) {
+    for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++) if (follows(mesh, i, 'hairBack')) hair.push(at(mesh, i));
+    const index = mesh.geometry.getIndex()?.array ?? [];
+    for (let t = 0; t < index.length; t += 3) {
+      const corners = [index[t], index[t + 1], index[t + 2]];
+      if (!corners.every((i) => follows(mesh, i, 'wing'))) continue;
+      const [a, b, c] = corners.map((i) => at(mesh, i));
+      wings.push(new THREE.Triangle(a, b, c));
+    }
+  }
+  expect([hair.length > 1000, wings.length > 100]).toEqual([true, true]);
+
+  // How far a hair vertex is in front of the rearmost wing surface straight behind or before it.
+  const share = new THREE.Vector3();
+  const through = hair.map(({ x, y, z }) => {
+    let back = Infinity;
+    for (const { a, b, c } of wings) {
+      const flat = new THREE.Triangle(a.clone().setZ(0), b.clone().setZ(0), c.clone().setZ(0));
+      if (!flat.getBarycoord(new THREE.Vector3(x, y, 0), share) || share.x < 0 || share.y < 0 || share.z < 0) continue;
+      back = Math.min(back, share.x * a.z + share.y * b.z + share.z * c.z);
+    }
+    return back === Infinity ? 0 : Math.max(0, z - back);
+  });
+  // With the guard 48 vertices are more than 1 cm through, by 6 cm at most; without it 459, by 34 cm.
+  expect(through.filter((depth) => depth > 0.01).length).toBeLessThan(150);
+  expect(Math.max(...through)).toBeLessThan(0.12);
+  character.dispose();
+});
