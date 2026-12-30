@@ -1,7 +1,7 @@
 import { createView } from '@mockup/src/scene/view.js';
 import { createMascotView } from '../../src/index';
 import { canvasFor, until } from '../shared/page';
-import { pump, restart } from './clock';
+import { pump, restart } from '../shared/clock';
 
 const QUIET = { visemes: {}, talking: false };
 

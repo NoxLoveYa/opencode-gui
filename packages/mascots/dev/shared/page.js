@@ -67,10 +67,12 @@ export function sheet(name, rows) {
   return new Promise((resolve) => out.toBlob(resolve, 'image/png')).then((blob) => post(name, blob));
 }
 
-export async function main(run) {
+export async function main(run, renderer) {
   addEventListener('error', (event) => post('fail', String(event.error?.stack ?? event.message)));
   addEventListener('unhandledrejection', (event) => post('fail', String(event.reason?.stack ?? event.reason)));
   try {
+    await sleep(2000);
+    await until('the graphics context', () => !renderer?.getContext().isContextLost());
     await run();
     await post('done', '');
   } catch (error) {

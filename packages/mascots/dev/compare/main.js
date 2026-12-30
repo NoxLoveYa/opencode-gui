@@ -1,89 +1,124 @@
-import './clock';
-import { BOARDS, copy, IDS, LAYOUTS, main, post, sheet } from '../shared/page';
+import * as THREE from 'three';
+import { createCharacter } from '@source/character.js';
+import { createPhysics } from '@source/physics/index.js';
+import { FACES, MOUTHS } from '../../src/actor/acts';
+import { createStock } from '../../src/baked/load';
+import { assembleMascot } from '../../src/character/assemble';
+import { createPlaceLight } from '../../src/character/materials';
+import { copy, IDS, main, post, sheet } from '../shared/page';
 import { difference } from './diff';
-import { createSubject } from './subjects';
 
-const TALK = { visemes: { aa: 0.7, ih: 0.1 }, talking: true };
-const POSES = [
-  { name: 'idle', act: 'idle', frames: 180 },
-  { name: 'talking', act: 'talk', frames: 90, mouth: TALK, mood: 'answering' },
-  { name: 'presenting', act: 'present', frames: 120, mouth: TALK },
+const SIZE = 460;
+const STEP = 1 / 60;
+const SHOTS = [
+  { name: 'front', eye: 0.9, turn: 0, span: 1.9 },
+  { name: 'half turned', eye: 0.9, turn: 0.6, span: 1.9 },
+  { name: 'back', eye: 0.9, turn: Math.PI, span: 1.9 },
+  { name: 'face', eye: 1.47, turn: 0, span: 0.42 },
+  { name: 'face half turned', eye: 1.47, turn: 0.6, span: 0.42 },
 ];
+const TIMES = [30, 90, 150, 240];
 
-async function poses(kind, id, layout, options) {
-  const subject = createSubject(kind, { ...LAYOUTS[layout], board: BOARDS[layout] }, options);
-  await subject.arrive(id);
-  const pictures = [];
-  for (const pose of POSES) {
-    subject.act(pose.act);
-    subject.mood(pose.mood ?? 'idle');
-    subject.pump(pose.frames, pose.mouth);
-    pictures.push(copy(subject.canvas));
-  }
-  subject.release();
-  return pictures;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(SIZE, SIZE, false);
+renderer.setClearColor('#dddcdc', 1);
+const camera = new THREE.PerspectiveCamera(20, 1, 0.1, 40);
+
+function picture(character, { eye, turn, span }) {
+  const far = span / 2 / Math.tan(THREE.MathUtils.degToRad(10));
+  const x = character.root.position.x;
+  camera.position.set(x + Math.sin(turn) * far, eye, Math.cos(turn) * far);
+  camera.lookAt(x, eye, 0);
+  const scene = new THREE.Scene();
+  scene.add(character.root);
+  character.root.updateMatrixWorld(true);
+  renderer.render(scene, camera);
+  return copy(renderer.domElement);
 }
 
-async function swaps(kind) {
-  const subject = createSubject(kind, LAYOUTS.stage);
-  await subject.arrive('claude');
-  subject.pump(150);
-  await subject.swap('astra');
-  const pictures = [];
-  for (let i = 0; i < 10; i++) {
-    subject.pump(9);
-    pictures.push(copy(subject.canvas));
-  }
-  subject.release();
-  return pictures;
+function move(character, k) {
+  const t = k * STEP;
+  const { bones } = character;
+  character.root.position.set(0.25 * Math.sin(t * 1.7), 0, 0);
+  character.root.rotation.y = 0.7 * Math.sin(t * 2.3);
+  bones.leftUpperArm.rotation.z = -1.1 + 0.25 * Math.sin(t * 2.1);
+  bones.rightUpperArm.rotation.z = 1.1 + 0.25 * Math.sin(t * 1.6);
+  bones.head.rotation.set(0.12 * Math.sin(t * 2.7), 0.3 * Math.sin(t * 1.9), 0);
+  character.root.updateMatrixWorld(true);
 }
 
-const small = (source, k) => {
-  const picture = document.createElement('canvas');
-  picture.width = Math.round(source.width * k);
-  picture.height = Math.round(source.height * k);
-  picture.getContext('2d').drawImage(source, 0, 0, picture.width, picture.height);
-  return picture;
-};
+const at = new THREE.Vector3();
+const other = new THREE.Vector3();
+function apart(source, mine, names) {
+  let most = 0;
+  let where = '';
+  for (const name of names) {
+    const d = source.bones[name].getWorldPosition(at).distanceTo(mine.bones[name].getWorldPosition(other));
+    if (d <= most) continue;
+    most = d;
+    where = name;
+  }
+  return `${(most * 1000).toFixed(1)} mm apart at most (${where})`;
+}
+
+async function pair(id, stock) {
+  const source = createCharacter({ character: id, faceParts: true });
+  const mascot = await assembleMascot(id, await stock.take(id), { renderer, camera, place: createPlaceLight() });
+  return {
+    source,
+    sourcePhysics: createPhysics({ character: source, spec: source.rig }),
+    mine: mascot.character,
+    physics: mascot.physics,
+    hanging: source.rig.chains.flatMap((chain) => chain.bones),
+    dispose() {
+      source.dispose();
+      mascot.dispose();
+    },
+  };
+}
 
 main(async () => {
   const report = [];
-  for (const layout of Object.keys(LAYOUTS)) {
-    const rows = [];
-    for (const id of IDS) {
-      const theirs = await poses('mockup', id, layout);
-      const mine = await poses('package', id, layout);
-      const again = await poses('mockup', id, layout, { step: 1000 / 59.9 });
-      POSES.forEach((pose, i) => {
-        const { picture, mean, off } = difference(theirs[i], mine[i]);
-        const noise = difference(theirs[i], again[i]);
-        report.push(`${layout} ${id} ${pose.name}: mean difference ${mean.toFixed(3)} of 255, ${off.toFixed(3)} % of pixels off by more than 16; the mockup against itself at 59.9 fps: ${noise.mean.toFixed(3)}, ${noise.off.toFixed(3)} %`);
-        const k = layout === 'stage' ? 0.5 : 1;
-        rows.push([
-          { label: `${id} ${pose.name}: mockup`, picture: small(theirs[i], k) },
-          { label: 'package', picture: small(mine[i], k) },
-          { label: 'difference x8', picture: small(picture, k) },
-        ]);
-      });
-      await post('log', report.slice(-3).join('\n'));
-    }
-    await sheet(`${layout}.png`, rows);
-  }
-  const stills = [];
+  const stock = createStock();
   for (const id of IDS) {
-    const options = { moves: () => false };
-    const theirs = (await poses('mockup', id, 'stage', options))[0];
-    const mine = (await poses('package', id, 'stage', options))[0];
-    const { picture, mean, off } = difference(theirs, mine);
-    report.push(`still ${id}: mean difference ${mean.toFixed(3)} of 255, ${off.toFixed(3)} % of pixels off by more than 16`);
-    await post('log', report.at(-1));
-    stills.push([{ label: `${id} still: mockup`, picture: theirs }, { label: 'package', picture: mine }, { label: 'difference x8', picture }]);
+    const both = await pair(id, stock);
+    const { source, mine } = both;
+    const row = async (label, shot) => {
+      const theirs = picture(source, shot);
+      const ours = picture(mine, shot);
+      const { picture: marks, mean, off } = difference(theirs, ours);
+      report.push(`${id} ${label}: mean difference ${mean.toFixed(3)} of 255, ${off.toFixed(3)} % off by more than 16`);
+      return [{ label: `${id} ${label}: source`, picture: theirs }, { label: 'package', picture: ours }, { label: 'difference x8', picture: marks }];
+    };
+    const still = [];
+    for (const shot of SHOTS) still.push(await row(shot.name, shot));
+    await sheet(`model-${id}.png`, still);
+
+    const faces = [];
+    for (const name of [...FACES, ...MOUTHS, 'blink']) {
+      for (const character of [source, mine]) character.setExpression(name, 1);
+      faces.push(await row(name, SHOTS[3]));
+      for (const character of [source, mine]) character.setExpression(name, 0);
+    }
+    await sheet(`faces-${id}.png`, Array.from({ length: Math.ceil(faces.length / 2) }, (_, i) => faces.slice(i * 2, i * 2 + 2).flat()));
+
+    const motion = [];
+    for (const character of [source, mine]) move(character, 0);
+    both.sourcePhysics.reset();
+    both.physics.reset();
+    for (let k = 1; k <= TIMES.at(-1); k++) {
+      for (const character of [source, mine]) move(character, k);
+      both.sourcePhysics.step(STEP);
+      both.physics.step(STEP);
+      if (!TIMES.includes(k)) continue;
+      const label = `moving ${(k * STEP).toFixed(1)} s`;
+      motion.push(await row(`${label} front`, SHOTS[0]), await row(`${label} back`, SHOTS[2]));
+      report.push(`${id} ${label}: hair and cloth ${apart(source, mine, both.hanging)}`);
+    }
+    await sheet(`moving-${id}.png`, motion);
+    both.dispose();
+    await post('log', report.filter((line) => line.startsWith(id)).join('\n'));
   }
-  await sheet('still.png', stills);
-  for (const kind of ['mockup', 'package']) {
-    const frames = await swaps(kind);
-    const cells = frames.map((picture, i) => ({ label: `${((i + 1) * 0.15).toFixed(2)} s`, picture: small(picture, 0.3) }));
-    await sheet(`swap-${kind}.png`, [cells.slice(0, 5), cells.slice(5)]);
-  }
+  stock.dispose();
   await post('report.txt', `${report.join('\n')}\n`);
-});
+}, renderer);

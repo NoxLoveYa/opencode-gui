@@ -2,11 +2,18 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { runInBrowser } from '../bake/headless.mjs';
+import { findSource } from '../bake/source.mjs';
 
 const here = import.meta.dirname;
-const [mode = 'compare', out = path.join(here, 'out'), mockup = path.join(here, '../../../../mascot-chat-mockup')] = process.argv.slice(2);
-if (!['compare', 'acts', 'measure'].includes(mode)) {
-  console.error('Usage: node dev/run.mjs compare|acts|measure [output folder] [mockup folder]');
+const [mode = 'compare', out = path.join(here, 'out'), other] = process.argv.slice(2);
+const ALIAS = {
+  compare: () => [{ find: '@source', replacement: findSource(other) }],
+  acts: () => [{ find: '@mockup', replacement: path.resolve(other ?? path.join(here, '../../../../mascot-chat-mockup')) }],
+  faces: () => [],
+  measure: () => [],
+};
+if (!Object.hasOwn(ALIAS, mode)) {
+  console.error('Usage: node dev/run.mjs compare|acts|faces|measure [output folder] [source folder for compare, mockup folder for acts]');
   process.exit(1);
 }
 const target = path.resolve(out);
@@ -21,7 +28,7 @@ function browserMemory() {
 
 await runInBrowser({
   root: path.join(here, mode),
-  alias: mode !== 'measure' ? [{ find: '@mockup', replacement: path.resolve(mockup) }] : [],
+  alias: ALIAS[mode](),
   receive(name, body) {
     if (name === 'memory') return browserMemory();
     writeFileSync(path.join(target, name), body);

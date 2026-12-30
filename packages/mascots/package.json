@@ -3,7 +3,7 @@
   "version": "2.12.1",
   "description": "Three anime mascots and their shader worlds, drawn from baked files on one canvas.",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN assets/LICENSE.md",
   "type": "module",
   "types": "index.d.ts",
   "exports": {
@@ -19,6 +19,7 @@
     "bake": "node bake/bake.mjs",
     "compare": "node dev/run.mjs compare",
     "acts": "node dev/run.mjs acts",
+    "faces": "node dev/run.mjs faces",
     "measure": "node dev/run.mjs measure"
   },
   "dependencies": {

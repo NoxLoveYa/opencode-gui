@@ -77,6 +77,7 @@ const browser = async () => {
 };
 
 async function swapLength() {
+  await sleep(400);
   await until('the swap to end', () => performance.now() - (scissored.at(-1) ?? Infinity) > 300, 20_000);
 }
 
