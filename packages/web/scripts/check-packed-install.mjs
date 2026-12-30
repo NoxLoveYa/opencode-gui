@@ -4,6 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { packRuntimeDependencies } from './pack-runtime-dependencies.mjs';
+import { assertTerms } from '../../mascots/distribution/terms.mjs';
 
 const webRoot = fileURLToPath(new URL('../', import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-packed-install-'));
@@ -65,6 +66,11 @@ try {
     run(...command(webTarball), project);
     const prefix = installer === 'npm' && process.platform !== 'win32' ? path.join(project, 'lib') : project;
     const installed = path.join(prefix, 'node_modules', '@openchamber', 'web');
+    try {
+      assertTerms(path.join(installed, 'dist'));
+    } catch (error) {
+      failures.push(`${installer}: ${error.message}`);
+    }
     for (const [name, version] of Object.entries(packed.dependencies)) {
       const file = path.join(installed, 'node_modules', name, 'package.json');
       if (!fs.existsSync(file) || readJson(file).version !== version) {

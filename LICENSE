@@ -19,3 +19,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+Exception: the mascot models are not under the license above.
+
+The files packages/mascots/assets/claude.bin, astra.bin and whale.bin, and the
+copies of them in built apps, have their own terms. See
+packages/mascots/assets/LICENSE.md; a built app carries the same text as
+MASCOT-LICENSE.md beside the model files.

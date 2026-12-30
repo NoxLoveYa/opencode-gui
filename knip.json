@@ -36,12 +36,14 @@
         "bake/bake.mjs",
         "bake/page/main.js",
         "dev/**/*.{js,mjs}",
+        "distribution/**/*.mjs",
         "src/**/*.test.ts"
       ],
       "project": [
         "src/**/*.{ts,js}",
         "bake/**/*.{js,mjs}",
-        "dev/**/*.{js,mjs}"
+        "dev/**/*.{js,mjs}",
+        "distribution/**/*.mjs"
       ]
     },
     "packages/ui": {

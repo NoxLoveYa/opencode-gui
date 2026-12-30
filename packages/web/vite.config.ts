@@ -11,6 +11,7 @@ import { SHARE_DOCUMENT_FILE, shareDocumentPlugin } from './vite-share-document'
 import { localeSlicesPlugins } from './vite-locale-slices';
 import { oneByteChunksPlugin } from './vite-one-byte-chunks';
 import { preloadAppGraph } from './vite-preload-app-graph';
+import { mascotTerms } from '../mascots/distribution/terms.mjs';
 import { PRODUCTION_ACCOUNT_API_URL, resolveAccountApiUrl, resolveAccountRelayUrl } from './server/lib/openchamber-account/endpoint';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -91,6 +92,7 @@ export default defineConfig(({ command }) => ({
     themeJsonHmrPlugin(),
     ...localeSlicesPlugins(),
     oneByteChunksPlugin(),
+    mascotTerms(),
     preloadAppGraph({
       appModules: [
         path.resolve(__dirname, '../ui/src/main.tsx'),

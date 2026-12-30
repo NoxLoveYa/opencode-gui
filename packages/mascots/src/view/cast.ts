@@ -146,6 +146,15 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
     onChange();
   }
 
+  async function assembleIfStillWanted(id: MascotId) {
+    try {
+      return await assembleMascot(id, await stock.take(id), { renderer, camera, place });
+    } catch (error) {
+      if (wanted === id) throw error;
+      return null;
+    }
+  }
+
   async function arrive(id: MascotId) {
     const first = !actor;
     if (first) {
@@ -157,9 +166,9 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       onChange();
     }
     report({ state: 'loading', id });
-    const mascot = await assembleMascot(id, await stock.take(id), { renderer, camera, place });
-    if (disposed || wanted !== id) {
-      mascot.dispose();
+    const mascot = await assembleIfStillWanted(id);
+    if (!mascot || disposed || wanted !== id) {
+      mascot?.dispose();
       if (first && !disposed) {
         hideGlow();
         world.clear();
@@ -185,7 +194,9 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       if (!disposed) {
         failed = true;
         hideGlow();
-        if (!actor) world.clear();
+        actor?.dispose();
+        actor = null;
+        world.clear();
         report({ state: 'failed', error: error instanceof Error ? error : new Error(String(error)) });
         onChange();
       }

@@ -14,7 +14,7 @@ interface Moment {
   mouth: Visemes;
 }
 
-export function createFace(character: Character) {
+export function createFace(character: Pick<Character, 'blinks' | 'setExpression'>) {
   let lids = -1.5;
   let lidsBefore = lids;
   const face: Expression = {};

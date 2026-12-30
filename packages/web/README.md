@@ -332,4 +332,4 @@ Without protected storage, ordinary options still save. Secret writes fail and e
 
 ## License
 
-MIT
+MIT. The mascot models in the built app are not under it: their terms are in `dist/assets/MASCOT-LICENSE.md`.

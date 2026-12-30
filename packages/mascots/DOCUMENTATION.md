@@ -4,7 +4,7 @@ Draws one of three mascots (`claude`, `astra`, `whale`) and their shader world o
 
 ## Keep it lazy
 
-Load it only with `await import('@openchamber/mascots')`. A static import puts three.js in the start-up chunk and adds the baked files, about 7.8 MB, to every build that reaches the import. The mobile app copies the web build, and the VS Code webview would emit the files too.
+Load it only with `await import('@openchamber/mascots')`. A static import puts three.js in the start-up chunk and adds the baked files, about 7.8 MB, to every build that reaches the import. The mobile app and the VS Code webview leave them out (see Credits and terms).
 
 ## Using the view
 
@@ -12,7 +12,7 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 - Nothing loads or draws until `setLayout` gets a kind other than `off`.
 - `shown` fires when the mascot starts to appear. The swap then takes 1.45 s, or 0.3 s with reduced motion. Delay `act('hello')` yourself. The mockup waited 350 ms for a first arrival and 1100 ms after a swap.
 - `prepare` fetches and decodes ahead of time and keeps at most two mascots' files ready.
-- `failed` is not retried until the next `want`.
+- A mascot that fails to load leaves the canvas empty and the loop stopped, also during a swap: the old one is let go, since the host hides the canvas. A failure of a mascot no longer wanted is not reported. `failed` is not retried until the next `want`.
 - A lost graphics context reports `suspended`. The view comes back on its own and reports `shown` again.
 - `dispose` closes the graphics context only if the canvas has left the document by the next tick, so that React strict mode can reuse a mounted canvas. Do not reuse a canvas that was removed.
 - `createMascotView` throws when the browser refuses WebGL.
@@ -30,6 +30,7 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 - `src/world` is the three worlds and their moods.
 - `src/baked` reads the files in `assets/`.
 - `bake/` builds those files. `dev/` checks them. Neither ships.
+- `distribution` is for the builds that package the app: it keeps the model terms with the files (below).
 
 ## Baked files
 
@@ -38,10 +39,10 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 The models are built by code that stays outside this repository. Bake after that code changes:
 
 ```sh
-bun run bake [source folder] [output folder]
+bun run bake <source folder> [output folder]
 ```
 
-The source folder is the one that holds `characters/`, and is only read. It defaults to the `MASCOT_SOURCE` environment variable, else to `C:/Models-backup/deepseek-mascott/threejs/src`. The bake runs in a headless Chromium, the same canvas the textures were designed on. Set `MASCOT_BROWSER` if none is found. It fails when a value read back from the file differs from the source by more than its stored precision.
+The source folder is the one that holds `characters/`, and is only read. Without the argument it is the `MASCOT_SOURCE` environment variable; one of the two is required, here and in `bun run compare`. The bake runs in a headless Chromium, the same canvas the textures were designed on. Set `MASCOT_BROWSER` if none is found. It fails when a value read back from the file differs from the source by more than its stored precision.
 
 The faces are the model's own expressions, split into brows, eyes and mouth (`happy:mouth`). Only the parts in `FACES` (`src/actor/acts.ts`) are baked, so bake again after adding one there. The `blinks` table in the header says how far a blink still has to close the lids over each expression.
 
@@ -53,7 +54,15 @@ Collision points and skin weights are stored as 64-bit floats. Some skirt and ap
 
 ## Credits and terms
 
-The models are fan art after other artists' designs, with their own terms: Claude and Astra may not be sold or uploaded again, DeepSeek (`whale`) is CC BY-NC-SA 4.0. `assets/LICENSE.md` has the exact text, taken from the model source's `characters/shared/terms.js`, and the bake writes the same text into each file's header (`terms`). The app shows the credits in Settings, Chat, Messages (`lib/mascot/credits.ts` in `packages/ui`). Keep all three when the models change hands or terms.
+The models are fan art after other artists' designs, with their own terms: Claude and Astra may not be sold or uploaded again, DeepSeek (`whale`) is CC BY-NC-SA 4.0. `assets/LICENSE.md` has the exact text, taken from the model source's `characters/shared/terms.js`, and the bake writes the same text into each file's header (`terms`). The app shows the credits in Settings, Chat, Messages (`lib/mascot/credits.ts` in `packages/ui`). Keep all three when the models change hands or terms. The repository's `LICENSE` excludes the model files from MIT by name, so add a new one there too.
+
+`distribution/terms.mjs` is what keeps the terms with the files. It knows the models by the names in `assets/`.
+
+- The web build (`mascotTerms`) writes `assets/LICENSE.md` as `MASCOT-LICENSE.md` beside the models in `dist/assets`, and fails without it. The npm package, the Docker image, the desktop app and Nix all ship that `dist`. The desktop `afterPack` hook and `check:packed-install` check it again in what they packaged.
+- The VS Code webview never shows a mascot: `withoutMascots` replaces the package with a stub there and fails a build that a model gets into.
+- The phone app copies the web build and leaves the models out (`packages/mobile/scripts/prepare-web-assets.mjs`).
+
+A new way of shipping the app uses one of these.
 
 ## Checking a change
 
@@ -67,7 +76,7 @@ bun run measure   # load, swap and frame times, frame rates, leaks and view beha
 bun run test      # the baked files decode and drive the solver
 ```
 
-`compare` finds the model source like the bake does, or takes it as `node dev/run.mjs compare <output folder> <source folder>`. Standing still, model and faces match it to within a few hundredths of 255. In motion, hair and cloth are 1 to 3 mm off on average and up to 11 cm for a moment, about as much as the source differs from itself when she starts a hundredth of a millimetre further on.
+`compare` takes the model source from `MASCOT_SOURCE`, or as `node dev/run.mjs compare <output folder> <source folder>`. Standing still, model and faces match it to within a few hundredths of 255. In motion, hair and cloth are 1 to 3 mm off on average and up to 11 cm for a moment, about as much as the source differs from itself when she starts a hundredth of a millimetre further on.
 
 `acts` needs the mockup the poses were approved on (`mascot-chat-mockup` next to this repository, or a third argument). It shows the earlier models, so use it for poses and places, not for faces or materials.
 

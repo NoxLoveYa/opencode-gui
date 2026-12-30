@@ -211,4 +211,4 @@ Special thanks to:
 
 ## License
 
-MIT
+MIT. The mascot models are not under it: they have [their own terms](packages/mascots/assets/LICENSE.md).
