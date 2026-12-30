@@ -117,7 +117,7 @@ import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
 import { requestRemoteHostUpdate } from './remote-host-update.mjs';
-import { assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
+import { assertDownloadedUpdateReady, assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchInstalledApp, runsFromAppImage } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
 import { checkForDesktopUpdate } from './updater-check.mjs';
@@ -2959,16 +2959,8 @@ const setupAutoUpdater = () => {
   backgroundTransfer.attach({ autoUpdater, log, setTaskbarProgress, mapUpdaterProgressEvent, idleUpdateController });
 };
 
-const assertDownloadedUpdateReady = () => {
-  assertUpdaterCapability({ packaged: app.isPackaged });
-  if (!state.pendingUpdate?.downloaded) throw new Error('No downloaded update');
-  if (process.platform === 'darwin' && typeof app.isInApplicationsFolder === 'function' && !app.isInApplicationsFolder()) {
-    throw new Error('Desktop update requires OpenChamber.app to be installed in /Applications');
-  }
-};
-
 const installDownloadedUpdate = ({ stillWanted } = {}) => {
-  assertDownloadedUpdateReady();
+  assertDownloadedUpdateReady({ app, pendingUpdate: state.pendingUpdate });
   if (state.updateInstallPending || state.installingUpdate) return null;
   if (state.mainWindow && !state.mainWindow.isDestroyed()) {
     try {
@@ -4092,7 +4084,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
       return idleUpdateController.snapshot();
 
     case 'desktop_queue_idle_update': {
-      assertDownloadedUpdateReady();
+      assertDownloadedUpdateReady({ app, pendingUpdate: state.pendingUpdate });
       const version = typeof state.pendingUpdate.version === 'string' ? state.pendingUpdate.version : '';
       const channel = state.updaterChannel || readUpdateChannel();
       return await idleUpdateController.queue({ version, channel });
