@@ -855,14 +855,18 @@ gh workflow disable canary.yml -R NoxLoveYa/opencode-gui
 
 Also set the two repository secrets the macOS workflow signs with (next section); it fails without them.
 
-To release, keep the release a draft until both builds are attached, because apps see a failed check or no update while the newest release has no manifest for them:
+To release, keep the release a draft until both builds are attached and checked, because apps see a failed check or no update while the newest release has no manifest for them. Both workflows refuse a release that is not a draft, before building and again before they change its files, so they never edit a published release; fix one with the next `-fork.N`.
+
+In this order:
 
 1. Tag the commit to build and push the tag: `git tag vX.Y.Z-fork.N <commit>`, then `git push origin vX.Y.Z-fork.N`. `X.Y.Z` must be the version in that commit's `packages/electron/package.json`.
 2. `gh release create vX.Y.Z-fork.N --draft --verify-tag --notes "<notes>" -R NoxLoveYa/opencode-gui`
 3. Run both workflows with the tag and wait for them to succeed (`gh run watch -R NoxLoveYa/opencode-gui`):
    - `gh workflow run fork-windows-release.yml -f tag=vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui`
    - `gh workflow run fork-macos-release.yml -f tag=vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui`
-4. `gh release edit vX.Y.Z-fork.N --draft=false --latest -R NoxLoveYa/opencode-gui`
+4. Check that both runs succeeded and the draft holds all six files: `OpenChamber-X.Y.Z-fork.N-mac-arm64.zip`, its `.blockmap`, `signed-mac.yml`, `OpenChamber-X.Y.Z-fork.N-win-x64.exe`, its `.blockmap` and `latest.yml`:
+   `gh release view vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui --json isDraft,assets --jq ".isDraft, .assets[].name"`
+5. Publish: `gh release edit vX.Y.Z-fork.N --draft=false --latest -R NoxLoveYa/opencode-gui`
 
 ### macOS releases of this fork
 
@@ -897,7 +901,7 @@ CSC_IDENTITY_AUTO_DISCOVERY=false ELECTRON_BUILDER_ARCH=arm64 bun run package --
 node ./scripts/sign-mac-release.mjs --p12 <folder>/OpenChamber-Fork-Signing.p12 --password-file <folder>/password.txt
 ```
 
-`dist/` then holds the zip, its `.blockmap` and `signed-mac.yml`. The script signs in a temporary keychain that it adds to the keychain search list and removes again; the login keychain and the trust settings are not touched. To publish by hand, upload `signed-mac.yml` last, after the zip and the blockmap.
+`dist/` then holds the zip, its `.blockmap` and `signed-mac.yml`. The script signs in a temporary keychain that it adds to the keychain search list and removes again; the login keychain and the trust settings are not touched. To publish by hand, upload to a draft release, `signed-mac.yml` last, after the zip and the blockmap.
 
 The blockmap lets an app that still holds the previous zip download only the changed blocks. On the first feed (`releases/latest/download/`, the `generic` provider) electron-updater asks for many ranges at once, which GitHub answers with `501`, so it downloads the whole zip instead, as on Windows. The `github` fallback asks for one range at a time.
 

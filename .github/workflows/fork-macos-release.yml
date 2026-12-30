@@ -28,6 +28,18 @@ jobs:
             exit 1
           fi
 
+      # Apps update from a public release, so only a draft is changed: a re-run that failed
+      # halfway would leave them without a manifest. Checked here to fail before the long build.
+      - name: Check that the release is a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft -R "$GITHUB_REPOSITORY")" != "true" ]; then
+            echo "::error::$TAG must be a draft release: create it first, and never change a published one"
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,6 +103,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
+          # Checked again: the release may have been published while this built.
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft -R "$GITHUB_REPOSITORY")" != "true" ]; then
+            echo "::error::$TAG must be a draft release: create it first, and never change a published one"
+            exit 1
+          fi
           gh release delete-asset "$TAG" signed-mac.yml --yes -R "$GITHUB_REPOSITORY" || true
           gh release upload "$TAG" OpenChamber-*-mac-arm64.zip OpenChamber-*-mac-arm64.zip.blockmap --clobber -R "$GITHUB_REPOSITORY"
           gh release upload "$TAG" signed-mac.yml --clobber -R "$GITHUB_REPOSITORY"
