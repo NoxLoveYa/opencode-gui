@@ -60,13 +60,13 @@ function patches(sheet, under, base, rest, pinned) {
   return { base, points: Int32Array.from(points), indices, weights, rings: rows, height };
 }
 
-function tied(rig, chains, chainStart) {
-  return (rig.ties ?? []).flatMap(([a, b, most]) => {
+function abreast(rig, chains, chainStart, chainAnchor) {
+  return rig.abreast.flatMap(([a, b, most]) => {
     const [ca, cb] = [a, b].map((name) => chains.findIndex((c) => c.name === name));
-    if (ca < 0 || cb < 0) throw new Error(`tie of unknown chains: ${a}, ${b}`);
+    if (ca < 0 || cb < 0) throw new Error(`abreast: unknown chains ${a}, ${b}`);
     return chains[ca].points.slice(1, chains[cb].points.length).map((p, n) => {
-      const q = chains[cb].points[n + 1];
-      return { i: chainStart[ca] + n + 1, j: chainStart[cb] + n + 1, most: most * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) };
+      const ahead = chains[cb].points[n + 1][2] - p[2];
+      return { i: chainStart[ca] + n + 1, j: chainStart[cb] + n + 1, anchor: chainAnchor[ca], ahead, most };
     });
   });
 }
@@ -460,7 +460,7 @@ export function buildModel(rig, solids = null) {
     bodyPairs: Int32Array.from(bodyPairs),
     bodyRest: Float64Array.from(bodyRest),
     strandPairs: Int32Array.from(strandPairs),
-    ties: tied(rig, chains, chainStart),
+    abreast: abreast(rig, chains, chainStart, chainAnchor),
     strandRest: Float64Array.from(strandRest),
     samples,
     floorY,

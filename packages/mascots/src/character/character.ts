@@ -3,6 +3,8 @@ import type { BakedMascot, BakedPart } from '../baked/types';
 import { createMaterial, createOutlineMaterial, gradientColors, type PlaceLight } from './materials';
 import { createRig } from './rig';
 
+const WITHOUT_RIM = new Set(['features', 'blush']);
+
 function buildGeometry(part: BakedPart, gradient: { y: number; color: string }[] | undefined) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(part.position, 3));
@@ -62,6 +64,8 @@ export function createCharacter(data: BakedMascot, textures: THREE.Texture[], pl
     const colour = createMaterial(place, data.materials, part.material, {
       map: part.map < 0 ? null : textures[part.map],
       doubleSide: part.doubleSide,
+      lined: part.lined,
+      rim: !WITHOUT_RIM.has(part.name),
     });
     materials.push(colour);
     const mesh = new THREE.SkinnedMesh(geometry, colour);
@@ -84,6 +88,7 @@ export function createCharacter(data: BakedMascot, textures: THREE.Texture[], pl
     rest,
     humanoidNames: data.rig.humanoidNames,
     rig: createRig(data.rig),
+    blinks: data.blinks,
     setExpression(name: string, weight: number) {
       for (const mesh of meshes) {
         const i = mesh.morphTargetDictionary?.[name];

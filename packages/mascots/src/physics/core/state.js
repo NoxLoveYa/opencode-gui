@@ -67,6 +67,7 @@ export function createState(model, defaults) {
 
     surfaces:  (null),
     surface:  (null),
+    behind: null,
 
     wind: new Float64Array(3),
     gravity: new Float64Array([0, -9.81, 0]),

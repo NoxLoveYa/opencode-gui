@@ -9,6 +9,7 @@ const Q = new Float64Array(4);
 const R = new Float64Array(3);
 const UNIT = new Float64Array([0, 0, 0, 1]);
 const KEEP = 0.9;
+const ABREAST = 0.8;
 
 export function updateVirtualAnchors(state, frame) {
   const { model, x } = state;
@@ -243,21 +244,23 @@ export function weave(state, limitsOnly = false) {
   }
 }
 
-export function tie(state) {
-  const { model, x, invMass } = state;
-  for (const { i, j, most } of model.ties) {
+export function keepAbreast(state) {
+  const { model, x, xp, sub, invMass } = state;
+  for (const { i, j, anchor, ahead, most } of model.abreast) {
     const p = i * 3, q = j * 3;
-    const dx = x[q] - x[p], dy = x[q + 1] - x[p + 1], dz = x[q + 2] - x[p + 2];
-    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     const total = invMass[i] + invMass[j];
-    if (d <= most || !total) continue;
-    const s = (0.2 * (d - most)) / d / total;
-    x[p] += dx * s * invMass[i];
-    x[p + 1] += dy * s * invMass[i];
-    x[p + 2] += dz * s * invMass[i];
-    x[q] -= dx * s * invMass[j];
-    x[q + 1] -= dy * s * invMass[j];
-    x[q + 2] -= dz * s * invMass[j];
+    if (!total) continue;
+    rotate(V, 0, sub.quat, anchor * 4, 0, 0, 1);
+    const off = (x[q] - x[p]) * V[0] + (x[q + 1] - x[p + 1]) * V[1] + (x[q + 2] - x[p + 2]) * V[2] - ahead;
+    const past = Math.abs(off) - most;
+    if (past <= 0) continue;
+    const s = (Math.sign(off) * ABREAST * past) / total;
+    for (let d = 0; d < 3; d++) {
+      x[p + d] += V[d] * s * invMass[i];
+      xp[p + d] += V[d] * s * invMass[i];
+      x[q + d] -= V[d] * s * invMass[j];
+      xp[q + d] -= V[d] * s * invMass[j];
+    }
   }
 }
 

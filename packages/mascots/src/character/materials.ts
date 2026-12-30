@@ -22,14 +22,16 @@ interface ToonLook {
   turn?: number;
   soft?: number;
   rimPart: number;
+  lined?: boolean;
 }
 
 function toon(place: PlaceLight, lit: string, shade: string, look: ToonLook, parameters: THREE.MeshToonMaterialParameters) {
-  const { turn = TURN, soft = SOFT, rimPart } = look;
+  const { turn = TURN, soft = SOFT, rimPart, lined = false } = look;
   const material = new THREE.MeshToonMaterial({ color: lit, ...parameters });
   const a = new THREE.Color(lit);
   const b = new THREE.Color(shade);
   const tint = new THREE.Color(b.r / Math.max(a.r, 1e-4), b.g / Math.max(a.g, 1e-4), b.b / Math.max(a.b, 1e-4));
+  if (lined) material.customProgramCacheKey = () => 'lined cloth';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uShadeTint = { value: tint };
     shader.uniforms.uLight = { value: LIGHT };
@@ -44,9 +46,11 @@ function toon(place: PlaceLight, lit: string, shade: string, look: ToonLook, par
       .replace(
         '#include <opaque_fragment>',
         'float lit = smoothstep(uTurn.x, uTurn.y, dot(normal, uLight));\n' +
+          (lined ? 'if (!gl_FrontFacing) lit = 0.0;\n' : '') +
           'outgoingLight = diffuseColor.rgb * mix(uShadeTint * uPlaceShade, uPlaceLit, lit) + totalEmissiveRadiance;\n' +
           'float edge = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));\n' +
           'float rim = smoothstep(0.56, 0.7, edge) * smoothstep(0.1, 0.4, dot(normal, uRimFrom)) * uRimPart;\n' +
+          (lined ? 'if (!gl_FrontFacing) rim = 0.0;\n' : '') +
           'outgoingLight += (diffuseColor.rgb * 0.7 + 0.3) * uRim * rim;\n' +
           '#include <opaque_fragment>',
       );
@@ -54,20 +58,17 @@ function toon(place: PlaceLight, lit: string, shade: string, look: ToonLook, par
   return material;
 }
 
-const rimPartOf = (name: string) => {
-  if (name === 'skin') return 0.35;
-  return name === 'eye' ? 0 : 1;
-};
+const rimPartOf = (name: string) => (name === 'skin' ? 0.35 : 1);
 
 export function createMaterial(
   place: PlaceLight,
   materials: BakedMaterials,
   name: string,
-  { map = null, doubleSide = false }: { map?: THREE.Texture | null; doubleSide?: boolean } = {},
+  { map = null, doubleSide = false, lined = false, rim = true }: { map?: THREE.Texture | null; doubleSide?: boolean; lined?: boolean; rim?: boolean } = {},
 ) {
   const def = materials[name];
   if (!def) throw new Error(`unknown material: ${name}`);
-  return toon(place, def.lit, def.shade, { turn: def.turn, soft: def.soft, rimPart: rimPartOf(name) }, {
+  return toon(place, def.lit, def.shade, { turn: def.turn, soft: def.soft, rimPart: rim ? rimPartOf(name) : 0, lined }, {
     side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
     map,
     vertexColors: Boolean(def.gradient),

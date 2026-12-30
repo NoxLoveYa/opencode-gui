@@ -3,10 +3,14 @@ import { getCharacter } from '@source/characters/index.js';
 import { validatePart } from '@source/parts/validate.js';
 import { 'buildShapes' as buildSolids } from '@source/physics/shapes/build.js';
 import { resolveRig } from '@source/rig/resolve.js';
+import { FACES, MOUTHS } from '../../src/actor/acts';
 import { decodeMascot } from '../../src/baked/format';
 import { encode } from './encode';
 
 globalThis.document ??= { createElement: () => new OffscreenCanvas(1, 1) };
+
+const BLUSH = 'blush';
+const WORN = [...FACES, ...MOUTHS, 'blink'];
 
 async function pixels(image) {
   const canvas = new OffscreenCanvas(image.width, image.height);
@@ -70,6 +74,21 @@ function compare(back, parts, solids) {
   }
 }
 
+function worn(morphs) {
+  if (!morphs) return [];
+  return WORN.map((name) => {
+    if (!morphs[name]) throw new Error(`the source has no face ${name}`);
+    return [name, morphs[name]];
+  }).filter(([, deltas]) => deltas.some((v) => v !== 0));
+}
+
+function blinkShares(blinks) {
+  return Object.fromEntries(FACES.map((name) => {
+    const [feeling, part] = name.split(':');
+    return [name, part === 'eyes' ? blinks[feeling] : 1];
+  }));
+}
+
 async function pack(id) {
   const def = getCharacter(id);
   const rig = resolveRig(def.rig);
@@ -77,8 +96,10 @@ async function pack(id) {
   const seen = new Map();
   const parts = [];
   const notes = [];
-  for (const part of collectParts(def, rig, { lod: 0 })) {
+  for (const part of collectParts(def, rig, { lod: 0, faceParts: true })) {
     validatePart(part, rig, def.materials);
+    const morphs = worn(part.morphs);
+    if (part.name === BLUSH && morphs.length === 0) continue;
     if (part.map && !seen.has(part.map)) {
       seen.set(part.map, maps.length);
       const map = await atlas(part.map);
@@ -89,11 +110,12 @@ async function pack(id) {
       name: part.name,
       material: part.material,
       doubleSide: Boolean(part.doubleSide),
+      lined: Boolean(part.lined),
       outline: part.outline === false ? 0 : part.outline ?? 1,
       map: part.map ? seen.get(part.map) : -1,
       attributes: part.geometry.attributes,
       index: part.geometry.index?.array ?? null,
-      morphs: part.morphs,
+      morphs: Object.fromEntries(morphs),
     });
   }
   const baked = plain({
@@ -104,15 +126,25 @@ async function pack(id) {
     floor: rig.floor,
     layers: rig.layers,
     apart: rig.apart,
-    ties: rig.ties,
-    expressions: rig.expressions,
+    abreast: rig.abreast,
+    behind: rig.spec.behind ?? null,
+    finger: rig.spec.shapes?.finger ?? 0,
     physics: rig.spec.physics,
     skirtLevels: rig.spec.skirt.levels,
   }, 'rig');
   const vertices = parts.reduce((sum, part) => sum + part.attributes.position.count, 0);
   const triangles = parts.reduce((sum, part) => sum + (part.index ? part.index.length : part.attributes.position.count) / 3, 0);
   const solids = buildSolids(rig);
-  const { file, sizes } = encode({ id, rig: baked, materials: plain(def.materials, 'materials'), maps, parts, solids });
+  const { file, sizes } = encode({
+    id,
+    terms: def.output.terms,
+    rig: baked,
+    materials: plain(def.materials, 'materials'),
+    blinks: plain(blinkShares(def.blinks), 'blinks'),
+    maps,
+    parts,
+    solids,
+  });
   compare(decodeMascot(file.slice().buffer, id), parts, solids);
   notes.unshift(`${id}: ${parts.length} parts, ${rig.bones.length} bones, ${vertices} vertices, ${triangles} triangles`);
   notes.push(`unpacked bytes: ${JSON.stringify(sizes)}`);

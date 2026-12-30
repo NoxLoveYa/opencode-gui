@@ -69,6 +69,7 @@ function encodePart(blobs, part, bones) {
     name: part.name,
     material: part.material,
     doubleSide: part.doubleSide,
+    lined: part.lined,
     outline: part.outline,
     map: part.map,
     index: blobs.add('index', indices, 1),
@@ -104,13 +105,15 @@ function encodeSolids(blobs, solids) {
   };
 }
 
-export function encode({ id, rig, materials, maps, parts, solids }) {
+export function encode({ id, terms, rig, materials, blinks, maps, parts, solids }) {
   const blobs = createBlobs();
   const header = {
     format: FORMAT_VERSION,
     id,
+    terms: { copyright: terms.copyright, references: terms.references },
     rig,
     materials,
+    blinks,
     maps: maps.map(({ webp, anisotropy }) => ({ data: blobs.add('atlases', webp), anisotropy })),
     parts: parts.map((part) => encodePart(blobs, part, rig.bones.length)),
     solids: encodeSolids(blobs, solids),

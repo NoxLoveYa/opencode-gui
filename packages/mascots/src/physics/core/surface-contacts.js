@@ -7,6 +7,7 @@ const SHEET_HALF = 0.004;
 const THICK = 0.75;
 const SHEET_DEPTH = 0.05;
 const SHRINK = 0.13 - SHEET_DEPTH;
+const CLEAR = 0.02;
 const MAX_PUSH = 0.012;
 const NEAR_SHEETS = 3;
 const HOOK = 0.35;
@@ -147,7 +148,8 @@ export function buildSurfaces(model, solids) {
     if (points.length / 3 > from) clusters.push({ group: patch.group, chain: patch.chain, sheet: sheetId, from, to: points.length / 3 });
   }
 
-  const firstProbe = points.length / 3;
+  const finger = rig.spec.finger ?? 0;
+  const probing = points.length / 3;
   for (const bone of solids.bones) {
     if (!bone.points) continue;
     const from = points.length / 3;
@@ -167,8 +169,14 @@ export function buildSurfaces(model, solids) {
 
   const count = points.length / 3;
   const rests = (cloth, group) => (rig.spec.layers[group]?.chains ?? []).includes(cloth);
+  const onCloth = new Uint8Array(count);
+  for (let n = 0; n < clusters.length; n++) {
+    const c = clusters[n];
+    if (c.sheet < 0) for (let i = c.from; i < c.to; i++) onCloth[i] = 1;
+  }
   const partners = clusters.map((c) => (c.probes ? [] : fields).map((f, k) => (meets(c.group, f.group) && !(f.chain >= 0 ? f.chain === c.chain || (c.sheet >= 0 && rests(c.group, f.group)) : c.sheet >= 0 && UNDER.has(f.group)) ? k : -1)).filter((k) => k >= 0));
-  const layered = clusters.map((c) => (c.probes ? model.sheets.map((s, k) => (meets(c.group, s.group) ? k : -1)).filter((k) => k >= 0) : []));
+  const lies = (cloth, group) => rests(cloth, group) && !(rig.spec.layers[cloth]?.colliders ?? []).includes(group) && group !== 'tail' && rig.spec.layers[group].drawn !== false;
+  const layered = clusters.map((c) => model.sheets.map((s, k) => (c.sheet < 0 && meets(c.group, s.group) && (c.probes || ((s.closed || s.over) && lies(s.group, c.group))) ? k : -1)).filter((k) => k >= 0));
 
   const sides = model.sheets.map((sheet, s) => {
     const drawn = clusters.filter((c) => c.sheet === s).flatMap((c) => Array.from({ length: c.to - c.from }, (_, i) => Math.abs(offsets[(c.from + i) * 6])));
@@ -176,7 +184,8 @@ export function buildSurfaces(model, solids) {
     const half = Math.max(SHEET_HALF, drawn[Math.floor(drawn.length * THICK)] ?? 0);
     const side = new Float64Array(count);
     const allowed = new Float64Array(count);
-    for (let i = firstProbe; i < count; i++) {
+    for (let i = 0; i < count; i++) {
+      if (!onCloth[i]) continue;
       const p = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
       let h = Infinity;
       for (let t = 0; t < sheet.tris.length; t += 3) {
@@ -185,7 +194,8 @@ export function buildSurfaces(model, solids) {
       }
       const near = Math.abs(h) < 0.08;
       side[i] = near ? Math.sign(h) || 1 : 1;
-      allowed[i] = near ? Math.min(half + MARGIN, Math.abs(h)) : half + MARGIN;
+      const keeps = half + MARGIN + (i >= probing ? finger : 0);
+      allowed[i] = near ? Math.min(keeps, Math.abs(h)) : keeps;
     }
     return { side, allowed };
   });
@@ -221,6 +231,7 @@ export function createSurfaceState(model, surfaces) {
     extent: new Float64Array(nf * 3),
     world: new Float64Array(surfaces.count * 3),
     bounds: new Float64Array(model.sheets.length * 6),
+    spans: model.sheets.map((s) => new Float64Array((s.closed ? s.cols : s.cols - 1) * 6)),
     limits: surfaces.clusters.map((c, n) => new Float32Array((c.to - c.from) * surfaces.partners[n].length).fill(NaN)),
     pairPoint: new Int32Array(room),
     pairField: new Int32Array(room),
@@ -328,9 +339,36 @@ function locate(state, i, sheet) {
   P[2] += sub.pos[anchor * 3 + 2] * share + V[2];
 }
 
-function overSheets(state, i, sheets) {
-  const { model, x, boxes, surface } = state;
-  const { world, bounds } = surface;
+function sheetBounds(state) {
+  const { model, boxes, surface } = state;
+  const { bounds, spans } = surface;
+  for (let s = 0; s < model.sheets.length; s++) {
+    const box = boxes[s];
+    const span = spans[s];
+    const per = (box.length / span.length) * 6;
+    const o = s * 6;
+    for (let d = 0; d < 3; d++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let c = 0; c * 6 < span.length; c++) {
+        let low = Infinity, high = -Infinity;
+        for (let t = c * per; t < (c + 1) * per; t += 6) {
+          if (box[t + d] < low) low = box[t + d];
+          if (box[t + 3 + d] > high) high = box[t + 3 + d];
+        }
+        span[c * 6 + d] = low + SHRINK;
+        span[c * 6 + 3 + d] = high - SHRINK;
+        if (low < lo) lo = low;
+        if (high > hi) hi = high;
+      }
+      bounds[o + d] = lo + SHRINK;
+      bounds[o + 3 + d] = hi - SHRINK;
+    }
+  }
+}
+
+function overSheets(state, i, sheets, probe) {
+  const { model, x, boxes, surface, surfaces } = state;
+  const { world, bounds, spans } = surface;
   const px = world[i * 3], py = world[i * 3 + 1], pz = world[i * 3 + 2];
   let found = 0;
   for (let n = 0; n < sheets.length && found < NEAR_SHEETS; n++) {
@@ -339,17 +377,28 @@ function overSheets(state, i, sheets) {
     if (px < bounds[o6] || py < bounds[o6 + 1] || pz < bounds[o6 + 2] || px > bounds[o6 + 3] || py > bounds[o6 + 4] || pz > bounds[o6 + 5]) continue;
     const sheet = model.sheets[s];
     const box = boxes[s];
+    const span = spans[s];
+    const per = (sheet.tris.length / span.length) * 6;
     let best = SHEET_DEPTH, tri = -1;
-    for (let t = 0; t < sheet.tris.length; t += 3) {
-      const o = t * 2;
-      if (px < box[o] + SHRINK || py < box[o + 1] + SHRINK || pz < box[o + 2] + SHRINK || px > box[o + 3] - SHRINK || py > box[o + 4] - SHRINK || pz > box[o + 5] - SHRINK) continue;
-      if (!projectTriangle(x, sheet.tris[t] * 3, sheet.tris[t + 1] * 3, sheet.tris[t + 2] * 3, px, py, pz, sheet.sign, 0.1)) continue;
-      if (Math.abs(PROJECTION[0]) < best) {
-        best = Math.abs(PROJECTION[0]);
-        tri = t;
+    for (let c = 0; c * 6 < span.length; c++) {
+      const k = c * 6;
+      if (px < span[k] || py < span[k + 1] || pz < span[k + 2] || px > span[k + 3] || py > span[k + 4] || pz > span[k + 5]) continue;
+      for (let t = c * per; t < (c + 1) * per; t += 3) {
+        const o = t * 2;
+        if (px < box[o] + SHRINK || py < box[o + 1] + SHRINK || pz < box[o + 2] + SHRINK || px > box[o + 3] - SHRINK || py > box[o + 4] - SHRINK || pz > box[o + 5] - SHRINK) continue;
+        if (!projectTriangle(x, sheet.tris[t] * 3, sheet.tris[t + 1] * 3, sheet.tris[t + 2] * 3, px, py, pz, sheet.sign, 0.1)) continue;
+        if (Math.abs(PROJECTION[0]) < best) {
+          best = Math.abs(PROJECTION[0]);
+          tri = t;
+        }
       }
     }
     if (tri < 0) continue;
+    if (!probe) {
+      if (surfaces.sides[s].side[i] < 0) continue;
+      projectTriangle(x, sheet.tris[tri] * 3, sheet.tris[tri + 1] * 3, sheet.tris[tri + 2] * 3, px, py, pz, sheet.sign, 0.1);
+      if (PROJECTION[0] > surfaces.sides[s].allowed[i] + CLEAR) continue;
+    }
     surface.sheet[(i * NEAR_SHEETS + found) * 2] = s;
     surface.sheet[(i * NEAR_SHEETS + found) * 2 + 1] = tri;
     found++;
@@ -360,24 +409,12 @@ function overSheets(state, i, sheets) {
 const BOX = new Float64Array(6);
 
 export function findSurfaces(state) {
-  const { model, surfaces, surface, boxes } = state;
+  const { surfaces, surface } = state;
   place(state);
   extents(state);
   const { fields, clusters, partners, layered } = surfaces;
-  const { pairPoint, pairField, pairLimit, first, limits, centre, extent, world, bounds } = surface;
-  for (let s = 0; s < model.sheets.length; s++) {
-    const box = boxes[s];
-    const o = s * 6;
-    for (let d = 0; d < 3; d++) {
-      let lo = Infinity, hi = -Infinity;
-      for (let t = 0; t < box.length; t += 6) {
-        if (box[t + d] < lo) lo = box[t + d];
-        if (box[t + 3 + d] > hi) hi = box[t + 3 + d];
-      }
-      bounds[o + d] = lo + SHRINK;
-      bounds[o + 3 + d] = hi - SHRINK;
-    }
-  }
+  const { pairPoint, pairField, pairLimit, first, limits, centre, extent, world } = surface;
+  sheetBounds(state);
   let count = 0;
   for (let n = 0; n < clusters.length; n++) {
     const c = clusters[n];
@@ -422,7 +459,7 @@ export function findSurfaces(state) {
 
     const sheets = layered[n];
     if (!sheets.length) continue;
-    for (let i = c.from; i < c.to; i++) overSheets(state, i, sheets);
+    for (let i = c.from; i < c.to; i++) overSheets(state, i, sheets, c.probes);
   }
   first[clusters.length] = count;
 }
@@ -510,12 +547,17 @@ function against(state, i, k, limit, cloth) {
   );
 }
 
-function onSheets(state, i) {
-  const { model, x, surfaces, surface, lost, delta } = state;
+function onSheets(state, i, probe) {
+  const { model, x, xp, surfaces, surface, lost, delta } = state;
   const { sides } = surfaces;
-  const a = surfaces.boneAnchor[i];
-  rotate(V, 0, delta.quat, a * 4, P[0], P[1], P[2]);
-  const mx = V[0] + delta.pos[a * 3] - P[0], my = V[1] + delta.pos[a * 3 + 1] - P[1], mz = V[2] + delta.pos[a * 3 + 2] - P[2];
+  let mx = 0, my = 0, mz = 0;
+  if (probe) {
+    const a = surfaces.boneAnchor[i];
+    rotate(V, 0, delta.quat, a * 4, P[0], P[1], P[2]);
+    mx = V[0] + delta.pos[a * 3] - P[0];
+    my = V[1] + delta.pos[a * 3 + 1] - P[1];
+    mz = V[2] + delta.pos[a * 3 + 2] - P[2];
+  }
   for (let e = 0; e < surface.sheetCount[i]; e++) {
     const s = surface.sheet[(i * NEAR_SHEETS + e) * 2];
     const t = surface.sheet[(i * NEAR_SHEETS + e) * 2 + 1];
@@ -534,7 +576,17 @@ function onSheets(state, i) {
     OTHER_WEIGHTS[1] = v;
     OTHER_WEIGHTS[2] = w;
     OTHER_WEIGHTS[3] = 0;
-    share(state, i, Math.min(MAX_PUSH, limit - h), PROJECTION[4], PROJECTION[5], PROJECTION[6], true, mx, my, mz);
+    if (probe) {
+      share(state, i, Math.min(MAX_PUSH, limit - h), PROJECTION[4], PROJECTION[5], PROJECTION[6], true, mx, my, mz);
+      continue;
+    }
+    const p = i0 * 3, q = i1 * 3, r = i2 * 3;
+    share(
+      state, i, Math.min(MAX_PUSH, limit - h), PROJECTION[4], PROJECTION[5], PROJECTION[6], false,
+      (x[p] - xp[p]) * u + (x[q] - xp[q]) * v + (x[r] - xp[r]) * w,
+      (x[p + 1] - xp[p + 1]) * u + (x[q + 1] - xp[q + 1]) * v + (x[r + 1] - xp[r + 1]) * w,
+      (x[p + 2] - xp[p + 2]) * u + (x[q + 2] - xp[q + 2]) * v + (x[r + 2] - xp[r + 2]) * w,
+    );
   }
 }
 
@@ -561,7 +613,7 @@ export function collideSurfaces(state) {
     for (let i = c.from; i < c.to; i++) {
       if (!sheetCount[i]) continue;
       locate(state, i, c.sheet);
-      onSheets(state, i);
+      onSheets(state, i, c.probes);
     }
   }
 

@@ -9,7 +9,7 @@ import type {
   Slice,
 } from './types';
 
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 export const MAGIC = 'OCM1';
 export const FIELD_LEVELS = 127;
 
@@ -55,6 +55,7 @@ function decodePart(read: Read, part: BakedHeader['parts'][number]): BakedPart {
     name: part.name,
     material: part.material,
     doubleSide: part.doubleSide,
+    lined: part.lined,
     outline: part.outline,
     map: part.map,
     index: read(part.index),
@@ -127,6 +128,7 @@ export function decodeMascot(buffer: ArrayBuffer, id: MascotId): BakedMascot {
     id,
     rig: header.rig,
     materials: header.materials,
+    blinks: header.blinks,
     maps: header.maps.map((map) => ({ anisotropy: map.anisotropy, webp: read(map.data) })),
     parts: header.parts.map((part) => decodePart(read, part)),
     solids: decodeSolids(read, header.solids),

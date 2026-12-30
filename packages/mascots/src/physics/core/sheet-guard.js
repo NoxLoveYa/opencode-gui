@@ -103,7 +103,7 @@ function limitRing(model, sheet, t, r, centres, { angle, radius, moved }) {
   }
 }
 
-function limitOver(model, sheet, t, centres) {
+function limitOver(model, sheet, t, centres, give) {
   const { over } = sheet;
   for (let n = 0; n < over.points.length; n++) {
     const i = over.points[n];
@@ -126,7 +126,7 @@ function limitOver(model, sheet, t, centres) {
     nz /= l;
     let dx = t[k] - bx, dy = t[k + 1] - by, dz = t[k + 2] - bz;
     const height = dx * nx + dz * nz;
-    const lift = over.height[n] - GUARD.give - height;
+    const lift = over.height[n] - give - height;
     if (lift > 0) {
       dx += nx * lift;
       dz += nz * lift;
@@ -209,7 +209,7 @@ export function guardSheets(state) {
     const leash = sheet.ring || sheet.over ? 0 : state.settings[sheet.group].leash;
     if (!leash) toRestSpace(state, sheet, t);
     if (sheet.ring) for (let r = 1; r < sheet.rows; r++) limitRing(model, sheet, t, r, state.ringCentre[s], state.work);
-    else if (sheet.over) limitOver(model, sheet, t, state.ringCentre);
+    else if (sheet.over) limitOver(model, sheet, t, state.ringCentre, state.settings[sheet.group].give ?? GUARD.give);
     for (let c = 0; c < sheet.cols; c++) {
       for (let r = 1; r < sheet.rows; r++) {
         const i = sheet.grid[c * sheet.rows + r];

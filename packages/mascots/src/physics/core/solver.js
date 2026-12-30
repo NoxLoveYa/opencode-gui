@@ -1,6 +1,6 @@
 import { collideFloor, collideSheets, collideStrands, updateColliders } from './body-contacts.js';
 import { CALM_AFTER, CALM_RAMP, DISTURBED_FOR, GUARD, MAX_FRAME, MAX_TRAVEL, MAX_TURN, SUBSTEPS, TELEPORT_ANGLE, TELEPORT_DISTANCE, TICK } from './constants.js';
-import { hang, holdForm, integrate, keepLengths, keepLength, updateDeltas, updateGoals, updateVirtualAnchors, tie, weave } from './dynamics.js';
+import { hang, holdForm, integrate, keepAbreast, keepLengths, keepLength, updateDeltas, updateGoals, updateVirtualAnchors, weave } from './dynamics.js';
 import { collideSheetLayers, collideStrandPairs } from './layer-contacts.js';
 import { quatDivide, quatLerp, quatMultiply, rotate } from './math.js';
 import { buildModel } from './model.js';
@@ -9,6 +9,7 @@ import { guardSheets } from './sheet-guard.js';
 import { buildSurfaces, collideSurfaces, createSurfaceState } from './surface-contacts.js';
 import { updateSpin } from './shaping.js';
 import { applySettings, createState } from './state.js';
+import { buildGuard, keepBehind } from './wing-guard.js';
 
 const V = new Float64Array(3);
 const Q = new Float64Array(4);
@@ -52,7 +53,7 @@ function substep(state, t) {
   updateColliders(state);
   if (t === 0) searchContacts(state);
   weave(state);
-  tie(state);
+  keepAbreast(state);
   keepLengths(state, false);
   collideStrands(state);
   collideStrandPairs(state);
@@ -63,6 +64,7 @@ function substep(state, t) {
   guardSheets(state);
   weave(state, true);
   keepLengths(state, true);
+  if (state.behind) keepBehind(state);
   hang(state, sub);
 }
 
@@ -191,6 +193,7 @@ function present(state) {
 export function createSolver(rig, solids = null) {
   const model = buildModel(rig, solids);
   const state = createState(model, rig.spec.physics);
+  state.behind = buildGuard(model, solids);
   if (solids) {
     state.surfaces = buildSurfaces(model, solids);
     state.surface = createSurfaceState(model, state.surfaces);
@@ -208,6 +211,7 @@ export function createSolver(rig, solids = null) {
       state.closing = 0;
       state.tangled = 0;
       state.lost.fill(0);
+      if (state.behind) state.behind.fresh = true;
       for (const t of [state.frame, state.tick, state.target, state.sub, state.subPrev]) copy(t, state.now);
       updateGoals(state, state.sub);
       state.x.set(state.goal);

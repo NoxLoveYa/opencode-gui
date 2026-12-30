@@ -106,7 +106,7 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
         const pose = posed(scene);
         since = HELD_SINCE;
         if (pose === held && !first) {
-          const changed = face.update(dt, { act, since, pose: a, look: lookNow, mouth: scene.mouth, talking: scene.talking });
+          const changed = face.update(dt, { act, since, pose: a, look: lookNow, mouth: scene.mouth });
           if (settling <= 0) return changed ? 'lively' : 'resting';
           physics.step(SETTLE_STEP);
           settling -= SETTLE_STEP;
@@ -234,7 +234,7 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
       }
       physics.step(dt);
 
-      face.update(dt, { act, since, pose: a, look, mouth: scene.mouth, talking: scene.talking });
+      face.update(dt, { act, since, pose: a, look, mouth: scene.mouth });
       if (still) return 'settling';
       const walking = Math.abs(scene.x - x) > 0.003 || spin !== 0;
       const turning = Math.abs(yaw * 0.9 + drifting * 0.07 - yawNow) > TURNING;

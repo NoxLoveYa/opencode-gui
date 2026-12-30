@@ -36,8 +36,9 @@ export interface BakedRig {
   floor: { y: number; group: string };
   layers: Json;
   apart: Json;
-  ties: Json;
-  expressions: string[];
+  abreast: Json;
+  behind: Json;
+  finger: number;
   physics: Json;
   skirtLevels: { y: number; rx: number; rz: number; cz: number }[];
 }
@@ -69,13 +70,16 @@ export interface SkinRef {
 export interface BakedHeader {
   format: number;
   id: MascotId;
+  terms: { copyright: string; references: string[] };
   rig: BakedRig;
   materials: BakedMaterials;
+  blinks: { [face: string]: number };
   maps: { data: Slice<'u8'>; anisotropy: number }[];
   parts: {
     name: string;
     material: string;
     doubleSide: boolean;
+    lined: boolean;
     outline: number;
     map: number;
     index: Slice<'u16' | 'u32'>;
@@ -98,6 +102,7 @@ export interface BakedPart {
   name: string;
   material: string;
   doubleSide: boolean;
+  lined: boolean;
   outline: number;
   map: number;
   index: Uint16Array | Uint32Array;
@@ -129,6 +134,7 @@ export interface BakedMascot {
   id: MascotId;
   rig: BakedRig;
   materials: BakedMaterials;
+  blinks: { [face: string]: number };
   maps: { anisotropy: number; webp: Uint8Array }[];
   parts: BakedPart[];
   solids: BakedSolids;

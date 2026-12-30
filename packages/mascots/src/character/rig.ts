@@ -6,7 +6,7 @@ export function createRig(baked: BakedRig) {
   return {
     ...baked,
     index,
-    spec: { physics: baked.physics, layers: baked.layers },
+    spec: { physics: baked.physics, layers: baked.layers, behind: baked.behind, finger: baked.finger },
     position(name: string): Vec3 {
       const bone = baked.bones[index[name]];
       if (!bone) throw new Error(`unknown bone: ${name}`);
