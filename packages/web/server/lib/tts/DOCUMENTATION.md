@@ -108,6 +108,7 @@ The server-side TTS approach bypasses mobile Safari's audio context restrictions
 - A custom endpoint path is judged on its decoded segments. The URL parser collapses `%2e%2e` into a parent segment when a pathname is assigned, so an encoded dot segment is rejected before it can walk out of the configured base path.
 - The endpoint-path fetch rewrites a string or `URL` input whose pathname ends in the default resource path, and leaves a `Request` untouched: a `Request` carries its own body, which a URL rewrite would drop.
 - Every `STOPWORDS` list in `language-detect.js` has the same length, so scores are comparable across languages.
+- `a` and `i` never count for a Latin-script language. English shares them, and in one short sentence they alone made it Portuguese or Polish, which asked for a voice that was not installed.
 - For Cyrillic text the letter markers decide Ukrainian or Russian; function words only settle text that shows neither marker set, and a tie with no Russian-only letter goes to Ukrainian.
 - Long English names can outnumber Ukrainian letters. Keep the Ukrainian voice when at least two Cyrillic words and a Ukrainian marker appear without Latin language markers or function words.
 - `X-Speech-Voice` is percent-encoded: HTTP header values must be printable latin1, Node rejects non-latin1 header content, and macOS voice names can be localized (`Milena (Русский (Россия))`).

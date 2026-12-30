@@ -33,6 +33,7 @@ import { useMessageQueueStore, type FollowUpBehavior } from '@/stores/messageQue
 import { selectSafetyNetAvailable, useRoutingStore } from '@/stores/useRoutingStore';
 import { useUIStore, type ChatWidth, type DocumentAttachBehavior, type LargeTextPasteBehavior } from '@/stores/useUIStore';
 import { ChatImageSettingsSection } from './ChatImageSettings';
+import { ChatLookSettings } from './ChatLookSettings';
 
 import { MessageSearchSettings } from './MessageSearchSettings';
 import { SelectionQuickRepliesField } from './SelectionQuickRepliesField';
@@ -145,6 +146,8 @@ const MessagesTab: React.FC = () => {
 
   return (
     <>
+      <ChatLookSettings />
+
       <SettingsSection title={t('settings.layout.chat.section.activity')} contentClassName="space-y-3">
         <div className={SETTINGS_OPTION_STACK_CLASS} data-settings-item="chat.reasoning">
           <SettingsCheckboxRow

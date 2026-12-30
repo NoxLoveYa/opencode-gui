@@ -138,7 +138,10 @@ function lookRules(theme: Theme, look: ThemeStateVariant & { background?: Partia
   }
   if (variables.length > 0) rules.push(['', variables]);
   const customCanvas = paintsBackdrop(look.background) || look.parts?.chat?.background;
-  if (customCanvas) rules.push(['.chat-scroll-fade', ['display: none !important;']]);
+  if (customCanvas) {
+    rules.push(['.chat-scroll-fade', ['display: none !important;']]);
+    rules.push(['.mascot-layer', ['--mascot-shelf: color-mix(in srgb, var(--background) 84%, transparent);', '--mascot-shelf-blur: blur(18px);']]);
+  }
   if (customCanvas || colorAlpha((look.colors ?? theme.colors).surface.background) !== 1) {
     rules.push(['.oc-chat-frame', ['--oc-transcript-fill: transparent;']]);
   }

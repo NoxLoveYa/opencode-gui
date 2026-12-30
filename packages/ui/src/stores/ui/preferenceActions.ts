@@ -1,5 +1,6 @@
 import { isSessionGoalAuditTimeoutSeconds, isSessionGoalMaxAutoTurns } from '@/lib/sessionGoalTurnLimit';
 import { clampLiveBrowserTabs } from '@/lib/browser/liveTabs';
+import { unlockSpeechAudio } from '@/lib/voice/speechOutput';
 import { normalizeLargeTextPasteBehavior, normalizeFileEditorKeymap } from './preferences';
 import type { UIStoreSlice } from './types';
 
@@ -75,6 +76,10 @@ export const createPreferenceActions: UIStoreSlice<
   | 'setEnterToSendConfigured'
   | 'setMobileReturnKeySends'
   | 'setChatWidth'
+  | 'setChatPresence'
+  | 'toggleMascotMode'
+  | 'setDefaultMascot'
+  | 'setMascotVoice'
   | 'setCodeBlockLineWrap'
   | 'setTableCellWrap'
   | 'setSelectionQuickReplies'
@@ -105,7 +110,7 @@ export const createPreferenceActions: UIStoreSlice<
   | 'resetAllShortcutOverrides'
   | 'setFileEditorKeymap'
   | 'setFileEditorVimMappings'
-> = (set) => ({
+> = (set, get) => ({
   setTerminalShell: (shell) => {
     set({ terminalShell: shell });
   },
@@ -396,6 +401,24 @@ export const createPreferenceActions: UIStoreSlice<
 
   setMobileReturnKeySends: (value) => {
     set({ mobileReturnKeySends: value });
+  },
+
+  setChatPresence: (value) => {
+    set(value === 'classic' ? { chatPresence: value } : { chatPresence: value, lastMascotMode: value });
+  },
+
+  toggleMascotMode: () => {
+    const { chatPresence, lastMascotMode, setChatPresence } = get();
+    setChatPresence(chatPresence === 'classic' ? lastMascotMode : 'classic');
+  },
+
+  setDefaultMascot: (value) => {
+    set({ defaultMascot: value });
+  },
+
+  setMascotVoice: (value) => {
+    if (value) unlockSpeechAudio();
+    set({ mascotVoice: value });
   },
 
   setChatWidth: (value) => {

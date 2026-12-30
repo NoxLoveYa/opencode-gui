@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import type { ReadingPlayback } from '@/lib/voice/readingAudioFocus';
+import { speechAudioContext, speechDestination } from '@/lib/voice/speechOutput';
+import { chunkSpans, spokenClip, type ClipSpan, type SpokenClip } from '@/lib/voice/spokenClip';
 import { openCodeVoiceFailure } from '@/lib/voice/openCodeVoiceFailure';
 
 interface ServerTTSStatusCache {
@@ -82,21 +84,9 @@ interface SpeakOptions {
   endpointPath?: string;
   keyProvider?: string;
   onStart?: () => void;
+  onClip?: (clip: SpokenClip) => void;
   onEnd?: () => void;
   onError?: (error: string) => void;
-}
-
-let sharedAudioContext: AudioContext | null = null;
-
-function getAudioContext(): AudioContext {
-  if (!sharedAudioContext) {
-    sharedAudioContext = new (
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext
-    )();
-  }
-  return sharedAudioContext;
 }
 
 const TTS_MIN_CHUNK_LENGTH = 40;
@@ -215,6 +205,7 @@ function scheduleAudioChunk(
   audioBuffer: AudioBuffer,
   options: SpeakOptions | undefined,
   startAt: number,
+  span: ClipSpan,
 ) {
   const source = ctx.createBufferSource();
   source.buffer = audioBuffer;
@@ -231,13 +222,12 @@ function scheduleAudioChunk(
   gainNode.gain.value = options?.volume ?? 1.0;
 
   source.connect(gainNode);
-  gainNode.connect(ctx.destination);
+  gainNode.connect(speechDestination(ctx));
   source.start(startAt);
 
-  return {
-    source,
-    endsAt: startAt + audioBuffer.duration / (rate * 2 ** (detuneCents / 1200)),
-  };
+  const speed = rate * 2 ** (detuneCents / 1200);
+  options?.onClip?.(spokenClip(ctx, audioBuffer, span, Math.max(startAt, ctx.currentTime), speed));
+  return { source, endsAt: startAt + audioBuffer.duration / speed };
 }
 
 export type ChunkedPlaybackResult =
@@ -420,7 +410,7 @@ export function useServerTTS(
 
   const unlockAudio = useCallback(async (): Promise<void> => {
     try {
-      const ctx = getAudioContext();
+      const ctx = speechAudioContext();
 
       if (ctx.state === 'suspended') {
         await ctx.resume();
@@ -452,7 +442,7 @@ export function useServerTTS(
     setError(null);
 
     try {
-      const ctx = getAudioContext();
+      const ctx = speechAudioContext();
       if (ctx.state === 'suspended') {
         await ctx.resume();
         console.log('[useServerTTS] AudioContext resumed');
@@ -490,7 +480,7 @@ export function useServerTTS(
           );
           await options?.beforePlayback?.({ pause: () => ctx.suspend(), resume: () => ctx.resume() });
           if (controller.signal.aborted) return;
-          const { source } = scheduleAudioChunk(ctx, audioBuffer, options, 0);
+          const { source } = scheduleAudioChunk(ctx, audioBuffer, options, 0, { start: 0, end: 1 });
 
           audioSourcesRef.current = [source];
 
@@ -521,16 +511,21 @@ export function useServerTTS(
           }
         };
 
+        const spans = chunkSpans(chunks).values();
         const result = await runChunkedTTSPlayback(chunks, {
           beforePlayback: async () => options?.beforePlayback?.({ pause: () => ctx.suspend(), resume: () => ctx.resume() }),
           signal: controller.signal,
-          fetchChunk: (chunk) =>
-            fetchTTSAudioChunk(ctx, chunk, options, config, controller.signal).catch((error: unknown) => {
+          fetchChunk: async (chunk) => {
+            const span = spans.next().value ?? { start: 0, end: 1 };
+            try {
+              return { audio: await fetchTTSAudioChunk(ctx, chunk, options, config, controller.signal), span };
+            } catch (error) {
               chunkError ??= error;
               throw error;
-            }),
-          scheduleChunk: (audioBuffer, startAt) =>
-            scheduleAudioChunk(ctx, audioBuffer, options, startAt),
+            }
+          },
+          scheduleChunk: ({ audio, span }, startAt) =>
+            scheduleAudioChunk(ctx, audio, options, startAt, span),
           currentTime: () => ctx.currentTime,
           attachOnEnded: (source, handler) => {
             source.onended = handler;

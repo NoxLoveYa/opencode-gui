@@ -1,7 +1,7 @@
 
 import { z } from 'zod';
 
-import type { Message } from '@/lib/opencode/model';
+import type { Message, StructuredError } from '@/lib/opencode/model';
 
 import { isLikelyProviderAuthFailure, PROVIDER_AUTH_FAILURE_MESSAGE } from './providerAuthError';
 
@@ -34,11 +34,8 @@ type AssistantErrorDetail = {
     detail: string;
 };
 
-const readAssistantErrorDetail = (info: Message): AssistantErrorDetail | null => {
-    if (info.role !== 'assistant') {
-        return null;
-    }
-    const parsed = assistantErrorPayload.safeParse(info.error);
+export const readErrorDetail = (error: StructuredError | undefined): AssistantErrorDetail | null => {
+    const parsed = assistantErrorPayload.safeParse(error);
     if (!parsed.success) {
         return null;
     }
@@ -47,6 +44,10 @@ const readAssistantErrorDetail = (info: Message): AssistantErrorDetail | null =>
     const detail = data?.message || message || errorName;
     return detail ? { name: errorName, detail } : null;
 };
+
+const readAssistantErrorDetail = (info: Message): AssistantErrorDetail | null => (
+    info.role === 'assistant' ? readErrorDetail(info.error) : null
+);
 
 type AssistantErrorNotice = { text: string };
 

@@ -54,9 +54,10 @@ function chatTableGeometry(tableWrapper: HTMLElement, view: Window): ChatTableGe
   const style = view.getComputedStyle(column);
   const paddingStart = parseFloat(style.paddingInlineStart) || 0;
   const paddingEnd = parseFloat(style.paddingInlineEnd) || 0;
-  const available = Math.max(0, viewport.clientWidth - paddingStart - paddingEnd - 2);
+  const sideRoom = parseFloat(view.getComputedStyle(viewport).paddingInlineStart) || 0;
+  const available = Math.max(0, viewport.clientWidth - sideRoom - paddingStart - paddingEnd - 2);
   const viewportLeft = viewport.getBoundingClientRect().left + viewport.clientLeft;
-  const targetLeft = viewportLeft + (isRightToLeft(column) ? paddingEnd : paddingStart);
+  const targetLeft = viewportLeft + (isRightToLeft(column) ? paddingEnd : sideRoom + paddingStart);
   const wrapperRect = tableWrapper.getBoundingClientRect();
   const frameLeft = isRightToLeft(tableWrapper) ? wrapperRect.right - available : wrapperRect.left;
   return { available, offset: targetLeft - frameLeft, viewport };

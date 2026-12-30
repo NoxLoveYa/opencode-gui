@@ -230,6 +230,7 @@ export function renderComposerForm({
         <form
             ref={setPromptHistorySearchForm}
             data-prompt-history-search-owner="true"
+            data-draft-form={showDesktopDraftPresentation ? '' : undefined}
             data-btw-composer={isBtwActive ? 'true' : undefined}
             onContextMenuCapture={() => largeTextPasteGesture.invalidate()}
             onPointerDownCapture={claimAttachmentSlot}
@@ -260,7 +261,7 @@ export function renderComposerForm({
             )}
             style={isMobile && inputBarOffset > 0 ? { marginBottom: `${inputBarOffset}px` } : undefined}
         >
-            {showDesktopDraftPresentation && <div className="chat-input-column self-end">{draftTargets}</div>}
+            {showDesktopDraftPresentation && <div data-draft-title="" className="chat-input-column self-end">{draftTargets}</div>}
             <div className={cn('chat-input-column relative overflow-visible', isComposerExpanded && 'flex flex-1 min-h-0 flex-col')}>
                 {!showDesktopDraftPresentation && draftTargets}
                 {selectionSessionId ? (

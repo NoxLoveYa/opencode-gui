@@ -1,3 +1,4 @@
+import type { ChatPresence, DefaultMascot } from '@/lib/mascot/types';
 import type { SidebarSection } from '@/constants/sidebar';
 import type { ShortcutCombo } from '@/lib/shortcuts';
 import type { DraftStarterRef } from '@/lib/draftStarters';
@@ -49,6 +50,7 @@ export type AttachmentSaveMode = 'none' | 'pasted-images' | 'all';
 export type ImageExportTarget = 'file' | 'clipboard' | 'both';
 
 export type ChatWidth = 'default' | 'wider' | 'full';
+export type MascotPresence = Exclude<ChatPresence, 'classic'>;
 
 export type SessionGoalChecker = 'classifier' | 'small-model';
 import type { SessionGoalAuditTimeout } from '@/lib/sessionGoalTurnLimit';
@@ -366,6 +368,10 @@ export interface UIStore {
   enterToSendConfigured: boolean;
   mobileReturnKeySends: boolean;
   chatWidth: ChatWidth;
+  chatPresence: ChatPresence;
+  lastMascotMode: MascotPresence;
+  defaultMascot: DefaultMascot;
+  mascotVoice: boolean;
   codeBlockLineWrap: boolean;
   tableCellWrap: boolean;
   copyMessagesAsPlainText: boolean;
@@ -671,6 +677,10 @@ export interface UIStore {
   setMobileReturnKeySends: (value: boolean) => void;
   setEnterToSendConfigured: (value: boolean) => void;
   setChatWidth: (value: ChatWidth) => void;
+  setChatPresence: (value: ChatPresence) => void;
+  toggleMascotMode: () => void;
+  setDefaultMascot: (value: DefaultMascot) => void;
+  setMascotVoice: (value: boolean) => void;
   setCodeBlockLineWrap: (value: boolean) => void;
   setTableCellWrap: (value: boolean) => void;
   setCopyMessagesAsPlainText: (value: boolean) => void;

@@ -56,6 +56,16 @@ describe('detectTextLanguage', () => {
     expect(detectTextLanguage('The API name 使用 means use here').language).toBe('en');
   });
 
+  it.each([
+    'I found a bug.',
+    'A new file was added.',
+    'Running a quick check now.',
+    'I changed one line in retry.ts.',
+    'Executing a call in a bytecode virtual machine',
+  ])('keeps the short English sentence "%s" in English', (text) => {
+    expect(detectTextLanguage(text).language).toBe('en');
+  });
+
   it('falls back to English for text without letters', () => {
     expect(detectTextLanguage('1234 ... !!!').language).toBe('en');
     expect(detectTextLanguage('').language).toBe('en');

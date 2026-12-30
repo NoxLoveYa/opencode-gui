@@ -651,6 +651,11 @@ order makes the newest one the only publisher; older entries keep their last
 measured values so removing the newest can restore the remaining panel, and
 the last removal withdraws the offset and marker.
 
+The docked mascot adds her own height below the newest panel's
+(`holdDockClearance` in `state/floatingPanelStack.ts`): she sits on top of an
+open question or permission, so the clearance and reserve are the sum of both.
+`watchPanelClearance` tells her how high the panel is.
+
 ## Floating composer
 
 In a normal session view the composer slot is an absolute layer over the

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { languageVoiceRequest } from '@/lib/voice/languageVoices';
 import type { ReadingPlayback } from '@/lib/voice/readingAudioFocus';
+import { speechAudioContext, speechDestination } from '@/lib/voice/speechOutput';
+import { spokenClip, type SpokenClip } from '@/lib/voice/spokenClip';
 
 interface SayTTSStatusCache {
   available: boolean;
@@ -82,17 +84,9 @@ interface SpeakOptions {
   rate?: number;
   language?: 'auto';
   onStart?: () => void;
+  onClip?: (clip: SpokenClip) => void;
   onEnd?: () => void;
   onError?: (error: string) => void;
-}
-
-let sharedAudioContext: AudioContext | null = null;
-
-function getAudioContext(): AudioContext {
-  if (!sharedAudioContext) {
-    sharedAudioContext = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-  }
-  return sharedAudioContext;
 }
 
 export function useSayTTS(options: UseSayTTSOptions = {}): UseSayTTSReturn {
@@ -107,7 +101,7 @@ export function useSayTTS(options: UseSayTTSOptions = {}): UseSayTTSReturn {
 
   const unlockAudio = useCallback(async (): Promise<void> => {
     try {
-      const ctx = getAudioContext();
+      const ctx = speechAudioContext();
 
       if (ctx.state === 'suspended') {
         await ctx.resume();
@@ -206,7 +200,7 @@ export function useSayTTS(options: UseSayTTSOptions = {}): UseSayTTSReturn {
       const arrayBuffer = await audioBlob.arrayBuffer();
       console.log('[useSayTTS] Received audio:', audioBlob.size, 'bytes');
 
-      const ctx = getAudioContext();
+      const ctx = speechAudioContext();
 
       if (ctx.state === 'suspended') {
         await ctx.resume();
@@ -221,7 +215,7 @@ export function useSayTTS(options: UseSayTTSOptions = {}): UseSayTTSReturn {
 
       const source = ctx.createBufferSource();
       source.buffer = audioBuffer;
-      source.connect(ctx.destination);
+      source.connect(speechDestination(ctx));
       audioSourceRef.current = source;
 
       source.onended = () => {
@@ -235,6 +229,7 @@ export function useSayTTS(options: UseSayTTSOptions = {}): UseSayTTSReturn {
       setIsPlaying(true);
       options?.onStart?.();
       source.start(0);
+      options?.onClip?.(spokenClip(ctx, audioBuffer, { start: 0, end: 1 }, ctx.currentTime));
 
     } catch (err) {
       if ((err as Error).name === 'AbortError') {

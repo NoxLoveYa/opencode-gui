@@ -65,6 +65,7 @@ import { isRightToLeft, useI18n } from '@/lib/i18n';
 import { useOpenCodeReadiness } from '@/hooks/useOpenCodeReadiness';
 import { eventMatchesShortcut, formatShortcutForDisplay, getEffectiveShortcutCombo, normalizeCombo } from '@/lib/shortcuts';
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
+import { prepareMascotOf } from '@/lib/mascot/prepareMascot';
 import { markStartupTrace } from '@/lib/startupTrace';
 import { AUTO_MODEL_ID, AUTO_PROVIDER_ID, isAutoModel } from '@/lib/routing/autoModel';
 import { selectAutoReady, useRoutingStore } from '@/stores/useRoutingStore';
@@ -82,7 +83,6 @@ import { restingAgentColor } from '@/lib/agentColors';
 type IconComponent = IconName;
 
 type ProviderModel = Record<string, unknown> & { id?: string; name?: string };
-
 
 const buildModelRefKey = (providerID: string, modelID: string) => `${providerID}:${modelID}`;
 
@@ -2192,7 +2192,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                                 } : null}
                                 hiddenModels={hiddenModels}
                                 onActiveKeyDown={handleModelPickerKeyDown}
-                                onActiveEntryChange={(entry) => { activeModelPickerEntryRef.current = entry; }}
+                                onActiveEntryChange={(entry) => { activeModelPickerEntryRef.current = entry; prepareMascotOf(entry); }}
                                 onVariantKey={handleThinkingVariantKey}
                                 isFavorite={(entry) => isFavoriteModel(entry.providerID, entry.modelID)}
                                 onToggleFavorite={(entry) => toggleFavoriteModel(entry.providerID, entry.modelID)}

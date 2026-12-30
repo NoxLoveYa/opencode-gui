@@ -30,6 +30,20 @@
         "test/**/*.ts"
       ]
     },
+    "packages/mascots": {
+      "entry": [
+        "src/index.ts",
+        "bake/bake.mjs",
+        "bake/page/main.js",
+        "dev/**/*.{js,mjs}",
+        "src/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,js}",
+        "bake/**/*.{js,mjs}",
+        "dev/**/*.{js,mjs}"
+      ]
+    },
     "packages/ui": {
       "paths": {
         "@openchamber/account-core": ["../account-core/src/index.ts"]

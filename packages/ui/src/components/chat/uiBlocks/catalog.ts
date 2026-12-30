@@ -579,6 +579,14 @@ export function blockQuestions(root: BlockValue): string[] {
   return questions;
 }
 
+export function buttonCardTitles(root: BlockValue): string[] {
+  const titles = new Set<string>();
+  eachNode(root, (node, cardTitle) => {
+    if (node.typeName === 'Button' && cardTitle.trim()) titles.add(cardTitle.trim());
+  });
+  return [...titles];
+}
+
 export function spokenQuestions(source: string): string {
   const parsed = parseUiBlock(source, true, true);
   if (parsed.kind !== 'ready') return '';

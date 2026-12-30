@@ -22,7 +22,7 @@ class BrowserVoiceService {
     text: string,
     lang: string,
     onEnd?: SpeechEndCallback,
-    options?: { rate?: number; pitch?: number; volume?: number; voiceName?: string; beforePlayback?: (playback: ReadingPlayback) => Promise<void>; onError?: () => void }
+    options?: { rate?: number; pitch?: number; volume?: number; voiceName?: string; beforePlayback?: (playback: ReadingPlayback) => Promise<void>; onError?: () => void; onBoundary?: (charIndex: number) => void }
   ): Promise<void> {
     if (!('speechSynthesis' in window)) {
       throw new Error('Speech synthesis not supported');
@@ -85,6 +85,8 @@ class BrowserVoiceService {
         console.log('[BrowserVoiceService] Speech started');
         resolve();
       };
+
+      utterance.onboundary = (event) => options?.onBoundary?.(event.charIndex);
 
       utterance.onend = () => {
         console.log('[BrowserVoiceService] Speech ended');

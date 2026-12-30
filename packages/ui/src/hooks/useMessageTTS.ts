@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { useUIStore } from '@/stores/useUIStore';
 import { toast } from '@/components/ui';
 import { formatMessage, useI18nStore } from '@/lib/i18n';
 import { useServerTTS } from './useServerTTS';
@@ -8,6 +9,7 @@ import { useSayTTS } from './useSayTTS';
 import { useLocalTTS } from './useLocalTTS';
 import { browserVoiceService } from '@/lib/voice/browserVoiceService';
 import { startFocusedReading } from '@/lib/voice/readingAudioFocus';
+import type { SpokenClip } from '@/lib/voice/spokenClip';
 import { ensureLineTerminalPunctuation, sanitizeForTTS } from '@/lib/voice/summarize';
 import { requestSmallModel } from '@/lib/smallModelRequest';
 import {
@@ -56,6 +58,12 @@ export interface PlayMessageTTSOptions {
     canStart?: () => boolean;
     fromUserGesture?: boolean;
     summarize?: boolean;
+    prepareOnly?: boolean;
+    onStart?: () => void;
+    onWord?: (charIndex: number, length: number) => void;
+    onClip?: (clip: SpokenClip) => void;
+    onEnd?: () => void;
+    onError?: (error: string) => void;
 }
 
 export interface UseMessageTTSReturn {
@@ -96,10 +104,11 @@ export function usePlayMessageTTS() {
     const openaiCompatibleKeyProvider = useConfigStore((state) => state.openaiCompatibleKeyProvider);
     const showMessageTTSButtons = useConfigStore((state) => state.showMessageTTSButtons);
     const autoReadAloudEnabled = useConfigStore((state) => state.autoReadAloudEnabled);
+    const mascotVoice = useUIStore((state) => state.mascotVoice);
     const ttsInputMode = useConfigStore((state) => state.ttsInputMode);
 
     const isServerProvider = voiceProvider === 'openai' || voiceProvider === 'openai-compatible';
-    const voicePlaybackEnabled = showMessageTTSButtons || autoReadAloudEnabled;
+    const voicePlaybackEnabled = showMessageTTSButtons || autoReadAloudEnabled || mascotVoice;
     const shouldCheckOpenAIAvailability = voicePlaybackEnabled && isServerProvider;
     const shouldCheckSayAvailability = voicePlaybackEnabled && voiceProvider === 'say';
 
@@ -110,7 +119,7 @@ export function usePlayMessageTTS() {
     const { speak: speakSayTTS, stop: stopSayTTS, isAvailable: isSayTTSAvailable } = useSayTTS({
         enabled: shouldCheckSayAvailability,
     });
-    const { speak: speakLocalTTS, stop: stopLocalTTS, unlockAudio: unlockLocalAudio } = useLocalTTS();
+    const { speak: speakLocalTTS, prepare: prepareLocalTTS, stop: stopLocalTTS, unlockAudio: unlockLocalAudio } = useLocalTTS();
 
     const stopPlayback = useCallback(() => {
         stopServerTTS();
@@ -127,22 +136,46 @@ export function usePlayMessageTTS() {
     }, []);
 
     return useCallback(async (key: string, text: string, options?: PlayMessageTTSOptions, onStart?: (token: symbol) => void) => {
+        const localRequest = {
+            model: localTtsModelId,
+            speakerId: localTtsVoiceId,
+            speed: speechRate,
+            pitch: speechPitch,
+            language: ttsFollowTextLanguage ? 'auto' as const : undefined,
+        };
+        if (options?.prepareOnly) {
+            if (voiceProvider === 'local') prepareLocalTTS(sanitizeForTTS(text, localTtsModelId), localRequest);
+            return;
+        }
         if (!text.trim()) {
             reportNothingToRead(options);
+            options?.onEnd?.();
             return;
         }
 
-        const { token, finish, beforePlayback } = startFocusedReading(key, stopPlayback, options?.canStart);
+        const reading = startFocusedReading(key, stopPlayback, options?.canStart);
+        const { token } = reading;
         ownTokenRef.current = token;
         onStart?.(token);
 
         let started = false;
         const markStarted = () => { started = true; };
-        const fail = (error: string) => {
+        const finish = () => {
+            if (isCurrentReading(token)) options?.onEnd?.();
+            reading.finish();
+        };
+        const failed = (error: string, report: boolean) => {
             if (!isCurrentReading(token)) return;
-            finish();
-            if (!started && options?.canStart?.() === false) return;
-            reportReadingFailed(error);
+            const ineligible = !started && options?.canStart?.() === false;
+            if (!ineligible) options?.onError?.(error);
+            reading.finish();
+            if (!ineligible && report && !options?.onError) reportReadingFailed(error);
+        };
+        const fail = (error: string) => failed(error, true);
+        const failQuietly = () => failed('', false);
+        const beforePlayback: typeof reading.beforePlayback = async (playback) => {
+            await reading.beforePlayback(playback);
+            options?.onStart?.();
         };
 
         try {
@@ -180,6 +213,7 @@ export function usePlayMessageTTS() {
                     pitch: speechPitch,
                     volume: speechVolume,
                     beforePlayback,
+                    onClip: options?.onClip,
                     onStart: markStarted,
                     onEnd: finish,
                     onError: fail,
@@ -199,6 +233,7 @@ export function usePlayMessageTTS() {
                     summarize: false,
                     baseURL,
                     beforePlayback,
+                    onClip: options?.onClip,
                     endpointPath,
                     keyProvider,
                     onStart: markStarted,
@@ -207,18 +242,12 @@ export function usePlayMessageTTS() {
                 });
             } else if (voiceProvider === 'local') {
                 await speakLocalTTS(sanitizedText, {
-                    model: localTtsModelId,
-                    speakerId: localTtsVoiceId,
-                    speed: speechRate,
-                    pitch: speechPitch,
+                    ...localRequest,
                     volume: speechVolume,
-                    language: ttsFollowTextLanguage ? 'auto' : undefined,
                     beforePlayback,
+                    onClip: options?.onClip,
                     onEnd: finish,
-                    onError: (error) => {
-                        finish();
-                        if (options?.fromUserGesture) reportReadingFailed(error);
-                    },
+                    onError: (error) => failed(error, options?.fromUserGesture === true),
                 });
             } else if (voiceProvider === 'say' && isSayTTSAvailable) {
                 const wordsPerMinute = Math.round(100 + (speechRate - 0.5) * 200);
@@ -227,15 +256,17 @@ export function usePlayMessageTTS() {
                     rate: wordsPerMinute,
                     language: ttsFollowTextLanguage ? 'auto' : undefined,
                     beforePlayback,
+                    onClip: options?.onClip,
                     onEnd: finish,
-                    onError: finish,
+                    onError: (error) => failed(error, false),
                 });
             } else {
                 await browserVoiceService.waitForVoices();
                 await browserVoiceService.resumeAudioContext();
                 if (!isCurrentReading(token)) return;
+                const utterance = ensureLineTerminalPunctuation(sanitizedText);
                 await browserVoiceService.speakText(
-                    ensureLineTerminalPunctuation(sanitizedText),
+                    utterance,
                     navigator.language || 'en-US',
                     finish,
                     {
@@ -244,7 +275,8 @@ export function usePlayMessageTTS() {
                         volume: speechVolume,
                         voiceName: browserVoice || undefined,
                         beforePlayback,
-                        onError: finish,
+                        onError: failQuietly,
+                        onBoundary: (charIndex) => options?.onWord?.(charIndex, utterance.length),
                     }
                 );
             }
@@ -254,7 +286,7 @@ export function usePlayMessageTTS() {
                 return;
             }
             console.error('[useMessageTTS] Playback error:', err);
-            finish();
+            failed(err instanceof Error ? err.message : '', false);
         }
     }, [
         voiceProvider,
@@ -278,6 +310,7 @@ export function usePlayMessageTTS() {
         speakServerTTS,
         speakSayTTS,
         speakLocalTTS,
+        prepareLocalTTS,
         unlockLocalAudio,
         localTtsVoiceId,
         localTtsModelId,

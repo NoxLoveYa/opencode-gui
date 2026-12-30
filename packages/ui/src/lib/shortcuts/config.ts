@@ -473,6 +473,12 @@ const SHORTCUT_GROUPS = {
       settingsLabelKey: 'settings.openchamber.keyboardShortcuts.action.cycle_theme.label',
     },
     {
+      id: 'toggle_mascot_mode',
+      defaultBinding: 'mod+shift+h',
+      customizable: true,
+      settingsLabelKey: 'settings.openchamber.keyboardShortcuts.action.toggle_mascot_mode.label',
+    },
+    {
       id: 'toggle_sounds_mute',
       defaultBinding: 'mod+k m',
       customizable: true,

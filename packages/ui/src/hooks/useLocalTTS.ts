@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { languageVoiceRequest } from '@/lib/voice/languageVoices';
 import type { ReadingPlayback } from '@/lib/voice/readingAudioFocus';
+import { speechAudioContext, speechDestination } from '@/lib/voice/speechOutput';
+import { chunkSpans, spokenClip, type ClipSpan, type SpokenClip } from '@/lib/voice/spokenClip';
 
 export function localSpeechControls(config: { speechRate: number; speechPitch: number; speechVolume: number }) {
     return { speed: config.speechRate, pitch: config.speechPitch, volume: config.speechVolume };
@@ -17,6 +19,7 @@ export interface LocalTTSSpeakOptions {
     volume?: number;
     language?: 'auto';
     onStart?: () => void;
+    onClip?: (clip: SpokenClip) => void;
     onEnd?: () => void;
     onError?: (error: string) => void;
 }
@@ -25,6 +28,7 @@ export interface UseLocalTTSReturn {
     isPlaying: boolean;
     error: string | null;
     speak: (text: string, options?: LocalTTSSpeakOptions) => Promise<void>;
+    prepare: (text: string, options?: LocalTTSSpeakOptions) => void;
     stop: () => void;
     unlockAudio: () => void;
 }
@@ -87,19 +91,35 @@ function splitTextForSynthesis(text: string): string[] {
     return chunks;
 }
 
-let sharedAudioContext: AudioContext | null = null;
-
-function getAudioContext(): AudioContext {
-    if (!sharedAudioContext) {
-        sharedAudioContext = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-    }
-    return sharedAudioContext;
-}
-
 interface PlaybackSession {
     cancelled: boolean;
     abort: AbortController;
 }
+
+const synthesisBody = (chunk: string, text: string, options?: LocalTTSSpeakOptions): string => JSON.stringify({
+    text: chunk,
+    model: options?.model,
+    ...(typeof options?.speakerId === 'number' ? { speakerId: options.speakerId } : {}),
+    speed: options?.speed,
+    pitch: options?.pitch,
+    language: options?.language,
+    languageSample: options?.language === 'auto' ? text.slice(0, LANGUAGE_SAMPLE_CHARS) : undefined,
+    ...languageVoiceRequest('local', options?.language),
+});
+
+const synthesize = async (body: string, signal?: AbortSignal): Promise<ArrayBuffer> => {
+    const response = await runtimeFetch('/api/dictation/tts/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        signal,
+    });
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        throw new Error(errorData.error || `HTTP ${response.status}`);
+    }
+    return (await response.blob()).arrayBuffer();
+};
 
 export function useLocalTTS(): UseLocalTTSReturn {
     const [isPlaying, setIsPlaying] = useState(false);
@@ -107,10 +127,21 @@ export function useLocalTTS(): UseLocalTTSReturn {
 
     const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
     const sessionRef = useRef<PlaybackSession | null>(null);
+    const preparedRef = useRef<{ body: string; audio: Promise<ArrayBuffer> } | null>(null);
+
+    const prepare = useCallback((text: string, options?: LocalTTSSpeakOptions) => {
+        const [first] = splitTextForSynthesis(text);
+        if (!first) return;
+        const body = synthesisBody(first, text, options);
+        if (preparedRef.current?.body === body) return;
+        const audio = synthesize(body);
+        void audio.catch(() => {});
+        preparedRef.current = { body, audio };
+    }, []);
 
     const unlockAudio = useCallback(() => {
         try {
-            const ctx = getAudioContext();
+            const ctx = speechAudioContext();
             if (ctx.state === 'running') return;
             void ctx.resume().catch(() => {});
             const buffer = ctx.createBuffer(1, 1, 22050);
@@ -156,33 +187,17 @@ export function useLocalTTS(): UseLocalTTSReturn {
 
         const session: PlaybackSession = { cancelled: false, abort: new AbortController() };
         sessionRef.current = session;
-        const languageSample = options?.language === 'auto' ? text.slice(0, LANGUAGE_SAMPLE_CHARS) : undefined;
 
-        const fetchChunk = async (chunk: string): Promise<ArrayBuffer> => {
-            const response = await runtimeFetch('/api/dictation/tts/speak', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    text: chunk,
-                    model: options?.model,
-                    ...(typeof options?.speakerId === 'number' ? { speakerId: options.speakerId } : {}),
-                    speed: options?.speed,
-                    pitch: options?.pitch,
-                    language: options?.language,
-                    languageSample,
-                    ...languageVoiceRequest('local', options?.language),
-                }),
-                signal: session.abort.signal,
-            });
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
-                throw new Error(errorData.error || `HTTP ${response.status}`);
-            }
-            return (await response.blob()).arrayBuffer();
+        const fetchChunk = (chunk: string): Promise<ArrayBuffer> => {
+            const body = synthesisBody(chunk, text, options);
+            const ready = preparedRef.current;
+            if (ready?.body !== body) return synthesize(body, session.abort.signal);
+            preparedRef.current = null;
+            return ready.audio.catch(() => synthesize(body, session.abort.signal));
         };
 
-        const playBuffer = async (arrayBuffer: ArrayBuffer): Promise<void> => {
-            const ctx = getAudioContext();
+        const playBuffer = async (arrayBuffer: ArrayBuffer, span: ClipSpan): Promise<void> => {
+            const ctx = speechAudioContext();
             if (ctx.state === 'suspended') {
                 await ctx.resume();
             }
@@ -198,7 +213,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
                 const gain = ctx.createGain();
                 gain.gain.value = options?.volume ?? 1;
                 source.connect(gain);
-                gain.connect(ctx.destination);
+                gain.connect(speechDestination(ctx));
                 audioSourceRef.current = source;
                 source.onended = () => {
                     if (audioSourceRef.current === source) {
@@ -207,6 +222,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
                     resolve();
                 };
                 source.start(0);
+                options?.onClip?.(spokenClip(ctx, audioBuffer, span, ctx.currentTime));
             });
         };
 
@@ -214,6 +230,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
             setIsPlaying(true);
             options?.onStart?.();
 
+            const spans = chunkSpans(chunks);
             let nextFetch: Promise<ArrayBuffer> = fetchChunk(chunks[0]);
             for (let i = 0; i < chunks.length; i += 1) {
                 const buffer = await nextFetch;
@@ -224,7 +241,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
                     nextFetch = fetchChunk(chunks[i + 1]);
                     void nextFetch.catch(() => {});
                 }
-                await playBuffer(buffer);
+                await playBuffer(buffer, spans[i]);
                 if (session.cancelled) {
                     return;
                 }
@@ -257,6 +274,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
         isPlaying,
         error,
         speak,
+        prepare,
         stop,
         unlockAudio,
     };
