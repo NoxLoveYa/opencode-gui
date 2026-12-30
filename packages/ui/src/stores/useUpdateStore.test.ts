@@ -176,6 +176,14 @@ describe('useUpdateStore idle install', () => {
     expect(useUpdateStore.getState().idleReason).toBe('install-failed')
     expect(useUpdateStore.getState().downloaded).toBe(true)
   })
+
+  test('an idle install held back after it started is waiting again, not installing', () => {
+    const status = { reason: null, remainingMs: 0, version: '2.0.0', channel: 'stable' }
+    useUpdateStore.getState().applyIdleUpdate({ ...status, phase: 'installing' })
+    useUpdateStore.getState().applyIdleUpdate({ ...status, phase: 'waiting' })
+
+    expect(useUpdateStore.getState()).toMatchObject({ installing: false, idlePhase: 'waiting' })
+  })
 })
 
 describe('parseUpdateCheckResponse', () => {

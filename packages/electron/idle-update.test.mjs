@@ -269,6 +269,52 @@ test('a failed install is left unqueued', async () => {
   assert.equal(events.filter((event) => event === 'open').length, 1);
 });
 
+test('work that starts while the update is being prepared holds the idle install until idle again', async () => {
+  const restarts = [];
+  const { queue, events, setStatus, fire } = harness({
+    install: async ({ stillWanted }) => {
+      if (restarts.length === 0) setStatus({ state: 'busy', reason: 'session' });
+      const wanted = await stillWanted();
+      restarts.push(wanted);
+      return wanted ? null : false;
+    },
+  });
+  await queue.queue({ version: '2.0.0', channel: 'stable' });
+  await fire(1_000);
+  assert.deepEqual(restarts, [false]);
+  assert.equal(queue.snapshot().phase, 'waiting');
+  assert.equal(queue.snapshot().version, '2.0.0');
+  assert.equal(queue.snapshot().reason, null);
+
+  setStatus({ state: 'idle' });
+  await fire(5_000);
+  await fire(1_000);
+  assert.deepEqual(restarts, [false, true]);
+  assert.equal(events.filter((event) => event === 'open').length, 2);
+});
+
+test('a restart the user asks for during an idle install asks about unsaved changes, not idleness', async () => {
+  const prepared = Promise.withResolvers();
+  let wanted;
+  const { queue, setStatus, fire } = harness({
+    confirmInstall: async () => true,
+    install: async ({ stillWanted }) => {
+      await prepared.promise;
+      wanted = await stillWanted();
+      return wanted ? null : false;
+    },
+  });
+  await queue.queue({ version: '2.0.0', channel: 'stable' });
+  const countdown = fire(1_000);
+  await new Promise((resolve) => setImmediate(resolve));
+  setStatus({ state: 'busy', reason: 'session' });
+  const restart = queue.beginInstall();
+  prepared.resolve();
+  await Promise.all([countdown, restart]);
+  assert.equal(wanted, true);
+  assert.equal(queue.snapshot().phase, 'idle');
+});
+
 test('countdown copy exists in every locale and the window escapes its text', () => {
   for (const locale of LOCALES) {
     const html = idleUpdateWindowHtml({ locale, seconds: 30 });

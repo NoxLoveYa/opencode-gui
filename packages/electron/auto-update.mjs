@@ -158,6 +158,7 @@ export const tryInstallUpdateOnQuit = ({
   readAutoUpdateEnabled: isEnabled,
   isLinuxPackageInstall,
   onFallbackExit,
+  stageUpdate = null,
   platform = process.platform,
   fallbackMs = QUIT_INSTALL_FALLBACK_MS,
 }) => {
@@ -177,13 +178,18 @@ export const tryInstallUpdateOnQuit = ({
     else log.warn('[electron] quit-and-install timed out without exiting; exiting normally');
     onFallbackExit?.();
   };
+  const handOff = () => {
+    autoUpdater.once?.('error', fallback);
+    autoUpdater.autoRunAppAfterInstall = false;
+    autoUpdater.quitAndInstall(true, false);
+  };
 
-  autoUpdater.once?.('error', fallback);
   try {
     state.installingUpdate = true;
-    autoUpdater.autoRunAppAfterInstall = false;
-    log.info(`[electron] installing downloaded update on quit version=${state.pendingUpdate.version}`);
-    autoUpdater.quitAndInstall(true, false);
+    const { version } = state.pendingUpdate;
+    log.info(`[electron] installing downloaded update on quit version=${version}`);
+    if (stageUpdate) stageUpdate(version).then(() => { if (!finished) handOff(); }).catch(fallback);
+    else handOff();
     timer = setTimeout(() => fallback(null), fallbackMs);
     timer.unref?.();
     return true;

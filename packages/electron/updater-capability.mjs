@@ -92,3 +92,11 @@ export const assertUpdaterCapability = ({
     );
   }
 };
+
+export const assertDownloadedUpdateReady = ({ app, pendingUpdate }) => {
+  assertUpdaterCapability({ packaged: app.isPackaged });
+  if (!pendingUpdate?.downloaded) throw new Error('No downloaded update');
+  if (process.platform === 'darwin' && typeof app.isInApplicationsFolder === 'function' && !app.isInApplicationsFolder()) {
+    throw new Error('Desktop update requires OpenChamber.app to be installed in /Applications');
+  }
+};

@@ -1,5 +1,5 @@
 import { canReuseManagedOpenCodePreflight } from './opencode-readiness.mjs';
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net as electronNet, Notification, powerMonitor, powerSaveBlocker, protocol, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { app, autoUpdater as squirrelUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net as electronNet, Notification, powerMonitor, powerSaveBlocker, protocol, screen, session, shell, systemPreferences, webContents } from 'electron';
 import contextMenu from 'electron-context-menu';
 import log from 'electron-log/main.js';
 import dgram from 'node:dgram';
@@ -16,6 +16,7 @@ import { createDesktopIdleUpdate } from './idle-update-window.mjs';
 import { createKeepAwake, createWindowsStayAwake, watchLocalWork } from './keep-awake.mjs';
 import { attachSystemIdleMonitor, readSystemIdleState } from './system-idle.mjs';
 import { installDownloadedDesktopUpdate } from './update-install.mjs';
+import { createMacUpdateStage } from './mac-update-stage.mjs';
 import { makeAppImageInstallAtomic } from './appimage-install.mjs';
 import { z } from 'zod';
 import { ElectronSshManager } from './ssh-manager.mjs';
@@ -116,7 +117,7 @@ import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
 import { requestRemoteHostUpdate } from './remote-host-update.mjs';
-import { assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
+import { assertDownloadedUpdateReady, assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchInstalledApp, runsFromAppImage } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
 import { checkForDesktopUpdate } from './updater-check.mjs';
@@ -304,6 +305,7 @@ const INSTALLED_APPS_CACHE_FILE = 'discovered-apps.json';
 const INSTALLED_APPS_CACHE_VERSION = 4;
 const LINUX_DESKTOP_ENTRIES_CACHE_TTL_MS = 30_000;
 const { autoUpdater } = updaterPkg;
+const macUpdateStage = process.platform === 'darwin' ? createMacUpdateStage({ nativeUpdater: squirrelUpdater, log }) : null;
 
 const state = {
   serverHandle: null,
@@ -514,7 +516,7 @@ const quitLifecycle = createQuitLifecycle({
   state, systemShutdown, prepareForQuit, relaunchApp, log, quitUpdateCandidate,
   keepsServerAfterQuit: () => keepsServerAfterQuit(),
   saveDeferral: (release) => fs.writeFileSync(deferredFile(), releaseKey(release.version)),
-  tryInstallUpdateOnQuit: () => tryInstallUpdateOnQuit({ app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, onFallbackExit: () => app.exit(0) }),
+  tryInstallUpdateOnQuit: () => tryInstallUpdateOnQuit({ app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, stageUpdate: macUpdateStage?.stage, onFallbackExit: () => app.exit(0) }),
   onForcedExit: () => tearDownSshLocally(sshManager),
   exitApp: (code) => app.exit(code),
   onQuitStart: () => backgroundWindowNotifications.stop(),
@@ -2907,6 +2909,7 @@ const readUpdateChannel = () => normalizeUpdateChannel(readSettingsRoot().deskto
 const isDesktopAutoUpdateEnabled = () => readAutoUpdateEnabled(readSettingsRoot);
 const backgroundTransfer = createUpdateTransfer({ state, emitToAllWindows });
 const maybeDownloadUpdateInBackground = () => {
+  if (macUpdateStage?.isStaging()) return;
   void startBackgroundDesktopUpdateDownload({
     app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, onTransfer: backgroundTransfer.publish,
   });
@@ -2955,16 +2958,8 @@ const setupAutoUpdater = () => {
   backgroundTransfer.attach({ autoUpdater, log, setTaskbarProgress, mapUpdaterProgressEvent, idleUpdateController });
 };
 
-const assertDownloadedUpdateReady = () => {
-  assertUpdaterCapability({ packaged: app.isPackaged });
-  if (!state.pendingUpdate?.downloaded) throw new Error('No downloaded update');
-  if (process.platform === 'darwin' && typeof app.isInApplicationsFolder === 'function' && !app.isInApplicationsFolder()) {
-    throw new Error('Desktop update requires OpenChamber.app to be installed in /Applications');
-  }
-};
-
-const installDownloadedUpdate = () => {
-  assertDownloadedUpdateReady();
+const installDownloadedUpdate = ({ stillWanted } = {}) => {
+  assertDownloadedUpdateReady({ app, pendingUpdate: state.pendingUpdate });
   if (state.updateInstallPending || state.installingUpdate) return null;
   if (state.mainWindow && !state.mainWindow.isDestroyed()) {
     try {
@@ -2972,7 +2967,10 @@ const installDownloadedUpdate = () => {
     } catch {
     }
   }
+  const { version } = state.pendingUpdate;
   return installDownloadedDesktopUpdate({
+    stageUpdate: macUpdateStage ? () => macUpdateStage.stage(version) : null,
+    stillWanted,
     state,
     systemShutdown,
     autoUpdater,
@@ -4085,7 +4083,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
       return idleUpdateController.snapshot();
 
     case 'desktop_queue_idle_update': {
-      assertDownloadedUpdateReady();
+      assertDownloadedUpdateReady({ app, pendingUpdate: state.pendingUpdate });
       const version = typeof state.pendingUpdate.version === 'string' ? state.pendingUpdate.version : '';
       const channel = state.updaterChannel || readUpdateChannel();
       return await idleUpdateController.queue({ version, channel });

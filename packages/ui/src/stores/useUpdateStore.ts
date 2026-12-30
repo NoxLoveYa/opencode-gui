@@ -478,7 +478,7 @@ export const useUpdateStore = create<UpdateStore>()((set, get) => ({
       installing = true;
       error = null;
     }
-    if (status.reason === 'install-failed') installing = false;
+    if (status.phase === 'waiting' || status.reason === 'install-failed') installing = false;
     set({
       runtimeType: 'desktop',
       idlePhase: status.phase,
