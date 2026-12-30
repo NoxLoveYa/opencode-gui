@@ -86,7 +86,7 @@ const requestSavedConnection = async (
   for (const candidate of directCandidates(connection)) {
     const url = normalizeConnectionUrl(candidate.url) || candidate.url;
     const proxyHeaders = mobileHeadersForUrl(url, prepared.requestHeaders);
-    const redirect = Object.keys(proxyHeaders).length ? 'error' : undefined;
+    const redirect: RequestRedirect = 'manual';
     const candidateHeaders = new Headers(baseHeaders);
     for (const [name, value] of Object.entries(proxyHeaders)) candidateHeaders.set(name, value);
     if (expectedServerId) {

@@ -54,7 +54,12 @@ export const probeElectronHostWithDeadline = async ({
   cancelTimeout = clearTimeout,
 }) => {
   let requestStarted = now();
-  const result = (status) => ({ status, latencyMs: now() - requestStarted });
+  let redirected = false;
+  const result = (status) => {
+    const answer = { status, latencyMs: now() - requestStarted };
+    if (redirected) answer.redirected = true;
+    return answer;
+  };
   if (!isReady()) return result('unreachable');
 
   const versionUrl = buildProbeUrl(url, '/api/version');
@@ -78,12 +83,20 @@ export const probeElectronHostWithDeadline = async ({
   const fetchProbe = async (requestUrl, headers) => {
     controller.signal.throwIfAborted();
     requestStarted = now();
-    const response = await chromiumFetch(requestUrl, {
-      headers,
-      signal: controller.signal,
-      redirect: 'manual',
-      cache: 'no-store',
-    });
+    let response;
+    try {
+      response = await chromiumFetch(requestUrl, {
+        headers,
+        signal: controller.signal,
+        redirect: 'manual',
+        cache: 'no-store',
+      });
+    } catch (error) {
+      // external: https://www.electronjs.org/docs/latest/api/net Electron 43 net.fetch rejects manual redirects instead of returning a 3xx response.
+      redirected ||= error instanceof Error && error.message === 'Redirect was cancelled';
+      throw error;
+    }
+    redirected ||= response.status >= 300 && response.status < 400 && response.status !== 304 || response.type === 'opaqueredirect';
     if (controller.signal.aborted) {
       await discardBody(response);
       controller.signal.throwIfAborted();
@@ -105,8 +118,7 @@ export const probeElectronHostWithDeadline = async ({
         if (!reported || reported !== expectedIdentity) return result('wrong-service');
       } catch (error) {
         if (controller.signal.aborted) throw error;
-        // external: https://www.electronjs.org/docs/latest/api/net Electron 43 net.fetch rejects manual redirects instead of returning a 3xx response.
-        if (error instanceof Error && error.message === 'Redirect was cancelled') return result('wrong-service');
+        if (redirected) return result('wrong-service');
         return result('unreachable');
       }
     }

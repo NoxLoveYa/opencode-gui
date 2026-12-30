@@ -6,6 +6,7 @@ import { reloadAccountMachine, runMachineConnect } from '@/lib/account/machineCo
 import { isConnectable } from '@/lib/account/machines';
 import { attachDesktopWindow, desktopHostsGet, importDesktopHostFromAccount, importDesktopHostPairing, tryOpenDesktopHost, type DesktopHost, type WindowChoice } from '@/lib/desktopHosts';
 import { useI18n, type I18nKey } from '@/lib/i18n';
+import { SERVER_REDIRECT } from '@/lib/redirectRefusal';
 import { cn } from '@/lib/utils';
 import { captureRuntimeInstance } from '@/lib/runtime-switch';
 import { accountActions, useOpenChamberAccountStore } from '@/stores/useOpenChamberAccountStore';
@@ -45,6 +46,7 @@ function failureKey(message: string): I18nKey {
     case 'unsupported-headers': return 'connectLink.headers.computerUnsupported';
     case 'server-mismatch': return 'settings.machines.error.server_mismatch';
     case 'connection-failed': return 'settings.machines.error.enroll_failed';
+    case SERVER_REDIRECT: return 'connection.redirect.refused';
     case 'pairing-redeem-failed': return 'settings.machines.error.pairing_refused';
     default: return 'desktopHostSwitcher.error.failedToSave';
   }

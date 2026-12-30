@@ -14,6 +14,7 @@ import { StableLabel } from '@/components/ui/StableLabel';
 import { Input } from '@/components/ui/input';
 import { isDesktopShell, restartDesktopApp } from '@/lib/desktop';
 import { useI18n, type I18nKey } from '@/lib/i18n';
+import { SERVER_REDIRECT } from '@/lib/redirectRefusal';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { parsePairingConnectionPayload } from '@/lib/connectionPayload';
 import { confirmConnectLinkHeaders, invalidConnectLinkKey } from '@/lib/connectLinkHeadersConfirm';
@@ -200,11 +201,10 @@ export function RemoteConnectionForm({
       });
       await restartDesktopApp();
     } catch (err) {
-      setError(
-        err instanceof Error && err.message === 'invalid-connect-link'
-          ? t('settings.remoteInstances.direct.error.invalidConnectLink')
-          : t('onboarding.remoteConnection.errors.failedToSaveConnection'),
-      );
+      const message = err instanceof Error ? err.message : '';
+      setError(t(message === 'invalid-connect-link' ? 'settings.remoteInstances.direct.error.invalidConnectLink'
+        : message === SERVER_REDIRECT ? 'connection.redirect.refused'
+          : 'onboarding.remoteConnection.errors.failedToSaveConnection'));
       setState('error');
     }
   }, [connectLink, headersConfirm.confirm, t]);
@@ -213,7 +213,7 @@ export function RemoteConnectionForm({
   const canTest = normalizedUrl !== null && !isTesting;
   const canConnect = normalizedUrl !== null && !isTesting && !isBlockingStatus(probeResult?.status ?? null);
 
-  const probeMessageKey = getProbeStatusMessageKey(probeResult?.status ?? null);
+  const probeMessageKey = probeResult?.redirected ? 'connection.redirect.refused' : getProbeStatusMessageKey(probeResult?.status ?? null);
   const isSuccess = probeResult?.status === 'ok';
   const isUpdateRecommended = probeResult?.status === 'update-recommended';
   const isAuth = probeResult?.status === 'auth';

@@ -381,7 +381,7 @@ export function DesktopHostSwitcherDialog({
     let transport: 'direct' | 'relay' | null = null;
     if (apiOrigin) {
       const probe = await probeSavedDesktopHost(host, apiOrigin, clientToken);
-      finalStatus = { status: probe.status, latencyMs: probe.latencyMs };
+      finalStatus = { status: probe.status, latencyMs: probe.latencyMs, redirected: probe.redirected };
       if (!isBlockedHostStatus(probe.status)) transport = 'direct';
     }
     let relayProbeTunnel: ReturnType<typeof createRelayTunnelClient> | undefined;
@@ -588,7 +588,7 @@ export function DesktopHostSwitcherDialog({
                   ? t('desktopHostSwitcher.instance.local')
                   : redactSensitiveUrl(host.label);
                 const displayUrl = host.relay && !host.apiUrl ? t('mobile.connect.relay.badge') : redactSensitiveUrl(effectiveUrl);
-                const statusLabel = isSsh ? t(sshPhaseLabelKey(sshStatus?.phase)) : t(statusLabelKey(statusKind));
+                const statusLabel = isSsh ? t(sshPhaseLabelKey(sshStatus?.phase)) : t(status?.redirected ? 'connection.redirect.status' : statusLabelKey(statusKind));
                 const latency = !isSsh && statusKind === 'ok' && typeof status?.latencyMs === 'number'
                   ? Math.max(0, Math.round(status.latencyMs)) : null;
                 const viaRelay = !isSsh && status?.via === 'relay';

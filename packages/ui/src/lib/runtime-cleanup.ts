@@ -1,6 +1,6 @@
 import { getActiveRelayTunnel } from './relay/runtime-tunnel';
 import { buildRuntimeAuthHeaders } from './runtime-auth';
-import { addRuntimeProxyHeaders, fetchBypassingRuntimeBridge, sanitizeHeadersForBrowser } from './runtime-fetch';
+import { addRuntimeProxyHeaders, credentialRedirectPolicy, fetchBypassingRuntimeBridge, sanitizeHeadersForBrowser } from './runtime-fetch';
 import { getRuntimeApiBaseUrl, getRuntimeKey, subscribeRuntimeEndpointChanged } from './runtime-switch';
 import { getRuntimeUrlResolver } from './runtime-url';
 
@@ -24,7 +24,8 @@ async function captureCleanupTransport(expectedRuntimeKey: string): Promise<Clea
     headers.forEach((value, key) => merged.set(key, value));
     if (relay) return relay.fetch(input, { ...init, headers: merged });
     addRuntimeProxyHeaders(target, merged);
-    return fetchBypassingRuntimeBridge(input instanceof Request ? new Request(target, input) : target, { ...init, headers: merged });
+    const resolved = input instanceof Request ? new Request(target, input) : target;
+    return fetchBypassingRuntimeBridge(resolved, credentialRedirectPolicy(resolved, { ...init, headers: merged }));
   };
   return { fetch, baseUrl: serviceRoot };
 }

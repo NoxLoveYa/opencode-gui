@@ -2,6 +2,7 @@ import type { ConnectProof } from '@openchamber/account-core';
 import { z } from 'zod';
 
 import { machineRefusalOf, type MachineRefusal } from '@/lib/account/machines';
+import { isRedirectResponse } from '@/lib/redirectRefusal';
 import type { RelayTunnelClient } from '@/lib/relay/tunnel-client';
 
 import { RELAY_CONNECT_TIMEOUT_MS, logMobileConnectEvent, requestWithTimeout } from './mobileConnectionRequests';
@@ -26,7 +27,7 @@ export type ClientTokenRedeemBody = {
 
 type ClientTokenRedeemResult =
   | { status: 'ok'; clientToken: string; serverLabel: string }
-  | { status: 'failed'; httpStatus: number | null; refusal: MachineRefusal | null };
+  | { status: 'failed'; httpStatus: number | null; refusal: MachineRefusal | null; redirected?: boolean };
 
 const redeemAnswerSchema = z.object({
   clientToken: z.string().trim().min(1),
@@ -45,10 +46,11 @@ export const redeemClientToken = async (
   };
   const redeem = transport.kind === 'relay'
     ? await fetchThroughRelayOnce(transport.tunnel, path, init, RELAY_CONNECT_TIMEOUT_MS)
-    : { response: await requestWithTimeout(`${transport.url}${path}`, { ...init, redirect: 'error' }), failure: null };
+    : { response: await requestWithTimeout(`${transport.url}${path}`, { ...init, redirect: 'manual' }), failure: null };
   const response = redeem.response;
   logMobileConnectEvent('redeem', { path, transport: transport.kind, ok: response?.ok === true, status: response?.status ?? null, error: redeem.failure });
   if (!response) return { status: 'failed', httpStatus: null, refusal: null };
+  if (isRedirectResponse(response)) return { status: 'failed', httpStatus: response.status, refusal: null, redirected: true };
   if (!response.ok) {
     const refusal = response.status === 403 ? machineRefusalOf(await response.json().catch(() => null)) : null;
     return { status: 'failed', httpStatus: response.status, refusal };

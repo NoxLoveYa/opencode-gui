@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { uploadTempFiles } from './opencode/temp-files';
-import { setRuntimeExtraHeaders } from './runtime-auth';
+import { clearRuntimeAuthCredentialProvider, setRuntimeBearerToken, setRuntimeExtraHeaders } from './runtime-auth';
 import { runtimeFetch, setRuntimeRequestObserver } from './runtime-fetch';
 import { captureRuntimeInstance, getRuntimeApiBaseUrl, getRuntimeKey, switchRuntimeEndpoint } from './runtime-switch';
 import { configureRuntimeUrlResolver, getRuntimeUrlResolver, setRuntimeUrlResolver } from './runtime-url';
@@ -176,6 +176,19 @@ test('upload 401 triggers the usual runtime session check', async () => {
     expect(await probe).toBe(`${origin}/auth/session`);
   } finally {
     fetch.mockRestore();
+  }
+});
+
+test('a server token alone leaves the upload its progress', async () => {
+  setRuntimeBearerToken('synthetic-runtime-token');
+  try {
+    const result = runtimeFetch(route, upload);
+    const xhr = await sent;
+    expect(xhr.headers.get('authorization')).toBe('Bearer synthetic-runtime-token');
+    xhr.finish(204);
+    expect((await result).status).toBe(204);
+  } finally {
+    clearRuntimeAuthCredentialProvider();
   }
 });
 

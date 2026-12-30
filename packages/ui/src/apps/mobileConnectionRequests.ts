@@ -12,6 +12,7 @@ type MobileFetchResponse = {
   ok: boolean;
   status: number;
   source: 'native-http' | 'browser-fetch';
+  type?: ResponseType;
   json: () => Promise<unknown>;
 };
 
@@ -60,7 +61,7 @@ const nativeHttpRequest = async (url: string, init?: RequestInit): Promise<Mobil
       method: init?.method || 'GET',
       headers: Object.fromEntries(requestHeaders.entries()),
       data: getJsonRequestData(init?.body),
-      disableRedirects: init?.redirect === 'error',
+      disableRedirects: init?.redirect === 'error' || init?.redirect === 'manual',
     });
     return {
       ok: response.status >= 200 && response.status < 300,
@@ -80,7 +81,7 @@ const browserFetchRequest = async (url: string, init?: RequestInit): Promise<Mob
     return null;
   });
   if (!response) return null;
-  return { ok: response.ok, status: response.status, source: 'browser-fetch', json: () => response.json() };
+  return { ok: response.ok, status: response.status, type: response.type, source: 'browser-fetch', json: () => response.json() };
 };
 
 export const raceWithTimeout = async <T,>(timeoutMs: number, operation: Promise<T | null>, onTimeout?: () => void): Promise<T | null> => {

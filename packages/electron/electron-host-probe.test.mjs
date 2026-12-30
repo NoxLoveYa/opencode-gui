@@ -159,6 +159,8 @@ test('rejects Electron manual-redirect errors before bearer-bearing requests', a
     },
   });
   assert.equal(result.status, 'wrong-service');
+  // The page cannot see a cross-origin redirect itself; it asks here why pairing failed.
+  assert.equal(result.redirected, true);
   assert.equal(calls, 1);
 });
 

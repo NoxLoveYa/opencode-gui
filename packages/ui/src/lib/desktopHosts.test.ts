@@ -213,24 +213,69 @@ describe('importDesktopHostPairing', () => {
     await expect(pairWith(saved, { serverId: 'issuer' }, { serverId: 'next' }, 'b'.repeat(43))).rejects.toThrow('pairing-redeem-failed');
   });
 
-  test('never follows a redirect with the link headers and saves nothing', async () => {
-    const elsewhere: string[] = [];
-    const other = await serveTestHttp((request, response) => {
-      elsewhere.push(String(request.headers['x-proxy-token'] ?? ''));
-      response.end(JSON.stringify({ clientToken: 'stolen' }));
-    });
-    const host = await serveTestHttp((_request, response) => {
-      response.statusCode = 307;
-      response.setHeader('Location', new URL('/api/client-auth/pairing/redeem', other.url).toString());
-      response.end();
+  // A link keeps a server ID only when it has the real 43-character shape.
+  const linkedId = 's'.repeat(43);
+
+  test('sends nothing with the secret to an address that does not name the server of the link', async () => {
+    const paths: string[] = [];
+    const server = await serveTestHttp((request, response) => {
+      paths.push(request.url ?? '');
+      response.end(JSON.stringify({ serverId: 'impostor', clientToken: 'stolen' }));
     });
     try {
-      const url = host.url.toString().replace(/\/$/, '');
-      await expect(withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(url, { 'X-Proxy-Token': 'tok-1' }), []))).rejects.toThrow('pairing-redeem-failed');
-      expect(elsewhere).toEqual([]);
+      await expect(withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(server.url.toString(), undefined, linkedId), []))).rejects.toThrow('pairing-redeem-failed');
+      expect(paths).toEqual(['/health']);
     } finally {
-      host.close();
-      other.close();
+      server.close();
+    }
+  });
+
+  for (const target of ['the same host', 'another host']) {
+    for (const serverId of [linkedId, undefined]) {
+      test(`never follows a redirect to ${target} with a link that ${serverId ? 'names its server' : 'names no server'}`, async () => {
+        const followed: string[] = [];
+        const other = await serveTestHttp((request, response) => {
+          followed.push(request.url ?? '');
+          response.end(JSON.stringify({ serverId: linkedId, clientToken: 'stolen' }));
+        });
+        const host = await serveTestHttp((request, response) => {
+          if (request.url?.startsWith('/moved')) followed.push(request.url);
+          response.statusCode = 307;
+          response.setHeader('Location', target === 'the same host' ? '/moved' : new URL('/moved', other.url).toString());
+          response.end();
+        });
+        try {
+          await expect(withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(host.url.toString(), undefined, serverId), []))).rejects.toThrow('server-redirect');
+          expect(followed).toEqual([]);
+        } finally {
+          host.close();
+          other.close();
+        }
+      });
+    }
+  }
+
+  test('keeps the path prefix of the address for the identity check and the redeem', async () => {
+    const paths: string[] = [];
+    const server = await serveTestHttp((request, response) => {
+      paths.push(request.url ?? '');
+      response.end(JSON.stringify({ serverId: linkedId, clientToken: 'issued-token' }));
+    });
+    try {
+      await withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(`${server.url}chamber/`, undefined, linkedId), []));
+      expect(paths).toEqual(['/chamber/health', '/chamber/api/client-auth/pairing/redeem']);
+    } finally {
+      server.close();
+    }
+  });
+
+  test('names a redirect the page could not see once the desktop shell reports it', async () => {
+    const server = await serveTestHttp((request) => { request.socket.destroy(); });
+    try {
+      const bridge = (cmd: string) => (cmd === 'desktop_host_probe' ? { status: 'unreachable', latencyMs: 1, redirected: true } : installIdBridge(cmd));
+      await expect(withDesktopBridge(bridge, () => importDesktopHostPairing(headerLink(server.url.toString()), []))).rejects.toThrow('server-redirect');
+    } finally {
+      server.close();
     }
   });
 });

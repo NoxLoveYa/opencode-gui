@@ -43,8 +43,7 @@ import { generateUuid } from '@/lib/uuid';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { useDeviceClientAuth } from './useDeviceClientAuth';
 import type { PendingPairingRecord, RemoteClientRecord } from '@/lib/api/types';
-import { linkedServerId, parsePairingConnectionPayload, type PairingEndpointCandidate } from '@/lib/connectionPayload';
-import { readPairingResponse } from '@/lib/pairingResponse';
+import { parsePairingConnectionPayload, type PairingEndpointCandidate } from '@/lib/connectionPayload';
 import { computerConnectLinkRefusalKey, confirmConnectLinkHeaders, invalidConnectLinkKey } from '@/lib/connectLinkHeadersConfirm';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { RelayConflictNotice } from './RelayConflictNotice';
@@ -74,7 +73,6 @@ import {
   type DesktopHostRelay,
 } from '@/lib/desktopHosts';
 import { editSavedDesktopHost } from '@/lib/savedHostProbe';
-import { createRelayTunnelClient } from '@/lib/relay/tunnel-client';
 import { getDesktopLanAddress, isDesktopLocalOriginActive, isDesktopShell } from '@/lib/desktop';
 import { useEnterprisePolicyStore } from '@/stores/useEnterprisePolicyStore';
 import { loadDesktopSettings } from '@/lib/persistence';
@@ -92,7 +90,7 @@ import { machineRequestErrorText } from '@/components/sections/machines/machine-
 import { addMachine as registerMachine } from '@/lib/locations/nodes-api';
 import { activateDesktopHost, connectDesktopAccountMachine } from '@/lib/desktopHostActions';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
-import { fetchBypassingRuntimeBridge } from '@/lib/runtime-fetch';
+import { redeemPairingLink } from './redeemPairingLink';
 const randomPort = (): number => {
   return Math.floor(20000 + Math.random() * 30000);
 };
@@ -595,81 +593,12 @@ export const RemoteInstancesPage: React.FC = () => {
     }
     if (!await confirmConnectLinkHeaders(payload, headersConfirm.confirm, t)) return;
     const redeemInit = await desktopPairingRedeemRequest(payload);
-    let pairingError: string | null = null;
-    const redeemedFrom = async (response: Response, serverId?: string) => {
-      const result = await readPairingResponse(response, serverId);
-      switch (result.kind) {
-        case 'success':
-          return result;
-        case 'rejected':
-          pairingError = t('desktopHostSwitcher.error.pairingRejected');
-          break;
-        case 'http-error':
-          pairingError ??= t('desktopHostSwitcher.error.pairingFailed', { status: result.status });
-          break;
-        case 'server-mismatch':
-          pairingError = t('settings.machines.error.server_mismatch');
-          break;
-        case 'invalid-response':
-          pairingError ??= t('desktopHostSwitcher.error.pairingInvalidResponse');
-          break;
-      }
-      return null;
-    };
-
-    const ordered = [...payload.candidates].sort(
-      (a, b) => (a.type === 'relay' ? 1 : 0) - (b.type === 'relay' ? 1 : 0),
-    );
-
-    let redeemed:
-      | { kind: 'direct'; url: string; token: string; serverId?: string }
-      | { kind: 'relay'; relay: DesktopHostRelay; token: string; serverId?: string }
-      | null = null;
-
-    for (const candidate of ordered) {
-      if (candidate.type === 'relay') {
-        const tunnel = createRelayTunnelClient({
-          relayUrl: candidate.relayUrl,
-          serverId: candidate.serverId,
-          hostEncPubJwk: candidate.hostEncPubJwk,
-          ...(candidate.grant ? { grant: candidate.grant } : {}),
-        });
-        try {
-          const response = await tunnel.fetch('/api/client-auth/pairing/redeem', { ...redeemInit, signal: AbortSignal.timeout(15_000) });
-          const answer = await redeemedFrom(response);
-          if (answer) {
-            redeemed = {
-              kind: 'relay',
-              relay: { relayUrl: candidate.relayUrl, serverId: candidate.serverId, hostEncPubJwk: candidate.hostEncPubJwk },
-              token: answer.token,
-            };
-            break;
-          }
-        } catch {
-          // Relay unreachable / handshake failed — try the next candidate.
-        } finally {
-          tunnel.close();
-        }
-        continue;
-      }
-      const candidateUrl = normalizeHostUrl(candidate.url);
-      if (!candidateUrl) continue;
-      try {
-        const response = await fetchBypassingRuntimeBridge(`${candidateUrl}/api/client-auth/pairing/redeem`, { ...redeemInit, signal: AbortSignal.timeout(15_000) });
-        const answer = await redeemedFrom(response, linkedServerId(payload));
-        if (answer) {
-          redeemed = { kind: 'direct', url: candidateUrl, token: answer.token, serverId: answer.serverId };
-          break;
-        }
-      } catch {
-        // Unreachable candidate — try the next one.
-      }
-    }
-
-    if (!redeemed) {
-      setDirectError(pairingError || t('mobile.connect.error.unreachable'));
+    const result = await redeemPairingLink(payload, redeemInit, t);
+    if ('error' in result) {
+      setDirectError(result.error);
       return;
     }
+    const { redeemed } = result;
 
     const linkRelayCandidate = payload.candidates.find(
       (candidate): candidate is Extract<PairingEndpointCandidate, { type: 'relay' }> => candidate.type === 'relay',

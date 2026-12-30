@@ -182,10 +182,13 @@ const shouldAttachRuntimeAuth = (input: string | URL | Request): boolean => {
   }
 };
 
-const credentialRedirectPolicy = (input: string | URL | Request, init?: RequestInit): RequestInit | undefined =>
-  Object.keys(getRuntimeExtraHeadersSync()).length > 0 && shouldAttachRuntimeAuth(input)
+export const credentialRedirectPolicy = (input: string | URL | Request, init?: RequestInit): RequestInit | undefined => {
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  const carriesCredential = Object.keys(getRuntimeExtraHeadersSync()).length > 0 || headers.has('authorization');
+  return carriesCredential && init?.redirect !== 'manual' && shouldAttachRuntimeAuth(input)
     ? { ...init, redirect: 'error' }
     : init;
+};
 
 const uploadResponse = (xhr: XMLHttpRequest): Response => {
   const headers = new Headers();
@@ -425,7 +428,8 @@ export const runtimeFetch = async (input: string | URL | Request, init: RuntimeF
     const credentials = requestInit.credentials ?? request?.credentials ?? 'same-origin';
     if (onUploadProgress && body instanceof Blob && globalThis.XMLHttpRequest != null
       && !isVSCodeBootstrapPresent() && /^https?:/i.test(new URL(url, globalThis.window?.location?.href).protocol)
-      && (networkInit?.redirect ?? request?.redirect ?? 'follow') === 'follow'
+      // external: https://fetch.spec.whatwg.org/#http-redirect-fetch XHR follows redirects, dropping Authorization across origins.
+      && (beforeAuth?.redirect ?? request?.redirect ?? 'follow') === 'follow'
       && (requestInit.mode ?? request?.mode ?? 'cors') === 'cors' && credentials !== 'omit'
       && !(requestInit.integrity ?? request?.integrity)
       && method !== 'GET' && method !== 'HEAD') {

@@ -359,7 +359,9 @@ duration, excluding an earlier failed attempt. It is not raw network ping.
 Probes never follow redirects. A redirected identity check returns Wrong Service
 before any bearer-bearing request. An explicit server ID mismatch also stops the
 probe. Electron 43 reports a manual redirect as a rejected fetch rather than a
-3xx response; the identity gate handles both forms. Identity requests carry
+3xx response; the identity gate handles both forms. A result from a redirecting
+address carries `redirected`, which the host list and the pairing screens show,
+because the page cannot see a cross-origin redirect itself. Identity requests carry
 neither the client token nor custom headers;
 version and session requests use sanitized custom headers and the client bearer
 token. Older servers without identity metadata remain supported. HTTP 401 and

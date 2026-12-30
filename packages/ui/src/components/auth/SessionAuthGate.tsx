@@ -16,6 +16,7 @@ import { installAuthSessionFocusWatch, useAuthSessionStore } from '@/lib/runtime
 import { AuthExpiredBanner } from './AuthExpiredBanner';
 import { applyDesktopClientToken, captureRuntimeIdentity, installRenewedClientTokenAdoption, isRuntimeIdentityActive, type AnsweredByOtherMachine } from './desktopClientToken';
 import { getRuntimeBearerTokenSync, getRuntimeExtraHeadersSync } from '@/lib/runtime-auth';
+import { isRedirectResponse } from '@/lib/redirectRefusal';
 import { subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { failedCheckState, initialGateState, type GateState, type RuntimeIdentity } from './sessionAuthGateState';
 import { AccountSignIn } from './AccountSignIn';
@@ -424,6 +425,12 @@ export const SessionAuthGate: React.FC<SessionAuthGateProps> = ({
           setState('authenticated');
           return;
         }
+        if (shellLogin?.redirected) {
+          setErrorMessage(t('connection.redirect.refused'));
+          setIsTunnelLocked(false);
+          setState('locked');
+          return;
+        }
         if (shellLogin?.status === 401) {
           setErrorMessage(t('sessionAuth.error.incorrectPassword'));
           setIsTunnelLocked(false);
@@ -475,6 +482,13 @@ export const SessionAuthGate: React.FC<SessionAuthGateProps> = ({
           }
         }
         setState('authenticated');
+        return;
+      }
+
+      if (isRedirectResponse(response)) {
+        setErrorMessage(t('connection.redirect.refused'));
+        setIsTunnelLocked(false);
+        setState('locked');
         return;
       }
 

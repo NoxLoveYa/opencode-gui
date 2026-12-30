@@ -452,7 +452,7 @@ const postUrlAuthTokenMint = async (
             method: 'POST',
             headers,
             credentials: 'include',
-            ...(Object.keys(getRuntimeExtraHeadersSync()).length > 0 ? { redirect: 'error' as const } : {}),
+            ...(headers.has('Authorization') || Object.keys(getRuntimeExtraHeadersSync()).length > 0 ? { redirect: 'error' as const } : {}),
             signal: deadline.signal,
           }),
           deadline.signal,

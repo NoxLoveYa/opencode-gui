@@ -43,6 +43,7 @@ const resetHarness = () => {
   savedHosts = null;
   answeringServerId = undefined;
   sessionStatusOk = false;
+  loginRedirects = false;
   homeReady = true;
   ensureHomeCalls = 0;
   homeResolutionHangs = false;
@@ -200,6 +201,7 @@ const reactJsxRuntime = {
 let desktopShell = false;
 let runtimeFetchRejects = true;
 let sessionStatusOk = false;
+let loginRedirects = false;
 let homeReady = true;
 let ensureHomeCalls = 0;
 let homeResolutionHangs = false;
@@ -283,10 +285,11 @@ mock.module('@/lib/directoryPersistence', () => ({
 }));
 
 mock.module('@/lib/runtime-fetch', () => ({
-  runtimeFetch: mock(async () => {
+  runtimeFetch: mock(async (_input: unknown, init?: RequestInit) => {
     if (runtimeFetchRejects) {
       throw new Error('offline');
     }
+    if (loginRedirects && init?.method === 'POST') return new Response(null, { status: 307 });
 
     return new Response(JSON.stringify({ authenticated: sessionStatusOk }), {
       status: sessionStatusOk ? 200 : 401,
@@ -600,6 +603,24 @@ describe('SessionAuthGate status-check failure behavior', () => {
     expect(desktopHostsSetCalls).toBe(0);
     expect(runtimeSwitchCalls).toBe(0);
   });
+
+  for (const shell of [true, false]) {
+    test(`says on the password form that the address redirects (${shell ? 'desktop shell' : 'web'} sign-in)`, async () => {
+      resetHarness();
+      desktopShell = shell;
+      runtimeFetchRejects = false;
+      runtimeApiBaseUrl = 'http://studio.example';
+      runtimeKey = 'host:a';
+      desktopInvoke = async () => ({ ok: false, status: 307, redirected: true });
+      loginRedirects = true;
+
+      await (await submitGatePassword('fake-password')).pending;
+
+      const text = collectText(await renderGate());
+      expect(text).toContain('sessionAuth.locked.unlockTitle');
+      expect(text).toContain('connection.redirect.refused');
+    });
+  }
 
   test('names the machine that answered instead of signing the window in to it', async () => {
     resetHarness();

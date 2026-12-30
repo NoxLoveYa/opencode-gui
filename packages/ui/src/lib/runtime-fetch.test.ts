@@ -128,12 +128,23 @@ test('mobile and desktop runtime credentials cannot follow HTTP redirects throug
       }
     }
     expect(targetRequests).toBe(0);
-    // Requests without proxy credentials retain normal redirect behavior.
+    // The token alone is refused a redirect the same way, also inside a Request's own headers; a caller can ask to see it.
     setRuntimeExtraHeaders({});
+    setRuntimeBearerToken('synthetic-runtime-token');
+    for (const input of [url.toString(), url, new Request(url)]) {
+      await expect(runtimeFetch(input, { redirect: 'follow' })).rejects.toThrow();
+      await expect(window.fetch(input, { redirect: 'follow' })).rejects.toThrow();
+    }
+    await expect(window.fetch(new Request(url, { headers: { Authorization: 'Bearer synthetic-runtime-token' } }))).rejects.toThrow();
+    expect((await runtimeFetch(url, { redirect: 'manual' })).ok).toBe(false);
+    expect(targetRequests).toBe(0);
+    clearRuntimeAuthCredentialProvider();
+    // Requests without credentials retain normal redirect behavior.
     expect((await runtimeFetch(url)).ok).toBe(true);
     expect(targetRequests).toBe(1);
   } finally {
     setRuntimeExtraHeaders({});
+    clearRuntimeAuthCredentialProvider();
     setRuntimeUrlResolver(previous);
     Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
     source.close();

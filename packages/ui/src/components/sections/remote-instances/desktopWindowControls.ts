@@ -69,7 +69,7 @@ export const desktopWindowControls = (state: WindowState, actions: WindowActions
   return {
     label: redactSensitiveUrl(host.label),
     address: relayOnly ? state.t('mobile.connect.relay.badge') : redactSensitiveUrl(host.apiUrl || host.url),
-    status: probe ? { reach: probeStatus[probe.status].reach, text: state.t(probeStatus[probe.status].key) } : null,
+    status: probe ? { reach: probeStatus[probe.status].reach, text: state.t(probe.redirected ? 'connection.redirect.status' : probeStatus[probe.status].key) } : null,
     isDefault,
     isCurrent,
     switchTo: () => actions.run(actions.switchTo(host, null)),

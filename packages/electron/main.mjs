@@ -19,6 +19,7 @@ import { installDownloadedDesktopUpdate } from './update-install.mjs';
 import { makeAppImageInstallAtomic } from './appimage-install.mjs';
 import { z } from 'zod';
 import { ElectronSshManager } from './ssh-manager.mjs';
+import { issueClientTokenByPassword } from './remote-password-login.mjs';
 import { createDesktopMachines, desktopHostChoices } from './desktop-machines.mjs';
 import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@openchamber/web/server/lib/diagnostics/local-files.js';
 import { mutateDesktopSettings } from './settings-writer.mjs';
@@ -1498,11 +1499,6 @@ const navigateWindow = async (browserWindow, url, { allowAbort = false } = {}) =
   }
 };
 
-const extractCookieHeader = (response) => response.headers.getSetCookie()
-  .map((cookie) => cookie.split(';')[0].trim())
-  .filter(Boolean)
-  .join('; ');
-
 const loginRemoteAndIssueClientToken = async ({ url, password, trustDevice, requestHeaders }) => {
   const baseUrl = normalizeHostUrl(String(url || ''));
   const candidatePassword = typeof password === 'string' ? password : '';
@@ -1514,59 +1510,15 @@ const loginRemoteAndIssueClientToken = async ({ url, password, trustDevice, requ
     ? { clientKind: LOCAL_DESKTOP_CLIENT_KIND, dedupeKey: LOCAL_DESKTOP_CLIENT_DEDUPE_KEY, ...desktopDeviceMetadata() }
     : { clientKind: REMOTE_DESKTOP_CLIENT_KIND, dedupeKey: `desktop:${await getOrCreateDesktopInstallId()}`, ...desktopDeviceMetadata() };
 
-  const loginUrl = new URL(baseUrl);
-  loginUrl.pathname = `${loginUrl.pathname.replace(/\/+$/, '')}/auth/session`;
-  loginUrl.search = '';
-  const loginResponse = await fetch(loginUrl.toString(), {
-    method: 'POST',
-    signal: AbortSignal.timeout(10_000),
-    headers: {
-      ...safeRequestHeaders,
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      password: candidatePassword,
-      trustDevice: trustDevice === true,
-      issueClientToken: true,
-      clientLabel: 'OpenChamber Desktop',
-      ...clientIdentity,
-    }),
+  const issued = await issueClientTokenByPassword({
+    baseUrl,
+    password: candidatePassword,
+    requestHeaders: safeRequestHeaders,
+    loginFields: { trustDevice: trustDevice === true, clientLabel: 'OpenChamber Desktop', ...clientIdentity },
+    tokenFields: { label: 'OpenChamber Desktop', ...clientIdentity },
   });
-  if (!loginResponse.ok) {
-    return { ok: false, status: loginResponse.status };
-  }
-
-  const loginPayload = await loginResponse.json().catch(() => null);
-  if (typeof loginPayload?.clientToken === 'string' && loginPayload.clientToken.trim()) {
-    return { ok: true, token: loginPayload.clientToken.trim(), serverId: loginPayload.serverId };
-  }
-
-  const cookie = extractCookieHeader(loginResponse);
-  if (!cookie) {
-    return { ok: false, status: 401 };
-  }
-
-  const tokenResponse = await fetch(new URL('/api/client-auth/clients', `${baseUrl}/`).toString(), {
-    method: 'POST',
-    signal: AbortSignal.timeout(10_000),
-    headers: {
-      ...safeRequestHeaders,
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      Cookie: cookie,
-    },
-    body: JSON.stringify({
-      label: 'OpenChamber Desktop',
-      ...clientIdentity,
-    }),
-  });
-  if (!tokenResponse.ok) {
-    return { ok: false, status: tokenResponse.status };
-  }
-  const tokenPayload = await tokenResponse.json().catch(() => null);
-  const token = typeof tokenPayload?.token === 'string' ? tokenPayload.token.trim() : '';
-  return token ? { ok: true, token, serverId: tokenPayload.serverId } : { ok: false, status: 500 };
+  if (issued.ok) return { ok: true, token: issued.token, serverId: issued.serverId };
+  return { ok: false, status: issued.status, redirected: issued.redirected === true };
 };
 
 const emitToWindow = (browserWindow, event, detail) => {

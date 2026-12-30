@@ -10,6 +10,7 @@ import { createDesktopMachines } from './desktop-machines.mjs';
 import { SshConnectAttempts, abortableDelay, reconnectAfterDrop, waitLocalForwardReady } from './ssh-connect-attempts.mjs';
 import { runBoundedSshOutput, sshSessionChildren, sshShutdownLimits } from './ssh-command-runner.mjs';
 import { createServerWatch, isLocalTunnelReachable } from './ssh-server-watch.mjs';
+import { issueClientTokenByPassword } from './remote-password-login.mjs';
 import {
   installRemoteOpenChamber,
   listRemoteOpenChambers,
@@ -844,58 +845,20 @@ export class ElectronSshManager {
     const password = typeof openchamberPassword === 'string' ? openchamberPassword.trim() : '';
     if (!password) return { token: '' };
 
-    const loginResponse = await fetch(new URL('/auth/session', `${localUrl}/`).toString(), {
-      method: 'POST',
-      signal: AbortSignal.timeout(10_000),
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        password,
-        trustDevice: true,
-        issueClientToken: true,
-        clientLabel: 'OpenChamber Desktop SSH',
-      }),
+    const issued = await issueClientTokenByPassword({
+      baseUrl: localUrl,
+      password,
+      loginFields: { trustDevice: true, clientLabel: 'OpenChamber Desktop SSH' },
+      tokenFields: { label: 'OpenChamber Desktop SSH' },
     });
-    if (!loginResponse.ok) {
-      throw new Error(`Configured OpenChamber UI password was rejected by forwarded server (status ${loginResponse.status})`);
+    if (issued.ok) return { token: issued.token, serverId: issued.serverId };
+    if (issued.redirected) {
+      throw new Error('The forwarded server answered the OpenChamber login with a redirect. The password was not sent on.');
     }
-
-    const payload = await loginResponse.json().catch(() => null);
-    const token = typeof payload?.clientToken === 'string' ? payload.clientToken.trim() : '';
-    if (token) return { token, serverId: payload.serverId };
-
-    const cookie = this.extractCookieHeader(loginResponse);
-    if (!cookie) return { token: '' };
-
-    const tokenResponse = await fetch(new URL('/api/client-auth/clients', `${localUrl}/`).toString(), {
-      method: 'POST',
-      signal: AbortSignal.timeout(10_000),
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Cookie: cookie,
-      },
-      body: JSON.stringify({ label: 'OpenChamber Desktop SSH' }),
-    });
-    if (!tokenResponse.ok) return { token: '' };
-    const tokenPayload = await tokenResponse.json().catch(() => null);
-    return { token: typeof tokenPayload?.token === 'string' ? tokenPayload.token.trim() : '', serverId: tokenPayload?.serverId };
-  }
-
-  extractCookieHeader(response) {
-    const getSetCookie = typeof response.headers?.getSetCookie === 'function'
-      ? response.headers.getSetCookie.bind(response.headers)
-      : null;
-    const cookies = getSetCookie ? getSetCookie() : [];
-    const rawCookies = cookies.length > 0
-      ? cookies
-      : String(response.headers?.get?.('set-cookie') || '').split(/,(?=\s*[^;,=]+=[^;,]+)/);
-    return rawCookies
-      .map((cookie) => String(cookie || '').split(';')[0].trim())
-      .filter(Boolean)
-      .join('; ');
+    if (issued.step === 'login') {
+      throw new Error(`Configured OpenChamber UI password was rejected by forwarded server (status ${issued.status})`);
+    }
+    return { token: '' };
   }
 
   async persistLocalPort(instanceId, localPort) {

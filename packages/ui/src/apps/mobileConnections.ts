@@ -10,6 +10,8 @@ import type { PairingConnectionPayload, PairingEndpointCandidate } from '@/lib/c
 import { isCapacitorApp } from '@/lib/platform';
 import { adoptRelayTunnel, getActiveRelayDescriptor, getActiveRelayTunnel, isRelayModeActive } from '@/lib/relay/runtime-tunnel';
 import { createRelayTunnelClient, isRelayLimitReached } from '@/lib/relay/tunnel-client';
+import { isRedirectResponse } from '@/lib/redirectRefusal';
+import { establishFailureKey, passwordFailureKey, requestPasswordLogin } from './mobileSignIn';
 import { runtimeFetch } from '@/lib/runtime-fetch';
 import { getRuntimeBearerTokenSync } from '@/lib/runtime-auth';
 import { captureRuntimeInstance, getRuntimeApiBaseUrl, getRuntimeKey, switchRuntimeEndpoint } from '@/lib/runtime-switch';
@@ -611,7 +613,7 @@ const directServerIdOf = (transport: ChosenTransport): string | undefined => (tr
 type ProbeResult =
   | { status: 'ok'; transport: ChosenTransport }
   | { status: 'needs-login' }
-  | { status: 'unreachable' }
+  | { status: 'unreachable'; redirected?: boolean }
   | { status: 'relay-limit' };
 
 const RELAY_RACE_HEADSTART_MS = 1_500;
@@ -629,11 +631,13 @@ const probeConnectionCandidates = async (
   const relayCandidate = candidates.find((c): c is Extract<MobileTransportCandidate, { kind: 'relay' }> => c.kind === 'relay') ?? null;
   const directList = candidates.filter((c): c is Extract<MobileTransportCandidate, { kind: 'direct' }> => c.kind === 'direct');
 
+  let redirected = false;
+  const unreachable = (): ProbeResult => (redirected ? { status: 'unreachable', redirected } : { status: 'unreachable' });
   const probeDirectChain = async (): Promise<ProbeResult> => {
     const urls = new Set(directList.map(({ url }) => normalizeConnectionUrl(url) || url));
     const directProbes = Array.from(urls, (url) => {
       const headers = mobileHeadersForUrl(url, options.requestHeaders);
-      const redirect: RequestRedirect | undefined = expectedServerId || token || Object.keys(headers).length ? 'error' : undefined;
+      const redirect: RequestRedirect | undefined = expectedServerId || token || Object.keys(headers).length ? 'manual' : undefined;
       const health = directHealth(url, headers, redirect, requestOptions);
       return { url, headers, redirect, health };
     });
@@ -641,6 +645,7 @@ const probeConnectionCandidates = async (
       const { url, redirect } = probe;
       const health = await probe.health;
       logConnect('probe:direct:health', { url, ok: health?.ok === true, status: health?.status ?? null, source: health?.source ?? null });
+      redirected ||= Boolean(health && isRedirectResponse(health));
       if (!health?.ok) continue;
       const reportedServerId = await readHealthServerId(health);
       if (expectedServerId && reportedServerId !== expectedServerId) {
@@ -651,6 +656,7 @@ const probeConnectionCandidates = async (
       const { response: session } = await untilAccessReady(options.fast, async () => ({ response: await requestWithTimeout(`${url}/auth/session`, { method: 'GET', credentials: token ? 'omit' : 'include', headers, redirect }, requestOptions) }));
       logConnect('probe:direct:session', { url, ok: session?.ok === true, status: session?.status ?? null, source: session?.source ?? null, hasToken: Boolean(token) });
       if (session?.status === 401) return { status: 'needs-login' };
+      redirected ||= Boolean(session && isRedirectResponse(session));
       if (!session || (!session.ok && session.status !== 404)) continue;
       const status = await readSessionStatus(session);
       if (status && status.disabled !== true && status.authenticated === false) return { status: 'needs-login' };
@@ -658,7 +664,7 @@ const probeConnectionCandidates = async (
       if (!token && isCapacitorApp() && !authDisabled && status?.scope !== 'client') return { status: 'needs-login' };
       return { status: 'ok', transport: { kind: 'direct', url, serverId: reportedServerId } };
     }
-    return { status: 'unreachable' };
+    return unreachable();
   };
 
   const probeRelay = async (): Promise<ProbeResult> => {
@@ -680,7 +686,7 @@ const probeConnectionCandidates = async (
   if (!relayCandidate) return probeDirectChain();
   if (directList.length === 0) return probeRelay();
 
-  return new Promise<ProbeResult>((resolve) => {
+  const raced = await new Promise<ProbeResult>((resolve) => {
     let settled = false;
     let relayCancelled = false;
     let headstartTimer: number | undefined;
@@ -736,6 +742,7 @@ const probeConnectionCandidates = async (
     if (options.relayFirst) startRelayProbe();
     else headstartTimer = window.setTimeout(startRelayProbe, RELAY_RACE_HEADSTART_MS);
   });
+  return raced.status === 'unreachable' ? unreachable() : raced;
 };
 
 const switchToTransport = (
@@ -867,7 +874,7 @@ export const connectAccountMachineWithGrant = async (machine: AccountMachine, { 
   let adopted = false;
   try {
     const established = await establishLiveTransport(candidates.filter((candidate) => candidate.kind === 'relay'), undefined, machine.serverId);
-    if (!established || established === 'relay-limit') return 'unreachable';
+    if (!established || typeof established === 'string') return 'unreachable';
     chosen = established;
     const usesRelay = candidates.some((candidate) => candidate.kind === 'relay');
     const redeemed = await redeemClientToken(chosen, '/api/client-auth/account-grant/redeem', { grant, proof, usesRelay, ...mobileRedeemDevice() });
@@ -961,7 +968,7 @@ const checkDirectSession = async (input: {
 
   const token = input.clientToken?.trim() || undefined;
   const proxyHeaders = mobileHeadersForUrl(url, input.requestHeaders);
-  const redirect = input.expectedServerId || token || Object.keys(proxyHeaders).length ? 'error' : undefined;
+  const redirect = input.expectedServerId || token || Object.keys(proxyHeaders).length ? 'manual' : undefined;
   const requestOptions = options?.fast ? { totalTimeoutMs: MOBILE_FAST_PROBE_TIMEOUT_MS } : undefined;
 
   const health = await directHealth(url, proxyHeaders, redirect, requestOptions);
@@ -1021,8 +1028,9 @@ const establishLiveTransport = async (
   candidates: MobileTransportCandidate[],
   requestHeaders?: MobileRequestHeaders,
   requiredServerId: string | null = null,
-): Promise<LiveTransport | 'relay-limit' | null> => {
+): Promise<LiveTransport | 'relay-limit' | 'redirected' | null> => {
   let relayLimited = false;
+  let redirected = false;
   const expectedServerId = requiredServerId ?? relayCandidateOf({ candidates })?.serverId ?? null;
   for (const candidate of candidates) {
     if (candidate.kind === 'relay') {
@@ -1043,8 +1051,9 @@ const establishLiveTransport = async (
     }
     const url = normalizeConnectionUrl(candidate.url) || candidate.url;
     const headers = mobileHeadersForUrl(url, requestHeaders);
-    const health = await directHealth(url, headers, 'error');
+    const health = await directHealth(url, headers, 'manual');
     logConnect('establish:direct:health', { ok: health?.ok === true, status: health?.status ?? null });
+    redirected ||= Boolean(health && isRedirectResponse(health));
     if (!health?.ok) continue;
     const serverId = await readHealthServerId(health);
     if (expectedServerId && serverId !== expectedServerId) {
@@ -1053,6 +1062,7 @@ const establishLiveTransport = async (
     }
     return { kind: 'direct', url, serverId };
   }
+  if (redirected) return 'redirected';
   return relayLimited ? 'relay-limit' : null;
 };
 
@@ -1346,7 +1356,7 @@ export const useMobileConnection = (onConnected: () => void): UseMobileConnectio
       logConnect('connect:probe', { status: result.status });
 
       if (result.status === 'unreachable') {
-        setError(t('mobile.connect.error.unreachable'));
+        setError(t(result.redirected ? 'connection.redirect.refused' : 'mobile.connect.error.unreachable'));
         return;
       }
       if (result.status === 'relay-limit') {
@@ -1405,14 +1415,14 @@ export const useMobileConnection = (onConnected: () => void): UseMobileConnectio
       const identity = payload.serverId || relayCandidateOf({ candidates: deviceCandidates })?.serverId;
       const saved = !identity && readConnections(true).find((entry) => candidateSetsMatch(entry.candidates, deviceCandidates));
       const established = await establishLiveTransport(deviceCandidates, undefined, identity || (saved ? pushServerIdOf(saved) : null));
-      if (!established || established === 'relay-limit') {
-        setError(t(established ? 'mobile.connect.error.relayLimit' : 'mobile.connect.error.unreachable'));
+      if (!established || typeof established === 'string') {
+        setError(t(establishFailureKey(established)));
         return;
       }
       chosen = established;
       const redeemed = await redeemClientToken(chosen, '/api/client-auth/pairing/redeem', { pairingId: payload.pairingId, secret: payload.secret, ...mobileRedeemDevice() });
       if (redeemed.status !== 'ok') {
-        setError(t('mobile.connect.error.authRequired'));
+        setError(t(redeemed.redirected ? 'connection.redirect.refused' : 'mobile.connect.error.authRequired'));
         return;
       }
       const label = payload.label || redeemed.serverLabel || getConnectionLabel(connectionDisplayUrl({ candidates: deviceCandidates }));
@@ -1457,33 +1467,19 @@ export const useMobileConnection = (onConnected: () => void): UseMobileConnectio
     let adopted = false;
     try {
       const established = await establishLiveTransport(candidates, requestHeaders, pushServerIdOf(pendingConnection));
-      if (established !== 'relay-limit') chosen = established;
+      if (typeof established !== 'string') chosen = established;
       if (!isCurrentOperation()) return;
       if (!chosen) {
-        setError(t(established === 'relay-limit' ? 'mobile.connect.error.relayLimit' : 'mobile.connect.error.unreachable'));
+        setError(t(establishFailureKey(typeof established === 'string' ? established : null)));
         return;
       }
-      const loginHeaders: Record<string, string> = {};
-      if (chosen.kind === 'direct') Object.assign(loginHeaders, mobileHeadersForUrl(chosen.url, requestHeaders));
-      const redirect: RequestRedirect = 'error';
-      loginHeaders['Content-Type'] = 'application/json';
-      loginHeaders.Accept = 'application/json';
-      const loginInit = {
-        method: 'POST',
-        credentials: 'include' as const,
-        headers: loginHeaders,
-        redirect,
-        body: JSON.stringify({ password, trustDevice: true, issueClientToken: true, clientLabel: 'OpenChamber Mobile', clientKind: 'mobile', devicePlatform: mobileDevicePlatform(), dedupeKey: mobileClientDedupeKey() }),
-      };
       logConnect('password:start', { transport: chosen.kind });
-      const login = chosen.kind === 'relay'
-        ? await fetchThroughRelayOnce(chosen.tunnel, '/auth/session', loginInit, RELAY_CONNECT_TIMEOUT_MS)
-        : { response: await requestWithTimeout(`${chosen.url}/auth/session`, loginInit), failure: null };
+      const login = await requestPasswordLogin(chosen, requestHeaders, { password, trustDevice: true, issueClientToken: true, clientLabel: 'OpenChamber Mobile', clientKind: 'mobile', devicePlatform: mobileDevicePlatform(), dedupeKey: mobileClientDedupeKey() });
       const response = login.response;
       if (!isCurrentOperation()) return;
       logConnect('password:done', { ok: response?.ok === true, status: response?.status ?? null, error: login.failure });
       if (!response?.ok) {
-        setError(t('mobile.connect.error.passwordFailed'));
+        setError(t(passwordFailureKey(response)));
         return;
       }
       const body = await response.json().catch(() => null) as { clientToken?: unknown } | null;

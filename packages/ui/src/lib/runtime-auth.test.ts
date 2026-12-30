@@ -202,6 +202,12 @@ describe('runtime auth headers', () => {
       expect(seenHeaders.get('CF-Access-Client-Id')).toBe('client-id');
       expect(seenHeaders.get('Authorization')).toBe('Bearer runtime-token');
       expect(seenRedirect).toBe('error');
+
+      clearRuntimeUrlAuthToken();
+      setRuntimeExtraHeaders(null);
+      seenRedirect = undefined;
+      await refreshRuntimeUrlAuthToken('https://runtime.example');
+      expect(seenRedirect).toBe('error');
     } finally {
       globalThis.fetch = previousFetch;
       clearRuntimeUrlAuthToken();
