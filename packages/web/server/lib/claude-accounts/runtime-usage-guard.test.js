@@ -142,7 +142,7 @@ describe('switching before extra usage starts', () => {
 
     expect(liveToken()).toBe(login('b').accessToken);
     expect(openCode.rows.find((row) => row.active).id).toBe('crd_b');
-    expect(openCode.client.credential.activate).toHaveBeenCalledWith({ credentialID: 'crd_b' });
+    expect(openCode.client.credential.activate).toHaveBeenCalledWith({ credentialID: 'crd_b' }, expect.anything());
     expect(events).toEqual([{
       type: 'openchamber:claude-usage-guard',
       properties: { kind: 'switched', fromAccount: 'Perso', toAccount: 'Work', window: '5h', percent: 93 },

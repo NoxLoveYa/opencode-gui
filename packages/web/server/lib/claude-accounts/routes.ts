@@ -53,6 +53,13 @@ export const registerClaudeAccountRoutes = (
   const json = express.json({ limit: '16kb' });
   const loginIdOf = (req: Request): string => req.params.loginId ?? '';
 
+  const clientGone = (res: Response): AbortSignal => {
+    const gone = new AbortController();
+    if (res.destroyed) gone.abort();
+    else res.once('close', () => { if (!res.writableFinished) gone.abort(); });
+    return gone.signal;
+  };
+
   app.get(ROUTE, handler(async (_req, res) => res.json(await runtime.getState())));
 
   app.post(`${ROUTE}/logins`, json, handler(async (req, res) => (
@@ -86,28 +93,21 @@ export const registerClaudeAccountRoutes = (
   ), { mutates: true }));
 
   app.post(`${ROUTE}/replace-live`, json, handler(async (req, res) => {
-    await runtime.replaceLive(parseBody(credentialSchema, req).credentialId);
+    await runtime.replaceLive(parseBody(credentialSchema, req).credentialId, { cancelled: clientGone(res) });
     return res.json({ ok: true });
   }, { mutates: true }));
 
   app.post('/api/credential/:credentialId/activate', async (req: Request, res: Response, next: NextFunction) => {
     const credentialId = req.params.credentialId ?? '';
-    let swapped: Awaited<ReturnType<ClaudeAccountsRuntime['switchForUser']>>;
+    const cancelled = clientGone(res);
     try {
       if (!(await runtime.isClaudeRow(credentialId))) return next();
       requireIntent(req);
-      swapped = await runtime.switchForUser(credentialId);
+      await runtime.switchForUser(credentialId, { cancelled });
     } catch (error) {
       return sendError(res, error instanceof Error ? error : String(error));
     }
-    res.once('close', () => {
-      const answered = res.writableFinished && res.statusCode >= 200 && res.statusCode < 300;
-      if (answered || !swapped.previousCredentialId || !swapped.writtenFingerprint) return;
-      runtime.switchTo(swapped.previousCredentialId, { onlyIfLiveFingerprint: swapped.writtenFingerprint }).catch((error: Error) => {
-        logger.warn(`[claude-accounts] could not swap back after OpenCode did not take the account: ${toClaudeAccountError(error).message}`);
-      });
-    });
-    return next();
+    return res.status(204).end();
   });
 
   app.delete('/api/credential/:credentialId', async (req: Request, res: Response, next: NextFunction) => {

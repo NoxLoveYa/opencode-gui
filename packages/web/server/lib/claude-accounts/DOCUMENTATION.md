@@ -22,7 +22,7 @@ This module attaches a saved login to a row id.
 | `usage-scheduler.ts` | When the guard looks: once as a Claude Agent session goes idle → busy, then every 60 s while one stays busy (a round that has nothing to read does nothing), and not at all otherwise. |
 | `exhaustion.ts` | What the guard and limit failover tell each other: which accounts are out until when, and which one was just switched to. |
 | `runtime.ts` | The state the page reads, sign-in flows, adopting or saving the live login, and the interface limit failover uses. |
-| `routes.ts` | `/api/openchamber/claude-accounts/*`, plus the middleware that makes OpenCode's `POST /api/credential/:id/activate` and `DELETE /api/credential/:id` move or drop the login. Registered before the generic OpenCode proxy (`../opencode/feature-routes-runtime.js`). |
+| `routes.ts` | `/api/openchamber/claude-accounts/*`, plus the handlers in front of OpenCode's `POST /api/credential/:id/activate` (moves the login, then activates the row itself) and `DELETE /api/credential/:id` (drops the saved login). Registered before the generic OpenCode proxy (`../opencode/feature-routes-runtime.js`). |
 | `errors.ts` | The redactor and the error type routes answer with. |
 
 Neighbours: `../limit-failover` calls `runtime.failover` before it answers the
@@ -155,9 +155,23 @@ answer 403 `enterprise_mode`; Use and limit failover stay allowed.
 - A captured login whose row could not be created stays in a user-only file and
   the sign-in reports it as retryable; creating the row again needs no second
   sign-in. A row whose login could not be stored is removed again.
-- When OpenCode refuses "Use", or the client goes away before an answer, the
-  previous login is swapped back through the same queue, and only while the live
-  token is still the one that was written.
+- "Use" on a Claude row is answered by this server, not proxied, so a client that
+  goes away cannot cut the activation off with its outcome unknown. The route
+  watches for that close before its first await, because a close during an await
+  is not replayed. The swap, the
+  activation it sends to OpenCode and any way back run as one change, and the
+  usage guard and a new sign-in wait in the same queue. Limit failover does not:
+  it swaps here and activates the row itself.
+- When OpenCode refuses "Use", the previous login is swapped back, only while the
+  live token is still the one that was written.
+- A client that goes away during "Use" leaves both as they were. Before the write
+  (also while waiting for Claude's lock) nothing is written. After the write the
+  login is swapped back and nothing is activated. While OpenCode is taking the
+  account, both the login and the previously active row are put back. When the old
+  login cannot be put back, or OpenCode does not take the old row back, both end on
+  the new account, so the row and the login agree.
+- A client that goes away while "replace the live login" waits for the lock leaves
+  the unsaved login in place.
 
 ## Decisions
 
