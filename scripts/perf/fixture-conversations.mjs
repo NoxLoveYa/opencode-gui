@@ -827,6 +827,16 @@ const VERIFY_TURNS = [
     }],
     answer: "Starting the release from the branch you picked.\n",
   },
+  // A secret the agent asks for waits on the user's card.
+  {
+    id: "verify_secret_request",
+    prompt: "Ask me for the deploy key before releasing.",
+    steps: [{
+      text: "Asking for the key.",
+      calls: [cardCall("openchamber_secret", "secret.request", { label: "Deploy key", reason: "To publish the release." })],
+    }],
+    answer: "The release is published.\n",
+  },
   // A page the agent shows waits on the user's answer.
   {
     id: "verify_waiting_page",

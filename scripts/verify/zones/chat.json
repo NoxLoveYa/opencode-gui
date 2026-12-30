@@ -98,10 +98,10 @@
     {
       "id": "companion",
       "name": "Companion and Stage",
-      "sources": ["packages/ui/src/components/chat/mascot/", "packages/ui/src/components/chat/column/TranscriptCover.tsx", "packages/ui/src/hooks/useStageScene.ts", "packages/ui/src/hooks/useStageTranscript.ts", "packages/ui/src/components/layout/ChatPresenceSwitch.tsx", "packages/ui/src/hooks/useStagePieces.ts", "packages/ui/src/hooks/useMascotRoom.ts", "packages/ui/src/hooks/useMascotView.ts", "packages/ui/src/hooks/useMascotAct.ts", "packages/ui/src/lib/mascot/", "packages/ui/src/styles/mascot.css"],
+      "sources": ["packages/ui/src/components/chat/mascot/", "packages/ui/src/components/chat/column/TranscriptCover.tsx", "packages/ui/src/hooks/useStageScene.ts", "packages/ui/src/hooks/useStageTranscript.ts", "packages/ui/src/hooks/useStageGestures.ts", "packages/ui/src/components/layout/ChatPresenceSwitch.tsx", "packages/ui/src/hooks/useStagePieces.ts", "packages/ui/src/hooks/useMascotRoom.ts", "packages/ui/src/hooks/useMascotView.ts", "packages/ui/src/hooks/useMascotAct.ts", "packages/ui/src/lib/mascot/", "packages/ui/src/styles/mascot.css"],
       "what": "In Companion a character stands beside the transcript and says the short version. On Stage her scene fills the chat and the transcript slides over it on request. Switching keeps the chat as it is.",
       "reach": "The Classic, Companion and Stage switch in the chat's header, or its shortcut.",
-      "proof": "The character appears with the transcript unchanged, and is gone again in Classic. On Stage the transcript opens and closes. The draft survives every switch.",
+      "proof": "The character appears with the transcript unchanged, and is gone again in Classic. On Stage the transcript opens and closes, and a secret request, a failed turn's notice and the reply's actions can be pressed. The draft survives every switch.",
       "scenarios": [
         {
           "id": "switch-keeps-draft",
@@ -148,6 +148,87 @@
             {"do": "gone", "on": "chat.stage"},
             {"do": "see", "on": "chat.answer", "text": "relative to the real clock"},
             {"do": "editor", "equals": "Half a thought"}
+          ]
+        },
+        {
+          "id": "stage-secret",
+          "kind": "path",
+          "title": "Stage shows a secret request at once, in one place, and takes the answer there",
+          "steps": [
+            {"do": "settings", "values": {"chatPresence": "stage", "defaultMascot": "claude"}},
+            {"do": "session.create", "as": "s", "title": "Stage secret"},
+            {"do": "open", "session": "s"},
+            {"do": "session.send", "session": "s", "prompt": "Ask me for the deploy key before releasing.", "wait": false},
+            {"do": "see", "on": "chat.stageSecret", "count": 1},
+            {"do": "see", "on": "chat.stageCaption", "text": "secret request is waiting"},
+            {"do": "screenshot", "name": "stage-secret"},
+            {"do": "click", "on": "chat.stageBoardClose"},
+            {"do": "gone", "on": "chat.stageSecret"},
+            {"do": "click", "on": "sidebar.rowPendingRequest", "session": "s"},
+            {"do": "see", "on": "chat.stageSecret", "count": 1},
+            {"do": "click", "on": "chat.stageBoardClose"},
+            {"do": "click", "on": "chat.stageTranscript"},
+            {"do": "see", "on": "chat.secretCard", "count": 1},
+            {"do": "gone", "on": "chat.stageSecret"},
+            {"do": "screenshot", "name": "stage-secret-transcript"},
+            {"do": "click", "on": "chat.stageTranscriptClose"},
+            {"do": "click", "on": "chat.stageBoardReopen"},
+            {"do": "click", "on": "chat.stageSecretInput"},
+            {"do": "type", "text": "verify-deploy-key"},
+            {"do": "click", "on": "chat.stageSecretSave"},
+            {"do": "gone", "on": "chat.stageSecret"},
+            {"do": "session.idle", "session": "s", "timeout": 30}
+          ]
+        },
+        {
+          "id": "stage-reply-actions",
+          "kind": "path",
+          "title": "Stage's reply actions under her words can be clicked",
+          "steps": [
+            {"do": "settings", "values": {"chatPresence": "stage", "defaultMascot": "claude"}},
+            {"do": "session.create", "as": "s", "title": "Stage actions"},
+            {"do": "session.send", "session": "s", "prompt": "conversation-list.spec fails about once in ten runs on CI. Can you find out why?"},
+            {"do": "open", "session": "s"},
+            {"do": "see", "on": "chat.stage"},
+            {"do": "clipboard", "set": "not copied"},
+            {"do": "click", "on": "chat.stageReplyAction", "index": 0},
+            {"do": "clipboard", "contains": "relative to the real clock"}
+          ]
+        },
+        {
+          "id": "stage-failed-reply",
+          "kind": "break",
+          "title": "A provider that is down: Stage says a fixed line and keeps the provider's text on the board",
+          "steps": [
+            {"do": "settings", "values": {"chatPresence": "stage", "defaultMascot": "claude"}},
+            {"do": "session.create", "as": "s", "title": "Stage failed reply"},
+            {"do": "open", "session": "s"},
+            {"do": "session.send", "session": "s", "prompt": "This one fails", "model": "offline/no-answer", "wait": false},
+            {"do": "see", "on": "chat.stageBoard", "kind": "error", "text": "ECONNREFUSED", "timeout": 60},
+            {"do": "see", "on": "chat.stageCaption", "text": "ECONNREFUSED", "count": 0, "timeout": 1},
+            {"do": "screenshot", "name": "stage-failed-reply"}
+          ]
+        },
+        {
+          "id": "stage-error-notice",
+          "kind": "break",
+          "title": "A turn stopped before any reply shows its notice on Stage, and its button opens the diagnostics",
+          "steps": [
+            {"do": "file.write", "path": ".opencode/plugins/verify-context-error/index.js", "content": [
+              "export default { id: 'verify-context-error', async setup(ctx) {",
+              "  await ctx.session.hook('context', () => { throw new Error('') });",
+              "} };"
+            ]},
+            {"do": "folder.trust"},
+            {"do": "settings", "values": {"chatPresence": "stage", "defaultMascot": "claude"}},
+            {"do": "session.create", "as": "s", "title": "Stage error notice"},
+            {"do": "open", "session": "s"},
+            {"do": "session.send", "session": "s", "prompt": "This one fails", "wait": false},
+            {"do": "see", "on": "chat.stageNotice", "text": "OpenCode stopped this reply", "timeout": 30},
+            {"do": "screenshot", "name": "stage-error-notice"},
+            {"do": "click", "on": "chat.stageNoticeButton", "text": "Show diagnostic timeline", "dismissToasts": true},
+            {"do": "see", "on": "dialog"},
+            {"do": "screenshot", "name": "stage-error-notice-diagnostics"}
           ]
         }
       ]
