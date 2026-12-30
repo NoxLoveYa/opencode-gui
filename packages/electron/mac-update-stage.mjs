@@ -1,22 +1,15 @@
-// electron-updater's MacUpdater downloads an update and serves it to Squirrel.Mac from a loopback
-// proxy, but with autoInstallOnAppQuit off it asks Squirrel.Mac to fetch and verify it only inside
-// quitAndInstall(). Asking here, while the app runs as usual, lets a slow or rejected update cost
-// nothing: nothing is stopped until Squirrel.Mac reports the update ready.
 // external: https://github.com/electron-userland/electron-builder/blob/electron-updater%406.8.12/packages/electron-updater/src/MacUpdater.ts
-//
-// Staging commits to installing. Once Squirrel.Mac reports an update ready, its installer (ShipIt)
-// waits for this app to exit and installs then, however the app ends. Stage only what the user asked
-// to install.
+// With autoInstallOnAppQuit off, MacUpdater asks Squirrel.Mac to fetch the update only inside quitAndInstall().
 // external: https://github.com/Squirrel/Squirrel.Mac/blob/fffea30e4a339a7f7d69a3391314b72548d209bd/Squirrel/SQRLUpdater.m
+// A ready update starts ShipIt, which installs at the next exit, and one check runs at a time.
 
-export const MAC_UPDATE_STAGE_TIMEOUT_MS = 5 * 60_000;
+const MAC_UPDATE_STAGE_TIMEOUT_MS = 5 * 60_000;
 
 export const createMacUpdateStage = ({ nativeUpdater, log, timeoutMs = MAC_UPDATE_STAGE_TIMEOUT_MS }) => {
   let staged = null;
   let pending = null;
 
   const start = (version) => {
-    // A new check discards what Squirrel.Mac had staged before.
     staged = null;
     const answer = Promise.withResolvers();
     answer.promise.catch(() => {});
@@ -49,8 +42,6 @@ export const createMacUpdateStage = ({ nativeUpdater, log, timeoutMs = MAC_UPDAT
     return answer.promise;
   };
 
-  // Resolves once Squirrel.Mac can install `version`. A caller that gives up leaves the check
-  // running, because Squirrel.Mac runs one at a time: the next caller waits for the same answer.
   const stage = async (version) => {
     let expired = false;
     let timer;

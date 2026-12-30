@@ -188,7 +188,6 @@ export const tryInstallUpdateOnQuit = ({
     state.installingUpdate = true;
     const { version } = state.pendingUpdate;
     log.info(`[electron] installing downloaded update on quit version=${version}`);
-    // Squirrel.Mac may already be preparing this update, and it refuses a second check meanwhile.
     if (stageUpdate) stageUpdate(version).then(() => { if (!finished) handOff(); }).catch(fallback);
     else handOff();
     timer = setTimeout(() => fallback(null), fallbackMs);

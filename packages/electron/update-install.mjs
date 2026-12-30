@@ -7,8 +7,6 @@ const pause = () => new Promise((resume) => setTimeout(resume, HOLD_POLL_MS));
 
 const toError = (error) => error instanceof Error ? error : new Error(String(error));
 
-// Stops the backend and hands control to the platform installer. `staged` says Squirrel.Mac already
-// holds the verified update, so the app has to be gone within moments of the handoff.
 const handOffToInstaller = ({
   state,
   systemShutdown,
@@ -108,8 +106,6 @@ const handOffToInstaller = ({
   });
 });
 
-// Squirrel.Mac fetches and verifies the update while the app runs as usual. No quit or install flag
-// is set until it is ready, so a rejection or a long wait leaves the app as it was.
 const stageThenHandOff = async ({ stageUpdate, stillWanted, ...handoff }) => {
   const { state, systemShutdown, log } = handoff;
   try {
@@ -128,8 +124,6 @@ const stageThenHandOff = async ({ stageUpdate, stillWanted, ...handoff }) => {
   return handOffToInstaller({ ...handoff, staged: true });
 };
 
-// Resolves `false` when `stillWanted` held the restart back, `null` otherwise. `stageUpdate` exists
-// only where Squirrel.Mac installs; elsewhere the handoff starts at once and `stillWanted` is unused.
 export const installDownloadedDesktopUpdate = ({ stageUpdate, stillWanted, ...handoff }) => (
   stageUpdate
     ? stageThenHandOff({ stageUpdate, stillWanted, ...handoff })

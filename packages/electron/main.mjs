@@ -2909,7 +2909,6 @@ const readUpdateChannel = () => normalizeUpdateChannel(readSettingsRoot().deskto
 const isDesktopAutoUpdateEnabled = () => readAutoUpdateEnabled(readSettingsRoot);
 const backgroundTransfer = createUpdateTransfer({ state, emitToAllWindows });
 const maybeDownloadUpdateInBackground = () => {
-  // A new download would replace the feed macOS is preparing an update from; the next check retries.
   if (macUpdateStage?.isStaging()) return;
   void startBackgroundDesktopUpdateDownload({
     app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, onTransfer: backgroundTransfer.publish,

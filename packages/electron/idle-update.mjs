@@ -84,9 +84,6 @@ export const createIdleUpdateQueue = ({
     pollTimer = setTimer(() => later(() => checkIdle(current)), pollMs);
   };
 
-  // `install` may take a while before it restarts anything (macOS prepares the update first), so it
-  // calls `stillWanted` right before the restart. An idle install asks for idleness again and goes
-  // back to waiting when work started meanwhile; an asked-for restart asks about unsaved changes.
   const beginInstall = (idleRelease = null) => {
     if (!idleRelease) asked = true;
     if (installPromise) return installPromise;

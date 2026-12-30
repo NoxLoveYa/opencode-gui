@@ -93,7 +93,6 @@ export const assertUpdaterCapability = ({
   }
 };
 
-// Throws unless the downloaded update can be installed from where the app runs.
 export const assertDownloadedUpdateReady = ({ app, pendingUpdate }) => {
   assertUpdaterCapability({ packaged: app.isPackaged });
   if (!pendingUpdate?.downloaded) throw new Error('No downloaded update');
