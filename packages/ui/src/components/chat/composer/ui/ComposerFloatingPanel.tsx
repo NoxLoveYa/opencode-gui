@@ -1,8 +1,7 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 import { GlassPopupMotion } from './GlassPopupMotion';
-import { readFloatingPanelTailReserve } from '../state/composerInsetReaders';
-import { holdPanelClearance } from '../state/floatingPanelStack';
+import { holdPanelClearance, readPanelTailReserve } from '../state/floatingPanelStack';
 
 interface ComposerFloatingPanelProps {
     header: React.ReactNode;
@@ -24,7 +23,7 @@ export function ComposerFloatingPanel({ header, children, compact = false, role,
         const column = panel?.closest<HTMLElement>('[data-composer-bound]');
         if (!panel || !column) return;
         const held = holdPanelClearance(column);
-        let reserve = holdReserveRef.current ? readFloatingPanelTailReserve(column) : 0;
+        let reserve = holdReserveRef.current ? readPanelTailReserve(column) : 0;
         const update = () => {
             const gap = Number.parseFloat(getComputedStyle(panel).marginBottom) || 0;
             const clearance = Math.ceil(panel.getBoundingClientRect().height + gap);

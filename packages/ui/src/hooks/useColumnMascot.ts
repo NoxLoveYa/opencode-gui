@@ -1,17 +1,15 @@
 import React from 'react';
 import type { MascotId } from '@openchamber/mascots';
 
-import { useChatSurfaceMode } from '@/components/chat/useChatSurfaceMode';
 import { replyUiBlockProgram, mayHoldUiBlock } from '@/components/chat/uiBlocks/taggedBlocks';
 import { useLeadReplyBlocks } from '@/components/chat/uiBlocks/useLeadReplyBlocks';
 import { useOnDemandValue } from '@/hooks/useOnDemandComponent';
-import { useVoiceSeat } from '@/hooks/useVoiceSeat';
+import { canShareVoiceSeat, useVoiceSeat } from '@/hooks/useVoiceSeat';
+import { useWindowShown } from '@/hooks/useWindowShown';
 import { reportReadingFailed, usePlayMessageTTS } from '@/hooks/useMessageTTS';
-import { useDeviceInfo } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { isLeadProjection } from '@/lib/leadConversation';
 import { mascotLines } from '@/lib/mascot/lines';
-import { mascotModesAvailable } from '@/lib/mascot/presence';
 import { createReadingVoice, readingAudio } from '@/lib/mascot/readingVoice';
 import { resolveMascot } from '@/lib/mascot/resolveMascot';
 import type { UiBlockReader } from '@/lib/mascot/scene';
@@ -27,10 +25,10 @@ import type { VoicePublications } from '@/lib/voice/conversationSpeech';
 import { unlockSpeechAudio } from '@/lib/voice/speechOutput';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests';
 import { useSessionPartsForMessages, useSessionSelector } from '@/sync/sync-context';
 
-interface ColumnMascotInput {
-    pinned: boolean;
+export interface ColumnMascotInput {
     visible: boolean;
     sessionId: string | null;
     directory: string | undefined;
@@ -53,6 +51,11 @@ interface ColumnMascot {
 }
 
 const NO_IDS: readonly string[] = [];
+
+const useWaitingCards = (sessionId: string | null) => {
+    const pages = useGlobalBlockingRequestsStore((state) => sessionId ? state.bySession.get(sessionId)?.pages : undefined);
+    return React.useMemo(() => pages?.filter((page) => !page.id.startsWith('workflow:')), [pages]);
+};
 
 const loadBlockQuestions = async () => {
     const { parseUiBlock, blockQuestions, buttonCardTitles } = await import('@/components/chat/uiBlocks/catalog');
@@ -91,12 +94,9 @@ const useVoiceUnlock = (wanted: boolean): boolean => {
 };
 
 export const useColumnMascot = ({
-    pinned, visible, sessionId, directory, ready, records, streamingMessageId, published, status, working, permissions, forms,
+    visible, sessionId, directory, ready, records, streamingMessageId, published, status, working, permissions, forms,
 }: ColumnMascotInput): ColumnMascot => {
     const { t } = useI18n();
-    const { isMobile } = useDeviceInfo();
-    const miniChat = useChatSurfaceMode() === 'mini-chat';
-    const classicOnly = pinned || miniChat || isMobile || !mascotModesAvailable();
     const preferred = useUIStore((state) => state.chatPresence);
     const defaultMascot = useUIStore((state) => state.defaultMascot);
     const voiceWanted = useUIStore((state) => state.mascotVoice);
@@ -105,9 +105,10 @@ export const useColumnMascot = ({
     const conversing = useConversationOwner((state) => state.owner !== null);
     const subagent = useSessionSelector(sessionId, directory, (session) => Boolean(session?.parentID));
 
-    const mascot = classicOnly || preferred === 'classic' ? null : resolveMascot(providerId, modelId, defaultMascot);
+    const mascot = preferred === 'classic' ? null : resolveMascot(providerId, modelId, defaultMascot);
     const presence: ChatPresence = mascot ? preferred : 'classic';
-    const sceneKey = mascot && visible ? sessionId : null;
+    const windowShown = useWindowShown();
+    const sceneKey = mascot && visible && windowShown ? sessionId : null;
     const director = React.useMemo(() => sceneKey ? createSceneDirector() : null, [sceneKey]);
 
     const liveIds = React.useMemo(
@@ -127,12 +128,13 @@ export const useColumnMascot = ({
     const blocks = useUiBlockReader(holdsBlocks, directory);
     const quiet = subagent && presence !== 'stage';
     const lines = React.useMemo(() => mascotLines(t, presence === 'stage'), [t, presence]);
+    const waiting = useWaitingCards(director ? sessionId : null);
 
     const scene = React.useMemo(
         () => director && ready
-            ? director({ records: live, published, status, working, permissions, forms, quiet, lines, blocks })
+            ? director({ records: live, published, status, working, permissions, forms, waiting, quiet, lines, blocks })
             : EMPTY_SCENE,
-        [director, ready, live, published, status, working, permissions, forms, quiet, lines, blocks],
+        [director, ready, live, published, status, working, permissions, forms, waiting, quiet, lines, blocks],
     );
 
     const play = usePlayMessageTTS();
@@ -150,15 +152,15 @@ export const useColumnMascot = ({
     ));
 
     const unlocked = useVoiceUnlock(voiceWanted && director !== null);
-    const voiced = director !== null && voiceWanted && !conversing;
-    const seated = useVoiceSeat(voiced && unlocked && !subagent ? sceneKey : null);
+    const speaks = director !== null && voiceWanted && unlocked && !subagent && !conversing && canShareVoiceSeat();
+    const seated = useVoiceSeat(speaks ? sceneKey : null);
 
     React.useLayoutEffect(() => () => player.reset(), [player, director]);
     React.useLayoutEffect(() => {
-        if (!voiced) return;
-        useMascotVoiceOwner.setState({ readsReplies: true });
-        return () => useMascotVoiceOwner.setState({ readsReplies: false });
-    }, [voiced]);
+        if (!speaks) return;
+        useMascotVoiceOwner.setState({ readsSession: sceneKey });
+        return () => useMascotVoiceOwner.setState({ readsSession: null });
+    }, [speaks, sceneKey]);
     React.useEffect(() => {
         player.setVoice(seated ? voice : null);
     }, [player, voice, seated]);

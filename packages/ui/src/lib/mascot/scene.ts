@@ -7,7 +7,7 @@ import type { VoicePublications } from '@/lib/voice/conversationSpeech';
 
 import { permissionLine, type MascotLines } from './lines';
 import { createReplyReader, type ReplyScript } from './replyScript';
-import { beatChunks, redactSpoken, splitSentences } from './speechText';
+import { beatChunks, hideSecrets, showHidden, splitSentences } from './speechText';
 import {
     currentTurn, latestText, shownCards, turnFailure, turnUsedTools,
     type ShownCard, type Turn, type TurnFailure, type TurnText,
@@ -34,6 +34,7 @@ export interface SceneInput {
     working: boolean;
     permissions: readonly PermissionRequest[];
     forms: readonly FormRequest[];
+    waiting?: readonly { id: string }[];
     quiet: boolean;
     lines: MascotLines;
     blocks?: UiBlockReader;
@@ -43,10 +44,10 @@ export interface SceneInput {
 const askedBeats = (
     idPrefix: string, messageId: string | null, questions: readonly string[], boardId?: string,
 ): MascotBeat[] => questions
-    .flatMap((question) => splitSentences(redactSpoken(question), true))
+    .flatMap((question) => splitSentences(hideSecrets(question), true))
     .flatMap((sentence) => beatChunks(sentence.text))
     .slice(0, ASKED_BEATS)
-    .map((text, index) => ({ id: `${idPrefix}:${index}`, messageId, text, act: 'ask', boardId }));
+    .map((text, index) => ({ id: `${idPrefix}:${index}`, messageId, text: showHidden(text), act: 'ask', boardId }));
 
 const formQuestions = (form: FormRequest): string[] => {
     if (form.metadata?.kind !== 'question') return [form.title];
@@ -64,28 +65,16 @@ const requestBeats = ({ forms, permissions, lines }: SceneInput): MascotBeat[] =
     return beats;
 };
 
-const firstSentence = (message: string): string => {
-    const prose = redactSpoken(message.split('{')[0]);
-    const [sentence] = splitSentences(prose, true);
-    return sentence ? beatChunks(sentence.text)[0] : '';
-};
-
 const troubleItem = (key: string, title: string, detail: string): MascotBoardItem[] => {
     const text = detail.trim();
-    if (!text || text === firstSentence(text)) return [];
-    return [{ id: `trouble:${key}`, messageId: key, kind: 'error', title, markdown: text }];
-};
-
-const troubleBeat = (id: string, line: string, detail: string, boardId?: string): MascotBeat => {
-    const sentence = firstSentence(detail);
-    return { id, messageId: null, text: sentence ? `${line} ${sentence}` : line, act: 'worry', boardId };
+    return text ? [{ id: `trouble:${key}`, messageId: key, kind: 'error', title, markdown: text }] : [];
 };
 
 const stateOf = (input: SceneInput, turn: Turn, failure: TurnFailure | null): MascotTold => {
     const { status, lines } = input;
     const trouble = (id: string, line: string, detail: string): MascotTold => {
         const board = troubleItem(turn.key, line, detail);
-        return { beats: [troubleBeat(id, line, detail, board[0]?.id)], board };
+        return { beats: [{ id, messageId: null, text: line, act: 'worry', boardId: board[0]?.id }], board };
     };
     if (status.type === 'retry') return trouble(`retry:${turn.key}:${status.message}`, lines.retry, status.message);
     if (!failure) return NOTHING_TOLD;
@@ -95,8 +84,15 @@ const stateOf = (input: SceneInput, turn: Turn, failure: TurnFailure | null): Ma
     return trouble(`error:${turn.key}`, lines.error, failure.detail);
 };
 
-const cardItem = ({ messageId, part, title, waiting }: ShownCard): MascotBoardItem =>
-    ({ id: `page:${part.callID}`, messageId, kind: 'page', title, markdown: '', asks: waiting });
+const cardItem = ({ messageId, part, title, waiting }: ShownCard, waits: boolean): MascotBoardItem =>
+    ({ id: `page:${part.callID}`, messageId, kind: 'page', title, markdown: '', asks: waiting || waits, waits });
+
+const cardBeats = (card: ShownCard, lines: MascotLines): MascotBeat[] => {
+    const id = `page:${card.part.callID}`;
+    return card.secret
+        ? [{ id: `${id}:0`, messageId: null, text: lines.secret, act: 'ask', boardId: id }]
+        : askedBeats(id, null, [card.title], id);
+};
 
 const workingMood = ({ records }: Turn): MascotMood => {
     const last = records.filter((record) => record.info.role === 'assistant').at(-1);
@@ -158,7 +154,9 @@ export const buildScene = (input: SceneInput): MascotScene => {
     const turn = currentTurn(input.records);
     const reply = latestText(turn, input.published);
     const cards = shownCards(turn);
-    const pages = cards.filter((card) => card.waiting);
+    const held = new Set(input.waiting?.map(({ id }) => id));
+    const waits = (card: ShownCard) => held.has(card.part.callID);
+    const pages = cards.filter((card) => waits(card) || (card.waiting && !card.secret));
     const blocked = input.permissions.length > 0 || input.forms.length > 0;
     const failure = input.working || blocked ? null : turnFailure(turn);
     const settled = input.working ? workingMood(turn) : null;
@@ -166,7 +164,7 @@ export const buildScene = (input: SceneInput): MascotScene => {
     const state = stateOf(input, turn, failure);
     const beats = [
         ...told.beats,
-        ...pages.flatMap((page) => askedBeats(`page:${page.part.callID}`, null, [page.title], cardItem(page).id)),
+        ...pages.flatMap((page) => cardBeats(page, input.lines)),
         ...requestBeats(input),
         ...state.beats,
     ];
@@ -181,5 +179,6 @@ export const buildScene = (input: SceneInput): MascotScene => {
             : input.status.type === 'retry' ? 'error'
                 : settled ?? idleMood();
 
-    return { mood, beats: input.quiet ? [] : beats, board: [...told.board, ...cards.map(cardItem), ...state.board] };
+    const shown = cards.map((card) => cardItem(card, waits(card)));
+    return { mood, beats: input.quiet ? [] : beats, board: [...told.board, ...shown, ...state.board] };
 };

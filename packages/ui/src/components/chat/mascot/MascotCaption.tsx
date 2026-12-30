@@ -66,10 +66,7 @@ const CaptionDots: React.FC<{ beats: readonly MascotBeat[]; beat: MascotBeat; on
 const CaptionWords: React.FC<{ speech: SpeechSnapshot; beat: MascotBeat }> = ({ speech: { words, word, playing }, beat }) => (
     <p dir="auto" aria-live="polite" aria-atomic="true" className="mascot-caption__text select-text text-pretty text-foreground">
         {words.map((item, at) => (
-            <React.Fragment key={item.start}>
-                {at > 0 ? ' ' : null}
-                <span data-yet={playing && at > word ? '' : undefined}>{beat.text.slice(item.start, item.end)}</span>
-            </React.Fragment>
+            <span key={item.start} data-yet={playing && at > word ? '' : undefined}>{beat.text.slice(item.start, item.end)}</span>
         ))}
     </p>
 );

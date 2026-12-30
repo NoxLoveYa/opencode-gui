@@ -11,6 +11,7 @@ export const useColumnAutoReadAloud = ({
     conversation,
     pinned,
     currentSessionKey,
+    currentSessionId,
     ready,
     sessionIsWorking,
     sessionStatusType,
@@ -20,6 +21,7 @@ export const useColumnAutoReadAloud = ({
     conversation?: Conversation | null;
     pinned: boolean;
     currentSessionKey: string | null;
+    currentSessionId: string | null;
     ready: boolean;
     sessionIsWorking: boolean;
     sessionStatusType: string | undefined;
@@ -32,7 +34,7 @@ export const useColumnAutoReadAloud = ({
     );
     const autoReadAloudEnabled = useConfigStore((state) => state.autoReadAloudEnabled);
     const { play: playAutoReadAloud } = useMessageTTS(latestCompletedReply?.messageId);
-    const mascotReadsReplies = useMascotVoiceOwner((state) => state.readsReplies);
+    const mascotReadsReplies = useMascotVoiceOwner((state) => currentSessionId !== null && state.readsSession === currentSessionId);
     const sessionIsActive = sessionIsWorking
         || sessionStatusType === 'busy'
         || sessionStatusType === 'retry';

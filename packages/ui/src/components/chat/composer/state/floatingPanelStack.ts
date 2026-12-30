@@ -1,4 +1,9 @@
-import { publishFloatingPanelClearance, withdrawFloatingPanelClearance, type FloatingPanelClearance } from './composerInsetReaders';
+import {
+    publishFloatingPanelClearance,
+    readFloatingPanelTailReserve,
+    withdrawFloatingPanelClearance,
+    type FloatingPanelClearance,
+} from './composerInsetReaders';
 
 interface ColumnPanels {
     stack: FloatingPanelClearance[];
@@ -52,6 +57,9 @@ export const holdPanelClearance = (column: HTMLElement): HeldClearance => {
         },
     };
 };
+
+export const readPanelTailReserve = (column: HTMLElement): number =>
+    Math.max(0, readFloatingPanelTailReserve(column) - (columns.get(column)?.dock ?? 0));
 
 export const holdDockClearance = (column: HTMLElement, height: number): (() => void) => {
     const panels = panelsOf(column);

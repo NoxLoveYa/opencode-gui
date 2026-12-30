@@ -24,11 +24,15 @@ export interface LocalTTSSpeakOptions {
     onError?: (error: string) => void;
 }
 
+export interface LocalTTSPrepareOptions extends LocalTTSSpeakOptions {
+    signal?: AbortSignal;
+}
+
 export interface UseLocalTTSReturn {
     isPlaying: boolean;
     error: string | null;
     speak: (text: string, options?: LocalTTSSpeakOptions) => Promise<void>;
-    prepare: (text: string, options?: LocalTTSSpeakOptions) => void;
+    prepare: (text: string, options?: LocalTTSPrepareOptions) => void;
     stop: () => void;
     unlockAudio: () => void;
 }
@@ -96,6 +100,12 @@ interface PlaybackSession {
     abort: AbortController;
 }
 
+interface PreparedAudio {
+    body: string;
+    audio: Promise<ArrayBuffer>;
+    abort: AbortController;
+}
+
 const synthesisBody = (chunk: string, text: string, options?: LocalTTSSpeakOptions): string => JSON.stringify({
     text: chunk,
     model: options?.model,
@@ -127,17 +137,30 @@ export function useLocalTTS(): UseLocalTTSReturn {
 
     const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
     const sessionRef = useRef<PlaybackSession | null>(null);
-    const preparedRef = useRef<{ body: string; audio: Promise<ArrayBuffer> } | null>(null);
+    const preparedRef = useRef<PreparedAudio | null>(null);
 
-    const prepare = useCallback((text: string, options?: LocalTTSSpeakOptions) => {
-        const [first] = splitTextForSynthesis(text);
-        if (!first) return;
-        const body = synthesisBody(first, text, options);
-        if (preparedRef.current?.body === body) return;
-        const audio = synthesize(body);
-        void audio.catch(() => {});
-        preparedRef.current = { body, audio };
+    const discardPrepared = useCallback(() => {
+        preparedRef.current?.abort.abort();
+        preparedRef.current = null;
     }, []);
+
+    const prepare = useCallback((text: string, options?: LocalTTSPrepareOptions) => {
+        const [first] = splitTextForSynthesis(text);
+        if (!first || options?.signal?.aborted) return;
+        const body = synthesisBody(first, text, options);
+        let prepared = preparedRef.current;
+        if (prepared?.body !== body) {
+            discardPrepared();
+            const abort = new AbortController();
+            prepared = { body, audio: synthesize(body, abort.signal), abort };
+            void prepared.audio.catch(() => {});
+            preparedRef.current = prepared;
+        }
+        const own = prepared;
+        options?.signal?.addEventListener('abort', () => {
+            if (preparedRef.current === own) discardPrepared();
+        }, { once: true });
+    }, [discardPrepared]);
 
     const unlockAudio = useCallback(() => {
         try {
@@ -193,7 +216,11 @@ export function useLocalTTS(): UseLocalTTSReturn {
             const ready = preparedRef.current;
             if (ready?.body !== body) return synthesize(body, session.abort.signal);
             preparedRef.current = null;
-            return ready.audio.catch(() => synthesize(body, session.abort.signal));
+            session.abort.signal.addEventListener('abort', () => ready.abort.abort(), { once: true });
+            return ready.audio.catch((error) => {
+                if (session.abort.signal.aborted) throw error;
+                return synthesize(body, session.abort.signal);
+            });
         };
 
         const playBuffer = async (arrayBuffer: ArrayBuffer, span: ClipSpan): Promise<void> => {
@@ -267,8 +294,9 @@ export function useLocalTTS(): UseLocalTTSReturn {
     useEffect(() => {
         return () => {
             stop();
+            discardPrepared();
         };
-    }, [stop]);
+    }, [stop, discardPrepared]);
 
     return {
         isPlaying,

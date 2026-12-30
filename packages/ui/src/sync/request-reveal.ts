@@ -23,11 +23,22 @@ export const subscribeRequestReveal = (listener: () => void) => {
 let pendingPageSessionID: string | null = null
 let pendingPageID: string | null = null
 
+type AskedPageReveal = { sessionID: string; pageID: string | null; serial: number }
+
+let askedPage: AskedPageReveal | null = null
+
 export const revealWaitingPage = (sessionID: string, pageID?: string): void => {
   pendingPageSessionID = sessionID
   pendingPageID = pageID ?? null
+  askedPage = { sessionID, pageID: pendingPageID, serial: (askedPage?.serial ?? 0) + 1 }
   notify()
 }
+
+const getAskedPage = () => askedPage
+
+export const useAskedPageReveal = (): AskedPageReveal | null => (
+  React.useSyncExternalStore(subscribeRequestReveal, getAskedPage, getAskedPage)
+)
 
 export const pendingWaitingPageID = (): string | null => pendingPageID
 

@@ -149,3 +149,43 @@ describe('useLocalTTS cancellation', () => {
         });
     }
 });
+
+test('prepared audio is cancelled when it is replaced, given up or left behind, and not once playback has it', async () => {
+    const signals: AbortSignal[] = [];
+    fetchChunk = (init) => {
+        const own = init?.signal;
+        if (!own) throw new Error('a synthesis request without a signal cannot be cancelled');
+        signals.push(own);
+        const cancelled = () => new DOMException('Cancelled', 'AbortError');
+        if (own.aborted) return Promise.reject(cancelled());
+        return new Promise<Response>((_resolve, reject) => {
+            own.addEventListener('abort', () => reject(cancelled()), { once: true });
+        });
+    };
+    const aborted = () => signals.map((item) => item.aborted);
+
+    act(() => tts.prepare('First line.'));
+    act(() => tts.prepare('Second line.'));
+    expect(aborted()).toEqual([true, false]);
+
+    const retired = new AbortController();
+    act(() => tts.prepare('Third line.', { signal: retired.signal }));
+    act(() => retired.abort());
+    expect(aborted()).toEqual([true, true, true]);
+
+    const handedOver = new AbortController();
+    act(() => tts.prepare('Fourth line.', { signal: handedOver.signal }));
+    let playing: Promise<void> | undefined;
+    act(() => { playing = tts.speak('Fourth line.'); });
+    act(() => handedOver.abort());
+    expect(signals).toHaveLength(4);
+    expect(signals[3].aborted).toBe(false);
+    act(() => tts.stop());
+    expect(signals[3].aborted).toBe(true);
+    await act(async () => { await playing; });
+    expect(signals).toHaveLength(4);
+
+    act(() => tts.prepare('Fifth line.'));
+    act(() => root.unmount());
+    expect(signals[4].aborted).toBe(true);
+});

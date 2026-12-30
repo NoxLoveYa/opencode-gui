@@ -23,7 +23,11 @@ type PlayReading = (key: string, text: string, options?: PlayMessageTTSOptions, 
 
 export const createReadingVoice = (play: PlayReading, reportFailure: (error: string) => void): SpeechVoice => ({
     busy: otherReading,
-    prepare: (beat) => void play(`${KEY_PREFIX}${beat.id}`, beat.text, { summarize: false, prepareOnly: true }),
+    prepare: (beat) => {
+        const retired = new AbortController();
+        void play(`${KEY_PREFIX}${beat.id}`, beat.text, { summarize: false, prepareOnly: true, signal: retired.signal });
+        return () => retired.abort();
+    },
     speak: (beat, events) => {
         const key = `${KEY_PREFIX}${beat.id}`;
         let settled = false;

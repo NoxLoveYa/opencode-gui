@@ -1,7 +1,36 @@
 const BEAT_WORDS = 30;
 
-const sentenceSegmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
-const wordSegmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
+type Granularity = 'sentence' | 'word';
+
+interface Segment {
+    segment: string;
+    index: number;
+    isWordLike?: boolean;
+}
+
+const segmenters = new Map<Granularity, Intl.Segmenter>();
+
+const WIDE_LETTER = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]`;
+const SPACED_LETTERS = String.raw`(?:(?!${WIDE_LETTER})[\p{L}\p{M}\p{N}_])+`;
+const FALLBACK = {
+    sentence: /.*?(?:[.!?\u2026]+["'\u201d\u2019\u00bb)\]]*(?=\s|$)|[\u3002\uff01\uff1f\uff61]+["'\u201d\u2019\u300d\u300f\uff09)\]]*|\n|$)\s*/gsu,
+    word: new RegExp(String.raw`${SPACED_LETTERS}(?:['\u2019.](?=[\p{L}\p{N}])${SPACED_LETTERS})*|${WIDE_LETTER}|\s+|[^]`, 'gu'),
+} satisfies Record<Granularity, RegExp>;
+const WORD_LIKE = /^[\p{L}\p{N}]/u;
+
+const segmentsOf = (text: string, granularity: Granularity): Segment[] => {
+    if (!Intl.Segmenter) {
+        return Array.from(text.matchAll(FALLBACK[granularity]), (match) => ({
+            segment: match[0], index: match.index, isWordLike: WORD_LIKE.test(match[0]),
+        })).filter((piece) => piece.segment !== '');
+    }
+    let segmenter = segmenters.get(granularity);
+    if (!segmenter) {
+        segmenter = new Intl.Segmenter(undefined, { granularity });
+        segmenters.set(granularity, segmenter);
+    }
+    return Array.from(segmenter.segment(text));
+};
 
 const CLOSED_FULL_WIDTH = /[。！？｡][」』）】"'”’]*\s*$/u;
 const CLAUSE_END = /[,;:、，；：،؛—]\s*$/u;
@@ -15,7 +44,7 @@ interface SentencePiece {
 }
 
 export const splitSentences = (text: string, textComplete: boolean): SentencePiece[] => {
-    const segments = Array.from(sentenceSegmenter.segment(text), ({ segment }) => segment);
+    const segments = segmentsOf(text, 'sentence').map(({ segment }) => segment);
     return segments.flatMap((segment, index) => {
         const value = segment.trim();
         if (!value) return [];
@@ -26,12 +55,12 @@ export const splitSentences = (text: string, textComplete: boolean): SentencePie
 
 export const countWords = (text: string): number => {
     let count = 0;
-    for (const piece of wordSegmenter.segment(text)) if (piece.isWordLike) count += 1;
+    for (const piece of segmentsOf(text, 'word')) if (piece.isWordLike) count += 1;
     return count;
 };
 
 export const beatChunks = (sentence: string, limit = BEAT_WORDS): string[] => {
-    const pieces = Array.from(wordSegmenter.segment(sentence));
+    const pieces = segmentsOf(sentence, 'word');
     const chunks: string[] = [];
     let start = 0;
     let words = 0;
@@ -66,7 +95,7 @@ const STOP_MS = 330;
 
 export const captionWords = (text: string): CaptionWord[] => {
     const starts: number[] = [];
-    for (const piece of wordSegmenter.segment(text)) if (piece.isWordLike) starts.push(piece.index);
+    for (const piece of segmentsOf(text, 'word')) if (piece.isWordLike) starts.push(piece.index);
     if (starts.length === 0) starts.push(0);
     starts[0] = 0;
     return starts.map((start, index) => {
@@ -83,18 +112,61 @@ export const captionWords = (text: string): CaptionWord[] => {
     });
 };
 
-const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
-    [/\b(?:https?|wss?|ssh|git|postgres(?:ql)?|mongodb(?:\+srv)?|redis):\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?。！？]/gi, '…'],
-    [/(?<![\w.])(?:localhost(?=:\d)|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?(?![\w.]*\d)/gi, '…'],
-    [/\bBearer\s+[\w.~+/=-]{8,}/gi, '…'],
-    [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '…'],
-    [/\b(?:sk|pk|rk|ghp|gho|ghu|ghs|github_pat|glpat|xox[abprs]|npm|hf)[-_][A-Za-z0-9_*-]{6,}/g, '…'],
-    [/\b(?:AKIA|ASIA|AIza)[A-Za-z0-9_-]{8,}/g, '…'],
-    [/((?:password|passwd|secret|token|api[_ -]?key)["']?\s*[=:]\s*["']?)[^\s"',;]+/gi, '$1…'],
-    [/(?<![\w-])(?=(?:[\w+=-]*\d){4})(?=[\w+=-]*[A-Za-z])[\w+=-]{32,}/g, '…'],
+const HIDDEN = '\uE000';
+
+const OPENERS = new Map([[')', '('], [']', '['], ['}', '{']]);
+const TRAILING = /[.,;:!?\u2026'"`\u2019\u201d\u00bb>]/u;
+
+const occurrences = (text: string, character: string): number => text.split(character).length - 1;
+
+const hide = (span: string): string => {
+    let end = span.length;
+    while (end > 0) {
+        const last = span[end - 1];
+        const opener = OPENERS.get(last);
+        const part = span.slice(0, end);
+        const around = opener ? occurrences(part, last) > occurrences(part, opener) : TRAILING.test(last);
+        if (!around) break;
+        end -= 1;
+    }
+    return end === 0 ? span : `${HIDDEN}${span.slice(end)}`;
+};
+
+const SECRET_NAME = String.raw`(?:(?:pass(?:word|wd|phrase|code)|pwd|secret|token(?!s\b)|credential|api[_ -]?key|access[_ -]?key|private[_ -]?key)s?(?:[_-]?(?:key|id|value))?`
+    + String.raw`|contrase\u00f1a|mot de passe|passwort|kennwort|wachtwoord|senha|has\u0142o|\u043f\u0430\u0440\u043e\u043b\u044c|\u5bc6\u7801|\u5bc6\u78bc|\u30d1\u30b9\u30ef\u30fc\u30c9|\ube44\ubc00\ubc88\ud638)`;
+const QUOTED = [
+    String.raw`"(?:\\.|[^"\\\n])*"?`, String.raw`'(?:\\.|[^'\\\n])*'?`, '`[^`\\n]*`?',
+    '\u201c[^\u201d\\n]*\u201d?', '\u2018[^\u2019\\n]*\u2019?', '\u00ab[^\u00bb\\n]*\u00bb?', '\u201e[^\u201c\u201d\\n]*[\u201c\u201d]?',
+    '\u300c[^\u300d\\n]*\u300d?', '\u300e[^\u300f\\n]*\u300f?',
+].join('|');
+const OPENING_QUOTE = '["\'`\u201c\u2018\u00ab\u201e\u300c\u300e]';
+const BEFORE_QUOTE = String.raw`(?:[^\n"'\x60\u201c\u2018\u00ab\u201e\u300c\u300e.!?\u3002\uff01\uff1f]|[.!?](?!\s)|["'\x60](?=\s*[=:\uff1a])){0,60}?`;
+const QUOTE_FOLLOWS = String.raw`(?<=[\s=:\uff1a(\[{,\p{Script=Han}\p{Script=Hiragana}\p{Script=Hangul}])`;
+
+const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, (match: string, ...groups: string[]) => string]> = [
+    [/\b[a-z][a-z0-9+.-]*:\/\/[^\s<>\u3002\uff01\uff1f\uff0c\u3001\uff1b\uff1a\uff08\uff09\u3010\u3011\u300c\u300d\u300e\u300f\u300a\u300b]+/gi, hide],
+    [/\bwww\.[^\s<>\u3002\uff0c\u3001]+/gi, hide],
+    [/(?<![\w.+-])[\w.+-]+:[^\s@/:]+@[\w-]+(?:\.[\w-]+)+[^\s<>]*/g, hide],
+    [/(?<![\w.])(?:localhost(?=:\d)|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?(?![\w.]*\d)/gi, () => HIDDEN],
+    [/\b(?:Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, hide],
+    [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, () => HIDDEN],
+    [/\b(?:sk|pk|rk|ghp|gho|ghu|ghs|github_pat|glpat|xox[abprs]|npm|hf)[-_][A-Za-z0-9_*-]{6,}/g, () => HIDDEN],
+    [/\b(?:AKIA|ASIA|AIza)[A-Za-z0-9_-]{8,}/g, () => HIDDEN],
+    [new RegExp(String.raw`(${SECRET_NAME}${BEFORE_QUOTE})${QUOTE_FOLLOWS}(${QUOTED})`, 'giu'),
+        (_match, before, quoted) => `${before}${quoted[0]}${HIDDEN}${quoted.length > 1 && /["'`\u201d\u2019\u00bb\u201c\u300d\u300f]$/u.test(quoted) ? quoted.at(-1) : ''}`],
+    [new RegExp(String.raw`(${SECRET_NAME}["'\x60]?\s*[=:\uff1a]\s*|--?(?:password|passwd|token|secret|api-?key)[ =]+)(?!${OPENING_QUOTE})([^\s\ue000]+)`, 'giu'),
+        (_match, before, value) => `${before}${hide(value)}`],
+    [new RegExp(String.raw`(${SECRET_NAME}\s+(?:is|was|are)\s+)(?!${OPENING_QUOTE})((?=\S*[\d!@#$%^&*=+~])[^\s\ue000]+)`, 'giu'),
+        (_match, before, value) => `${before}${hide(value)}`],
+    [/(?<![\w-])(?=(?:[\w+=-]*\d){4})(?=[\w+=-]*[A-Za-z])[\w+=-]{32,}/g, () => HIDDEN],
 ];
 
-export const redactSpoken = (text: string): string => SECRET_PATTERNS
-    .reduce((result, [pattern, replacement]) => result.replace(pattern, replacement), text)
+export const hideSecrets = (text: string): string => SECRET_PATTERNS
+    .reduce((result, [pattern, replacement]) => result.replace(pattern, replacement), text);
+
+export const showHidden = (text: string): string => text
+    .replaceAll(HIDDEN, '\u2026')
     .replace(/[^\S\n]{2,}/g, ' ')
     .trim();
+
+export const redactSpoken = (text: string): string => showHidden(hideSecrets(text));

@@ -2,7 +2,7 @@ import type { Code, List, Paragraph, PhrasingContent, RootContent } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown';
 
 import type { MascotBoardItem } from './types';
-import { beatChunks, countWords, redactSpoken, splitSentences } from './speechText';
+import { beatChunks, countWords, hideSecrets, redactSpoken, showHidden, splitSentences } from './speechText';
 
 const SPOKEN_LINES = 6;
 const SHORT_LIST_ITEMS = 3;
@@ -34,7 +34,7 @@ interface ReplyScriptOptions {
 
 const phraseText = (nodes: PhrasingContent[]): string => nodes.map((node) => {
     if (node.type === 'text') return node.value.replace(/\*\*|`|~~/g, '');
-    if (node.type === 'inlineCode') return node.value;
+    if (node.type === 'inlineCode') return `\`${node.value.replaceAll('`', '')}\``;
     if (node.type === 'break') return ' ';
     return 'children' in node ? phraseText(node.children) : '';
 }).join('');
@@ -87,7 +87,7 @@ const readBlocks = (
 
     const say = (text: string) => {
         for (const chunk of beatChunks(text)) {
-            const spoken = redactSpoken(chunk);
+            const spoken = showHidden(chunk.replaceAll('`', ''));
             if (!spoken) continue;
             if (script.lines.length >= SPOKEN_LINES) {
                 script.more = true;
@@ -107,7 +107,7 @@ const readBlocks = (
     };
 
     const sayProse = (text: string, sealed: boolean) => {
-        for (const sentence of splitSentences(text, sealed)) if (sentence.complete) say(sentence.text);
+        for (const sentence of splitSentences(hideSecrets(text), sealed)) if (sentence.complete) say(sentence.text);
     };
 
     const paragraph = (node: Paragraph, source: string, sealed: boolean) => {
@@ -158,7 +158,7 @@ const readBlocks = (
 
     const block = (node: RootContent, last: boolean) => {
         if (node.type === 'heading') {
-            section = redactSpoken(plainText(node.children));
+            section = redactSpoken(plainText(node.children)).replaceAll('`', '');
             heading = section;
         } else if (node.type === 'paragraph') {
             const after = markdown.slice(node.position?.end.offset ?? markdown.length);

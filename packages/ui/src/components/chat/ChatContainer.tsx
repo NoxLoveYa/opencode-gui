@@ -21,9 +21,9 @@ import { SEMANTIC_TYPOGRAPHY, VSCODE_TYPOGRAPHY, getChatLineHeightStyle, getScal
 import { ChatSearchBar } from './search/ChatSearchBar';
 import { WorkStatusPanel } from './work-status/WorkStatusPanel';
 import { TimelineDialog } from './TimelineDialog';
-import { MascotColumn } from './mascot/MascotColumn';
+import { MascotSlot } from './mascot/MascotSlot';
 import { TranscriptCover } from './column/TranscriptCover';
-import { useRevealingController, useRevealingScroll, useStageGestures, useStageTranscript } from '@/hooks/useStageTranscript';
+import { useRevealingController, useRevealingScroll, useStageTranscript } from '@/hooks/useStageTranscript';
 import { FormDockModeContext, resolveFormDockMode, resolveFormsInChat } from './formsInChat';
 import { ChatColumnProviders } from './column/ChatColumnProviders';
 import { ChatViewport } from './column/ChatViewport';
@@ -168,6 +168,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
         conversation,
         pinned: pinned || Boolean(owner && !conversation),
         currentSessionKey,
+        currentSessionId,
         ready: hasRenderableSessionSnapshot && sessionMessageLoadState.status === 'ready',
         sessionIsWorking,
         sessionStatusType: sessionStatusForCurrent.type,
@@ -340,9 +341,6 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
         scrollRef,
     });
     const previousTurn = () => void navigation.scrollByTurnOffset(-1, { resumePastEnd: false });
-    useStageGestures({
-        rootRef: chatRootRef, scrollRef, active: active && stage.on && !draftOpen, open: stage.open, show: stage.show, hide: stage.hide, previousTurn,
-    });
     const { authSessionExpired, spaceStopped, isSessionHydrating, retrySessionLoad } = useColumnSessionLoad({
         active,
         currentSessionId,
@@ -520,7 +518,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                     ) : null}
 
                     {!pinned ? (
-                        <MascotColumn
+                        <MascotSlot
                             pinned={pinned}
                             visible={visible}
                             onScreen={onScreen}
@@ -528,6 +526,10 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                             expanded={isDesktopExpandedInput}
                             transcript={{ open: stage.open || loadNotice, show: stage.show }}
                             onStage={stage.onStage}
+                            gestures={{
+                                rootRef: chatRootRef, scrollRef, active: active && stage.on && !draftOpen,
+                                open: stage.open, show: stage.show, hide: stage.hide, previousTurn,
+                            }}
                             sessionId={currentSessionId}
                             directory={effectiveSessionDirectory}
                             ready={hasRenderableSessionSnapshot && sessionMessageLoadState.status === 'ready'}

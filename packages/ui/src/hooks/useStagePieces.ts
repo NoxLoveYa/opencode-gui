@@ -1,12 +1,13 @@
 import React from 'react';
 
-import { boardShown, closeBoard, newBoardChoice } from '@/lib/mascot/boardChoice';
+import { boardShown, closeBoard, meetWaiting, newBoardChoice, revealOnBoard } from '@/lib/mascot/boardChoice';
 import type { SpeechSnapshot } from '@/lib/mascot/speechPlayer';
 import type { StageList } from '@/lib/mascot/stageRoom';
 import { listState, workParts } from '@/lib/mascot/stageWork';
 import type { Turn } from '@/lib/mascot/turn';
 import type { MascotBoardItem, MascotScene } from '@/lib/mascot/types';
 import type { ToolPart } from '@/lib/opencode/model';
+import { useAskedPageReveal } from '@/sync/request-reveal';
 
 export interface StageBoardState {
     item: MascotBoardItem | null;
@@ -27,12 +28,16 @@ export interface StageWorkState {
 
 const NONE: ReadonlySet<string> = new Set();
 
-export const useStageBoard = (scene: MascotScene, turn: Turn, speech: SpeechSnapshot, working: boolean): StageBoardState => {
+export const useStageBoard = (
+    scene: MascotScene, turn: Turn, speech: SpeechSnapshot, working: boolean, sessionId: string | null,
+): StageBoardState => {
+    const asked = useAskedPageReveal();
     const [kept, setChoice] = React.useState(() => newBoardChoice(turn.key));
     const items = scene.board;
     const talking = speech.playing;
     const said = talking ? speech.beat?.boardId ?? null : null;
-    let choice = kept.turn === turn.key ? kept : newBoardChoice(turn.key);
+    let choice = meetWaiting(kept.turn === turn.key ? kept : newBoardChoice(turn.key), items);
+    if (asked && asked.sessionID === sessionId) choice = revealOnBoard(choice, items, asked);
     if (said && said !== choice.followed && items.some((item) => item.id === said)) choice = { ...choice, followed: said };
     if (choice !== kept) setChoice(choice);
 
