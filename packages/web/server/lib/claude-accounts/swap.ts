@@ -24,6 +24,7 @@ export interface SwitchOptions {
   replaceUnsaved?: boolean;
   onlyIfLiveFingerprint?: string | null | undefined;
   onlyIfLiveCredentialId?: string | null | Array<string | null> | undefined;
+  cancelled?: AbortSignal | undefined;
 }
 
 export interface SwitchOutcome {
@@ -125,7 +126,7 @@ export const createClaudeSwapper = ({ files, store, now = Date.now }: {
     };
   };
 
-  const switchTo = async (targetCredentialId: string, { deadline, replaceUnsaved = false, onlyIfLiveFingerprint, onlyIfLiveCredentialId }: SwitchOptions = {}): Promise<SwitchOutcome> => {
+  const switchTo = async (targetCredentialId: string, { deadline, replaceUnsaved = false, onlyIfLiveFingerprint, onlyIfLiveCredentialId, cancelled }: SwitchOptions = {}): Promise<SwitchOutcome> => {
     assertBeforeDeadline(deadline);
     return serial(async () => {
       assertBeforeDeadline(deadline);
@@ -137,7 +138,8 @@ export const createClaudeSwapper = ({ files, store, now = Date.now }: {
       await files.withRefreshLock(async () => {
         let live = await readLive(index);
         if (
-          (onlyIfLiveFingerprint !== undefined && live.fingerprint !== onlyIfLiveFingerprint)
+          cancelled?.aborted
+          || (onlyIfLiveFingerprint !== undefined && live.fingerprint !== onlyIfLiveFingerprint)
           || (onlyIfLiveCredentialId !== undefined && !(Array.isArray(onlyIfLiveCredentialId) ? onlyIfLiveCredentialId : [onlyIfLiveCredentialId]).includes(live.matchedCredentialId))
         ) {
           outcome.skipped = true;

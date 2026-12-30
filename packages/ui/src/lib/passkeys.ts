@@ -4,6 +4,8 @@ import {
   WebAuthnAbortService,
   WebAuthnError,
 } from '@simplewebauthn/browser';
+import { formatMessage, useI18nStore } from './i18n/store';
+import { isRedirectResponse } from './redirectRefusal';
 import { runtimeFetch } from './runtime-fetch';
 
 const PASSKEY_AUTH_OPTIONS_ENDPOINT = '/auth/passkey/authenticate/options';
@@ -39,15 +41,22 @@ export const defaultPasskeyStatus: PasskeyStatus = {
   hasPasskeys: false,
 };
 
-const postJson = async (url: string, body?: unknown): Promise<Response> => runtimeFetch(url, {
-  method: 'POST',
-  credentials: 'include',
-  headers: {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  },
-  body: body === undefined ? undefined : JSON.stringify(body),
-});
+const postJson = async (url: string, body?: unknown): Promise<Response> => {
+  const response = await runtimeFetch(url, {
+    method: 'POST',
+    credentials: 'include',
+    redirect: 'manual',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (isRedirectResponse(response)) {
+    throw new Error(formatMessage(useI18nStore.getState().dictionary, 'connection.redirect.refused'));
+  }
+  return response;
+};
 
 const getPasskeyErrorMessage = async (response: Response, fallback: string): Promise<string> => {
   try {

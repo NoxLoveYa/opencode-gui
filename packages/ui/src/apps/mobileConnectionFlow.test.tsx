@@ -119,7 +119,7 @@ test('password sign-in keeps proxy headers, editing clears them, and deletion re
     expect(login?.headers.get('X-Proxy')).toBe('secret');
     expect(login?.headers.get('Content-Type')).toBe('application/json');
     expect(login?.headers.has('Authorization')).toBe(false);
-    expect(login?.redirect).toBe('error');
+    expect(login?.redirect).toBe('manual');
     expect(requests.filter((request) => request.url.endsWith('/health')).every((request) => request.headers.get('X-Proxy') === 'secret')).toBe(true);
 
     await act(async () => { await connection().saveConnection({ id, url: 'https://protected.example', label: 'Renamed', requestHeaders: {} }); });

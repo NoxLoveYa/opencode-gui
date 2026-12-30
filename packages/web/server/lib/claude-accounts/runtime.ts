@@ -23,6 +23,7 @@ const ROW_CACHE_MS = 3_000;
 const EXPIRY_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
 const FINISHED_LOGIN_TTL_MS = 10 * 60_000;
 const SYNC_WAIT_MS = 1_500;
+const ACTIVATE_TIMEOUT_MS = 30_000;
 const MAX_LABEL_LENGTH = 100;
 const finiteNumber = z.number().finite();
 const SETTINGS_CACHE_MS = 5 * 60_000;
@@ -46,7 +47,7 @@ export interface OpenCodeCredentialEntry {
 export interface ClaudeOpenCodeClient {
   credential: {
     list: () => Promise<OpenCodeCredentialEntry[]>;
-    activate: (input: { credentialID: string }) => Promise<void>;
+    activate: (input: { credentialID: string }, options?: { signal?: AbortSignal }) => Promise<void>;
     remove: (input: { credentialID: string }) => Promise<void>;
   };
   integration: {
@@ -304,25 +305,77 @@ export const createClaudeAccountsRuntime = ({
 
   const switchTo = async (
     credentialId: string,
-    { budgetMs, replaceUnsaved, onlyIfLiveFingerprint, onlyIfLiveCredentialId }: Omit<SwitchOptions, 'deadline'> & { budgetMs?: number | undefined } = {},
+    { budgetMs, replaceUnsaved, onlyIfLiveFingerprint, onlyIfLiveCredentialId, cancelled }: Omit<SwitchOptions, 'deadline'> & { budgetMs?: number | undefined } = {},
   ): Promise<SwitchOutcome> => {
     requireAvailable();
-    const options: SwitchOptions = { deadline: deadlineIn(budgetMs), onlyIfLiveFingerprint, onlyIfLiveCredentialId };
+    const options: SwitchOptions = { deadline: deadlineIn(budgetMs), onlyIfLiveFingerprint, onlyIfLiveCredentialId, cancelled };
     if (replaceUnsaved !== undefined) options.replaceUnsaved = replaceUnsaved;
     return getServices().switchTo(credentialId, options);
   };
 
-  const switchForUser = async (credentialId: string): Promise<SwitchOutcome> => {
-    const swap = await switchTo(credentialId);
-    await usageGuard.noteManualSwitch(credentialId);
-    return swap;
+  let changes: Promise<unknown> = Promise.resolve();
+  const oneChange = <T>(change: () => Promise<T>): Promise<T> => {
+    const result = changes.then(change);
+    changes = result.catch(() => {});
+    return result;
   };
 
-  const replaceLive = async (credentialId: string): Promise<SwitchOutcome> => {
+  const activateRow = async (credentialId: string): Promise<void> => {
+    try {
+      await getOpenCodeClient().credential.activate({ credentialID: credentialId }, { signal: AbortSignal.timeout(ACTIVATE_TIMEOUT_MS) });
+    } finally {
+      forgetRows();
+    }
+  };
+
+  const swapBack = async (swap: SwitchOutcome): Promise<SwitchOutcome | null> => {
+    if (!swap.previousCredentialId || !swap.writtenFingerprint) return null;
+    try {
+      const back = await getServices().switchTo(swap.previousCredentialId, { onlyIfLiveFingerprint: swap.writtenFingerprint });
+      return back.skipped ? null : back;
+    } catch (error) {
+      logger.warn(`[claude-accounts] could not swap the login back: ${toClaudeAccountError(error instanceof Error ? error : String(error)).message}`);
+      return null;
+    }
+  };
+
+  const activateOrSwapBack = async (credentialId: string, swap: SwitchOutcome): Promise<void> => {
+    try {
+      await activateRow(credentialId);
+    } catch {
+      await swapBack(swap);
+      throw new ClaudeAccountError('activate-failed', 'OpenCode did not take the account.', { status: 502 });
+    }
+  };
+
+  const switchForUser = (credentialId: string, { cancelled }: { cancelled?: AbortSignal } = {}): Promise<void> => oneChange(async () => {
+    if (cancelled?.aborted) return;
+    requireAvailable();
+    const previousRow = (await readRows({ fresh: true })).find((row) => row.active)?.id ?? null;
+    const swap = await switchTo(credentialId, { cancelled });
+    if (swap.skipped) return;
+    if (cancelled?.aborted && (!swap.writtenFingerprint || await swapBack(swap))) return;
+    await activateOrSwapBack(credentialId, swap);
+    if (cancelled?.aborted && previousRow && previousRow !== credentialId) {
+      const back = await swapBack(swap);
+      if (back) {
+        try {
+          await activateRow(previousRow);
+          return;
+        } catch (error) {
+          logger.warn(`[claude-accounts] could not re-activate the previous account: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
+          await swapBack(back);
+        }
+      }
+    }
+    await usageGuard.noteManualSwitch(credentialId);
+  });
+
+  const replaceLive = async (credentialId: string, { cancelled }: { cancelled?: AbortSignal } = {}): Promise<SwitchOutcome> => {
     requireAvailable();
     await requireRow(credentialId);
-    const swap = await switchTo(credentialId, { replaceUnsaved: true });
-    await usageGuard.noteManualSwitch(credentialId);
+    const swap = await switchTo(credentialId, { replaceUnsaved: true, cancelled });
+    if (!swap.skipped) await usageGuard.noteManualSwitch(credentialId);
     return swap;
   };
 
@@ -644,24 +697,13 @@ export const createClaudeAccountsRuntime = ({
     return result.ok ? readingsOf(result) : usageFailureOf(result);
   };
 
-  const switchForUsage = async (credentialId: string, { expectLiveCredentialId, activate = true }: { expectLiveCredentialId: SwitchOptions['onlyIfLiveCredentialId']; activate?: boolean }): Promise<{ skipped: boolean }> => {
+  const switchForUsage = (credentialId: string, { expectLiveCredentialId, activate = true }: { expectLiveCredentialId: SwitchOptions['onlyIfLiveCredentialId']; activate?: boolean }): Promise<{ skipped: boolean }> => oneChange(async () => {
     requireAvailable();
-    const swapper = getServices();
-    const swap = await swapper.switchTo(credentialId, { onlyIfLiveCredentialId: expectLiveCredentialId });
+    const swap = await getServices().switchTo(credentialId, { onlyIfLiveCredentialId: expectLiveCredentialId });
     if (swap.skipped) return { skipped: true };
-    if (!activate) return { skipped: false };
-    try {
-      await getOpenCodeClient().credential.activate({ credentialID: credentialId });
-    } catch {
-      if (swap.previousCredentialId && swap.writtenFingerprint) {
-        await swapper.switchTo(swap.previousCredentialId, { onlyIfLiveFingerprint: swap.writtenFingerprint }).catch(() => {});
-      }
-      throw new ClaudeAccountError('activate-failed', 'OpenCode did not take the account.', { status: 502 });
-    } finally {
-      forgetRows();
-    }
+    if (activate) await activateOrSwapBack(credentialId, swap);
     return { skipped: false };
-  };
+  });
 
   const usageGuard = createUsageGuard({
     now,

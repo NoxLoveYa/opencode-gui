@@ -99,6 +99,7 @@ export const submitPassword = async (password: string, trustDevice: boolean): Pr
   const response = await runtimeFetch(STATUS_CHECK_ENDPOINT, {
     method: 'POST',
     credentials: 'include',
+    redirect: 'manual',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
@@ -122,6 +123,7 @@ export const issueDesktopClientToken = async (): Promise<IssuedClientToken | nul
   const response = await runtimeFetch('/api/client-auth/clients', {
     method: 'POST',
     credentials: 'include',
+    redirect: 'manual',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
@@ -143,7 +145,10 @@ type DesktopPasswordLoginResult = {
   token: string;
   serverId?: string;
   status?: number;
+  redirected?: boolean;
 };
+
+const redirectedSchema = z.object({ redirected: z.literal(true) });
 
 export const issueDesktopClientTokenViaShell = async (
   password: string,
@@ -166,5 +171,6 @@ export const issueDesktopClientTokenViaShell = async (
   const status = (response as { status?: unknown }).status;
   const result: DesktopPasswordLoginResult = issuedSchema.safeParse(response).data ?? { token: '' };
   if (typeof status === 'number') result.status = status;
+  if (redirectedSchema.safeParse(response).success) result.redirected = true;
   return result;
 };

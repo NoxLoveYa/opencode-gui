@@ -22,7 +22,7 @@ import { signInMachineI18n } from './sign-in-machine.i18n';
 import { accountLoginI18n } from './account-login.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
-import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n'; import { connectLinkHeadersI18n } from './connect-link-headers.i18n'; import { machineUpdateI18n } from './machine-update.i18n';
+import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n'; import { connectLinkHeadersI18n } from './connect-link-headers.i18n'; import { redirectRefusalI18n } from './redirect-refusal.i18n'; import { machineUpdateI18n } from './machine-update.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { themePackageI18n } from './theme-package.i18n';
 import { connectionUnavailableI18n } from './connection-unavailable.i18n';
@@ -271,7 +271,7 @@ const appDict = {
   ...accountLoginI18n.en,
   ...documentToolbarI18n.en,
   ...uiBlocksI18n.en,
-  ...updateDialogCanaryI18n.en, ...updateIdleI18n.en, ...connectLinkHeadersI18n.en, ...machineUpdateI18n.en,
+  ...updateDialogCanaryI18n.en, ...updateIdleI18n.en, ...connectLinkHeadersI18n.en, ...redirectRefusalI18n.en, ...machineUpdateI18n.en,
   ...aboutReleaseNotesI18n.en,
   ...themePackageI18n.en,
   ...connectionUnavailableI18n.en,

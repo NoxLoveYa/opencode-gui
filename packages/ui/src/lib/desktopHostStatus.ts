@@ -15,6 +15,7 @@ export type DesktopHostStatus = {
   status: HostProbeResult['status'];
   latencyMs: number;
   via?: 'relay';
+  redirected?: boolean;
 };
 
 type DesktopHostStatusMap = Record<string, DesktopHostStatus>;
@@ -105,7 +106,7 @@ const probeHost = async (host: DesktopHost, localClientToken: string): Promise<D
     const relayStatus = await probeRelayLeg();
     if (relayStatus.status === 'ok' || relayStatus.status === 'relay-limit') return relayStatus;
   }
-  return { status: res.status, latencyMs: res.latencyMs };
+  return res.redirected ? { status: res.status, latencyMs: res.latencyMs, redirected: true } : { status: res.status, latencyMs: res.latencyMs };
 };
 
 export const probeDesktopHosts = async (

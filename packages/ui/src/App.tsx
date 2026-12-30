@@ -44,7 +44,7 @@ import { useConfigStore } from '@/stores/useConfigStore';
 import { useServerAvailabilityStore } from '@/lib/serverAvailability';
 import { isDesktopLocalOriginActive, isDesktopShell, restartDesktopApp, invokeDesktop, getMiniChatRuntimeArgs, openSessionInOwningHostWindow, takePendingDesktopSessionLinks } from '@/lib/desktop';
 import { useDesktopStartNotices } from '@/hooks/useDesktopStartNotices';
-import { runPendingDesktopHostActions } from '@/lib/desktopHostActions';
+import { hostActionFailureKey, runPendingDesktopHostActions } from '@/lib/desktopHostActions';
 import {
   getInjectedBootOutcome,
   getBootInjectionStatus,
@@ -473,11 +473,7 @@ function App({ apis }: AppProps) {
     if (!isDesktopShell()) return;
     const run = () => {
       void runPendingDesktopHostActions((failure) => {
-        toast.error(failure === 'invalid-link'
-          ? t('settings.remoteInstances.direct.error.invalidConnectLink')
-          : failure === 'unreachable'
-            ? t('mobile.connect.error.unreachable')
-            : t('onboarding.remoteConnection.errors.failedToSaveConnection'));
+        toast.error(t(hostActionFailureKey[failure]));
       });
     };
     window.addEventListener('openchamber:host-actions-ready', run);

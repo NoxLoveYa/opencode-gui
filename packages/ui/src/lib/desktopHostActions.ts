@@ -5,12 +5,22 @@ import { machineRefusalCodeSchema, type AccountMachine, type MachineConnectOutco
 import { desktopHostsGet, desktopHostsSet, getDesktopHostApiUrl, importDesktopHostFromAccount, importDesktopHostPairing, normalizeHostUrl, type DesktopHost, type DesktopHostImport } from '@/lib/desktopHosts';
 import { restoreDesktopRelayRuntime } from '@/lib/desktopRelayRestore';
 import { switchRuntimeEndpoint } from '@/lib/runtime-switch';
+import { SERVER_REDIRECT } from '@/lib/redirectRefusal';
+import type { I18nKey } from '@/lib/i18n';
 
-type HostActionFailure = 'invalid-link' | 'unreachable' | 'failed';
+type HostActionFailure = 'invalid-link' | 'unreachable' | 'redirected' | 'failed';
+
+export const hostActionFailureKey = {
+  'invalid-link': 'settings.remoteInstances.direct.error.invalidConnectLink',
+  unreachable: 'mobile.connect.error.unreachable',
+  redirected: 'connection.redirect.refused',
+  failed: 'onboarding.remoteConnection.errors.failedToSaveConnection',
+} as const satisfies Record<HostActionFailure, I18nKey>;
 
 const failureOf = (message: string): HostActionFailure => {
   if (message === 'invalid-connect-link') return 'invalid-link';
   if (message === 'pairing-redeem-failed') return 'unreachable';
+  if (message === SERVER_REDIRECT) return 'redirected';
   return 'failed';
 };
 

@@ -11,6 +11,7 @@ import { useUIStore } from '@/stores/useUIStore';
 
 import { accountMachineCandidates } from './mobileAccountMachines';
 import { resumeAutoConnect } from './mobileAutoConnectGate';
+import { redeemClientToken } from './mobileClientTokenRedeem';
 import { autoConnectLastInstance, createMobilePasswordOperationTracker, findSavedConnectionByInstanceId, isActiveRuntimeConnection, loadMobileConnectionHeaders, loadMobileConnections, migrateLegacyInlineTokenRecords, readConnections, reprobeActiveConnection, resumeMobileConnection, secureTokenKeyOf, suppressAutoConnectUntilManualConnect, switchToSavedInstance, upsertMobileConnection, validateMobileConnectionSession, type MobileRelayConfig } from './mobileConnections';
 import { forgetPushTokenForConnection, nativePushHasTarget, syncPushTokenToSavedConnections } from './mobilePushTokens';
 import { activeServerIsNot, switchToNotifiedInstance } from './notificationInstanceSwitch';
@@ -93,6 +94,38 @@ describe('mobile HTTP headers', () => {
       restoreGlobals();
     }
   });
+
+  for (const to of ['the same host', 'another host']) {
+    test(`a redirect to ${to} gets neither the pairing secret nor the push token`, async () => {
+      installTestWindow();
+      const followed: string[] = [];
+      const other = await serveTestHttp((request, response) => {
+        followed.push(request.url ?? '');
+        response.end(JSON.stringify({ clientToken: 'stolen' }));
+      });
+      const source = await serveTestHttp((request, response) => {
+        if (request.url === '/moved') followed.push(request.url);
+        response.writeHead(307, { Location: to === 'the same host' ? '/moved' : new URL('/moved', other.url).toString() });
+        response.end();
+      });
+      const address = source.url.toString().replace(/\/$/, '');
+      try {
+        await upsertMobileConnection({ label: 'Studio', candidates: [{ kind: 'direct', url: address }], clientToken: 'fake-token' });
+        await syncPushTokenToSavedConnections({ token: 'device-token' }, 'register');
+        expect(followed).toEqual([]);
+
+        const redeemed = await redeemClientToken({ kind: 'direct', url: address }, '/api/client-auth/pairing/redeem', {
+          pairingId: 'pairing', secret: 'fake-secret', clientLabel: 'Phone', clientKind: 'mobile', deviceName: 'Phone', dedupeKey: 'phone',
+        });
+        expect(redeemed).toEqual({ status: 'failed', httpStatus: 307, refusal: null, redirected: true });
+        expect(followed).toEqual([]);
+      } finally {
+        source.close();
+        other.close();
+        restoreGlobals();
+      }
+    });
+  }
 
   test('a machine still reading its key chain after a restart is waited for quietly, not treated as a signed-out session', async () => {
     installTestWindow();

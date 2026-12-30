@@ -6,6 +6,7 @@ import { forgetRelayResponses } from '@/lib/relay/response-store';
 import { createRelayTunnelClient, isRelayLimitReached } from '@/lib/relay/tunnel-client';
 import { linkedServerId, parsePairingConnectionPayload, type PairingConnectionPayload, type PairingEndpointCandidate } from '@/lib/connectionPayload';
 import { readPairingResponse } from '@/lib/pairingResponse';
+import { isRedirectResponse, ServerRedirectError } from '@/lib/redirectRefusal';
 import { fetchBypassingRuntimeBridge } from '@/lib/runtime-fetch';
 import { isRecord } from '@/lib/utils';
 import { generateUuid } from '@/lib/uuid';
@@ -113,7 +114,7 @@ type DesktopRedeemBody = {
 
 type DesktopRedeemResult =
   | { status: 'ok'; directUrl?: string; relay?: DesktopHostRelay; token: string; serverId?: string }
-  | { status: 'failed'; answeredStatuses: number[]; refusal: MachineRefusal | null };
+  | { status: 'failed'; answeredStatuses: number[]; refusal: MachineRefusal | null; redirected: boolean };
 
 const readRedeemed = async (response: Response, expectedServerId?: string) => {
   if (!response.ok) return null;
@@ -135,15 +136,15 @@ export const readServerId = async (request: () => Promise<Response>): Promise<st
   }
 };
 
-const healthUrlOf = (address: string): string => {
+const endpointBeneath = (address: string, route: string): string => {
   const url = new URL(address);
-  url.pathname = `${url.pathname.replace(/\/+$/, '')}/health`;
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}${route}`;
   url.search = '';
   return url.toString();
 };
 
 export const serverIdAt = (directUrl: string, headers: Record<string, string> = {}, timeoutMs = PAIRING_REDEEM_TIMEOUT_MS) => readServerId(
-  () => fetchBypassingRuntimeBridge(healthUrlOf(directUrl), { headers, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(timeoutMs) }),
+  () => fetchBypassingRuntimeBridge(endpointBeneath(directUrl, '/health'), { headers, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(timeoutMs) }),
 );
 
 const answersAs = async (directUrl: string, serverId: string): Promise<boolean> => await serverIdAt(directUrl) === serverId;
@@ -152,9 +153,38 @@ const redeemRequest = (body: DesktopRedeemBody, requestHeaders: Record<string, s
   const headers = new Headers(requestHeaders);
   headers.set('Content-Type', 'application/json');
   headers.set('Accept', 'application/json');
-  const init: RequestInit = { method: 'POST', headers, body: JSON.stringify(body) };
-  if (requestHeaders) init.redirect = 'error';
-  return init;
+  return { method: 'POST', headers, body: JSON.stringify(body) };
+};
+
+export const sendPairingSecret = async (
+  directUrl: string,
+  route: string,
+  init: RequestInit,
+  { serverId, requestHeaders, current = () => true }: { serverId?: string; requestHeaders?: Record<string, string>; current?: () => boolean },
+): Promise<Response | null> => {
+  const request = async (target: string, options: RequestInit): Promise<Response> => {
+    const response = await fetchBypassingRuntimeBridge(endpointBeneath(directUrl, target), {
+      ...options, redirect: 'manual', signal: AbortSignal.timeout(PAIRING_REDEEM_TIMEOUT_MS),
+    });
+    if (isRedirectResponse(response)) throw new ServerRedirectError();
+    return response;
+  };
+  try {
+    if (serverId) {
+      const health = await request('/health', { headers: requestHeaders, credentials: 'omit', cache: 'no-store' });
+      if (!health.ok) throw new Error('pairing-address-unavailable');
+      const unauthenticatedClaim = healthServerIdSchema.safeParse(await health.json()).data?.serverId;
+      if (unauthenticatedClaim !== serverId) return null;
+    }
+    return current() ? await request(route, init) : null;
+  } catch (error) {
+    // external: https://fetch.spec.whatwg.org/#http-fetch a cross-origin redirect without CORS headers is a network error to a page.
+    const timedOut = error instanceof Error && error.name === 'TimeoutError';
+    if (!(error instanceof ServerRedirectError) && !timedOut && (await desktopHostProbe(directUrl, { requestHeaders })).redirected) {
+      throw new ServerRedirectError();
+    }
+    throw error;
+  }
 };
 
 const redeemDesktopHostToken = async (
@@ -166,6 +196,7 @@ const redeemDesktopHostToken = async (
 ): Promise<DesktopRedeemResult> => {
   const answeredStatuses: number[] = [];
   let refusal: MachineRefusal | null = null;
+  let redirected = false;
   for (const candidate of candidates) {
     if (!current()) break;
     if (candidate.kind === 'relay') {
@@ -185,21 +216,19 @@ const redeemDesktopHostToken = async (
     }
     const directUrl = normalizeHostUrl(candidate.url);
     if (!directUrl) continue;
-    if (expectedServerId && !await answersAs(directUrl, expectedServerId)) continue;
-    if (!current()) break;
+    const serverId = expectedServerId ?? candidate.serverId;
     try {
-      const init = redeemRequest(body, candidate.requestHeaders);
-      if (expectedServerId) init.redirect = 'error';
-      const response = await fetchBypassingRuntimeBridge(`${directUrl}${path}`, { ...init, signal: AbortSignal.timeout(PAIRING_REDEEM_TIMEOUT_MS) });
-      const redeemed = await readRedeemed(response, expectedServerId ?? candidate.serverId);
+      const response = await sendPairingSecret(directUrl, path, redeemRequest(body, candidate.requestHeaders), { serverId, requestHeaders: candidate.requestHeaders, current });
+      if (!response) continue;
+      const redeemed = await readRedeemed(response, serverId);
       if (redeemed) return { status: 'ok', directUrl, token: redeemed.token, serverId: redeemed.serverId };
       answeredStatuses.push(response.status);
       refusal ??= await readRefusal(response);
-    } catch {
-      continue;
+    } catch (error) {
+      redirected ||= error instanceof ServerRedirectError;
     }
   }
-  return { status: 'failed', answeredStatuses, refusal };
+  return { status: 'failed', answeredStatuses, refusal, redirected };
 };
 
 const desktopRedeemDevice = async (clientLabel: string): Promise<DesktopRedeemBody> => {
@@ -290,6 +319,7 @@ export const importDesktopHostPairing = async (
   const body = { ...await desktopRedeemDevice(payload.label || 'OpenChamber Desktop'), pairingId: payload.pairingId, secret: payload.secret };
   const redeemed = await redeemDesktopHostToken(candidates, '/api/client-auth/pairing/redeem', body, expectedServerId, current);
   if (redeemed.status !== 'ok') {
+    if (redeemed.redirected) throw new ServerRedirectError();
     if (expectedServerId && !redeemed.answeredStatuses.length) throw new Error('connection-failed');
     throw new Error('pairing-redeem-failed');
   }
@@ -319,7 +349,7 @@ export const tryOpenDesktopHost = async (choice: WindowChoice, current: () => bo
     const identity = await desktopRedeemDevice(choice.name);
     if (!current()) return;
     try {
-      const response = await fetchBypassingRuntimeBridge(`${url}/api/client-auth/clients`, {
+      const response = await fetchBypassingRuntimeBridge(endpointBeneath(url, '/api/client-auth/clients'), {
         method: 'POST', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(PAIRING_REDEEM_TIMEOUT_MS),
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...identity, label: identity.deviceName }),
       });
@@ -376,6 +406,7 @@ export const importDesktopHostFromAccount = async (
 export type HostProbeResult = {
   status: 'ok' | 'auth' | 'update-recommended' | 'incompatible' | 'wrong-service' | 'unreachable' | 'relay-limit';
   latencyMs: number;
+  redirected?: boolean;
 };
 
 type DesktopHostUrlResolution = {
@@ -696,7 +727,7 @@ export const desktopHostProbe = async (url: string, options?: { clientToken?: st
       : 'unreachable';
 
   const latencyMs = readNumber(raw, 'latencyMs') ?? readNumber(raw, 'latency_ms') ?? 0;
-  return { status, latencyMs };
+  return raw.redirected === true ? { status, latencyMs, redirected: true } : { status, latencyMs };
 };
 
 const remoteHostUpdateResult = z.discriminatedUnion('status', [

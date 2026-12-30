@@ -106,7 +106,7 @@ This setup uses a named Cloudflare Tunnel, a hostname such as `oc.example.com`, 
    CF-Access-Client-Secret
    ```
 
-5. In the mobile app, select **Connect by address**, enter `https://oc.example.com`, and add `CF-Access-Client-Id` and `CF-Access-Client-Secret` under **Additional headers**. Enter their corresponding service-token values. Leave Client token empty for password sign-in, then enter the OpenChamber password when asked. Use the final HTTPS address. Requests with custom headers refuse redirects so proxy credentials cannot reach a different address.
+5. In the mobile app, select **Connect by address**, enter `https://oc.example.com`, and add `CF-Access-Client-Id` and `CF-Access-Client-Secret` under **Additional headers**. Enter their corresponding service-token values. Leave Client token empty for password sign-in, then enter the OpenChamber password when asked. Use the final HTTPS address. Requests with custom headers, a password, a pairing secret or a token refuse redirects so credentials cannot reach a different address.
 
 The Service Auth policy still protects actual requests. Preflight requests contain header names but no service-token values, so Access must answer them before the app can send authenticated HTTP requests. Without this configuration, native sign-in can succeed while session loading and chat fail.
 
