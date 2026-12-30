@@ -22,6 +22,7 @@ const SEARCH_TARGET_TABS = new Map<string, ChatSettingsTab>([
   ['chat.presence', 'messages'],
   ['chat.mascot-default', 'messages'],
   ['chat.mascot-voice', 'messages'],
+  ['chat.mascot-credits', 'messages'],
   ['chat.width', 'messages'],
   ['chat.prompt-navigator', 'messages'],
   ['chat.collapsible-user-messages', 'messages'],

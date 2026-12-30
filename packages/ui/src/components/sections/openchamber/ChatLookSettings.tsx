@@ -12,6 +12,7 @@ import { useI18n } from '@/lib/i18n';
 import { CHAT_PRESENCES } from '@/lib/mascot/modes';
 import { mascotModesAvailable } from '@/lib/mascot/presence';
 import { useUIStore } from '@/stores/useUIStore';
+import { MascotCredits } from './MascotCredits';
 
 export const ChatLookSettings: React.FC = () => {
   const { t } = useI18n();
@@ -62,6 +63,7 @@ export const ChatLookSettings: React.FC = () => {
           settingsItem="chat.mascot-voice"
         />
       </div>
+      <MascotCredits />
     </SettingsSection>
   );
 };

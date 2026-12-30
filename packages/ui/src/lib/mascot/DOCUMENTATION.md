@@ -26,6 +26,7 @@ const { beat, words, word, playing, paused } = useSpeechSnapshot(player);
 - `resolveMascot.ts`: model to character. The model id wins over the provider id.
 - `replyScript.ts`: one markdown reply to spoken lines and board items. `turn.ts` picks the text and failures of the current turn, `scene.ts` builds a `MascotScene`, `sceneDirector.ts` remembers what was already there.
 - `speechPlayer.ts`: the queue, the caption clock and the mouth. `visemes.ts` turns letters or loudness into the mouth frame.
+- `credits.ts`: whose designs the characters follow and under which terms, shown in the chat settings.
 - `readingVoice.ts`: her voice as an ordinary reading in `lib/voice`.
 
 ## On screen

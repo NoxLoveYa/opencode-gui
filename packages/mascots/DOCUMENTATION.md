@@ -4,7 +4,7 @@ Draws one of three mascots (`claude`, `astra`, `whale`) and their shader world o
 
 ## Keep it lazy
 
-Load it only with `await import('@openchamber/mascots')`. A static import puts three.js in the start-up chunk and adds the baked files, about 7.6 MB, to every build that reaches the import. The mobile app copies the web build, and the VS Code webview would emit the files too.
+Load it only with `await import('@openchamber/mascots')`. A static import puts three.js in the start-up chunk and adds the baked files, about 7.8 MB, to every build that reaches the import. The mobile app copies the web build, and the VS Code webview would emit the files too.
 
 ## Using the view
 
@@ -24,7 +24,7 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 ## Layout of the package
 
 - `src/view` owns the canvas, camera, loop and swap.
-- `src/actor` is how the mascot moves and what their face does.
+- `src/actor` is how the mascot moves and what their face does. `acts.ts` names the face of every act.
 - `src/character` turns baked data into three.js meshes.
 - `src/physics` is the cloth and hair solver, copied from the model source as JavaScript. Its `index.d.ts` is the typed entry.
 - `src/world` is the three worlds and their moods.
@@ -41,26 +41,35 @@ The models are built by code that stays outside this repository. Bake after that
 bun run bake [source folder] [output folder]
 ```
 
-The source folder is the one that holds `characters/`. It defaults to `mascot-chat-mockup/mascots` next to this repository. The bake runs in a headless Chromium, the same canvas the textures were designed on. Set `MASCOT_BROWSER` if none is found. It fails when a value read back from the file differs from the source by more than its stored precision.
+The source folder is the one that holds `characters/`, and is only read. It defaults to the `MASCOT_SOURCE` environment variable, else to `C:/Models-backup/deepseek-mascott/threejs/src`. The bake runs in a headless Chromium, the same canvas the textures were designed on. Set `MASCOT_BROWSER` if none is found. It fails when a value read back from the file differs from the source by more than its stored precision.
+
+The faces are the model's own expressions, split into brows, eyes and mouth (`happy:mouth`). Only the parts in `FACES` (`src/actor/acts.ts`) are baked, so bake again after adding one there. The `blinks` table in the header says how far a blink still has to close the lids over each expression.
 
 Raise `FORMAT_VERSION` in `src/baked/format.ts` when the file layout changes.
 
-If the source changes the solver, copy the change into `src/physics`. The data and the solver must match. `core/search.js` is ours: it looks for possible contacts again only after something moved 6 mm, because the search was half of the solver's time while she stands still. The contacts themselves are still solved in every step. Keep it, and its calls in `solver.js`, `body-contacts.js` and `layer-contacts.js`, when copying.
+If the source changes the solver, copy the change into `src/physics`. The data and the solver must match. `core/wing-guard.js` only runs for a rig with `behind`, which is Astra's hair behind her wings. `core/search.js` is ours: it looks for possible contacts again only after something moved 6 mm, because the search was half of the solver's time while she stands still. The contacts themselves are still solved in every step. Keep it, and its calls in `solver.js`, `body-contacts.js` and `layer-contacts.js`, when copying.
 
 Collision points and skin weights are stored as 64-bit floats. Some skirt and apron contacts turn on very small differences: with 32-bit floats the whale's apron swung out sideways while presenting. The distance fields are 8-bit, about 0.14 mm per step.
+
+## Credits and terms
+
+The models are fan art after other artists' designs, with their own terms: Claude and Astra may not be sold or uploaded again, DeepSeek (`whale`) is CC BY-NC-SA 4.0. `assets/LICENSE.md` has the exact text, taken from the model source's `characters/shared/terms.js`, and the bake writes the same text into each file's header (`terms`). The app shows the credits in Settings, Chat, Messages (`lib/mascot/credits.ts` in `packages/ui`). Keep all three when the models change hands or terms.
 
 ## Checking a change
 
 These need a graphics card and a Chromium. Pictures and reports land in `dev/out`.
 
 ```sh
-bun run compare   # idle, talking, presenting and the swap, beside the mockup
-bun run acts      # every act and mood, beside the mockup
+bun run compare   # model, faces and moving cloth, beside the model source in plain light
+bun run faces     # close-ups: every act, gaze, speech over each face, and the way from one act to the next
+bun run acts      # every act and mood in the three layouts and the swaps, beside the old mockup
 bun run measure   # load, swap and frame times, frame rates, leaks and view behaviour
 bun run test      # the baked files decode and drive the solver
 ```
 
-`compare` and `acts` need the mockup folder, given as `node dev/run.mjs compare <output folder> <mockup folder>` when it is elsewhere. With motion off the two match to within a few hundredths of 255. In motion, hair and cloth differ about as much as the mockup differs from itself at a slightly different frame rate.
+`compare` finds the model source like the bake does, or takes it as `node dev/run.mjs compare <output folder> <source folder>`. Standing still, model and faces match it to within a few hundredths of 255. In motion, hair and cloth are 1 to 3 mm off on average and up to 11 cm for a moment, about as much as the source differs from itself when she starts a hundredth of a millimetre further on.
+
+`acts` needs the mockup the poses were approved on (`mascot-chat-mockup` next to this repository, or a third argument). It shows the earlier models, so use it for poses and places, not for faces or materials.
 
 ## The view's inputs
 

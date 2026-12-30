@@ -19,7 +19,7 @@ export const CHAT_LOOK_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     id: 'chat.mascot-default',
     page: 'chat',
     titleKey: 'mascot.settings.default',
-    keywords: ['mascot', 'character', 'claude', 'astra', 'whale'],
+    keywords: ['mascot', 'character', 'claude', 'astra', 'deepseek', 'whale'],
     isAvailable: available,
   },
   {
@@ -27,6 +27,14 @@ export const CHAT_LOOK_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     page: 'chat',
     titleKey: 'mascot.settings.voice',
     keywords: ['mascot', 'voice', 'read aloud', 'speech', 'mute'],
+    isAvailable: available,
+  },
+  {
+    id: 'chat.mascot-credits',
+    page: 'chat',
+    titleKey: 'mascot.credits.title',
+    descriptionKey: 'mascot.credits.about',
+    keywords: ['mascot', 'character', 'credits', 'artist', 'license', 'licence', 'zipzippipe', 'deepseek'],
     isAvailable: available,
   },
   {
