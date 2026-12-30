@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { boardShown, closeBoard, meetWaiting, newBoardChoice, revealOnBoard } from '@/lib/mascot/boardChoice';
+import { boardShown, closeBoard, engageOnBoard, leaveSettled, meetWaiting, newBoardChoice, pickOnBoard, revealOnBoard } from '@/lib/mascot/boardChoice';
 import type { SpeechSnapshot } from '@/lib/mascot/speechPlayer';
 import type { StageList } from '@/lib/mascot/stageRoom';
 import { listState, workParts } from '@/lib/mascot/stageWork';
@@ -14,6 +14,7 @@ export interface StageBoardState {
     items: readonly MascotBoardItem[];
     closed: boolean;
     pick: (id: string) => void;
+    engage: (id: string) => void;
     close: () => void;
     reopen: () => void;
 }
@@ -36,7 +37,7 @@ export const useStageBoard = (
     const items = scene.board;
     const talking = speech.playing;
     const said = talking ? speech.beat?.boardId ?? null : null;
-    let choice = meetWaiting(kept.turn === turn.key ? kept : newBoardChoice(turn.key), items);
+    let choice = leaveSettled(meetWaiting(kept.turn === turn.key ? kept : newBoardChoice(turn.key), items), items);
     if (asked && asked.sessionID === sessionId) choice = revealOnBoard(choice, items, asked);
     if (said && said !== choice.followed && items.some((item) => item.id === said)) choice = { ...choice, followed: said };
     if (choice !== kept) setChoice(choice);
@@ -46,7 +47,8 @@ export const useStageBoard = (
         item,
         items,
         closed,
-        pick: (id) => setChoice((current) => ({ ...current, picked: id, closed: null })),
+        pick: (id) => setChoice((current) => pickOnBoard(current, items, id)),
+        engage: (id) => setChoice((current) => engageOnBoard(current, items, id)),
         close: () => setChoice((current) => closeBoard(current, items)),
         reopen: () => setChoice((current) => ({ ...current, closed: null })),
     };

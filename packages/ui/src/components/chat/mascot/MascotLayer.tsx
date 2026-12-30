@@ -4,6 +4,7 @@ import type { MascotId } from '@openchamber/mascots';
 import { Button } from '@/components/ui/button';
 import { useThemeSystem } from '@/contexts/useThemeSystem';
 import { useSpeechSnapshot } from '@/hooks/useColumnMascot';
+import { useHeldBoardCards } from '@/hooks/useHeldBoardCards';
 import { useMascotAct } from '@/hooks/useMascotAct';
 import { useMascotRoom } from '@/hooks/useMascotRoom';
 import { useMascotView, type LoadMascots } from '@/hooks/useMascotView';
@@ -74,6 +75,10 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
     const standsOnStage = kind === 'stage';
     useStagePresence(standsOnStage, onStage);
     const open = standsOnStage && transcript.open;
+    const stageShown = stage && !draft ? stage : null;
+    const held = useHeldBoardCards({
+        shown: stageShown && !board.closed ? board.item : null, items: scene.board, turn, sessionId,
+    });
     const covered = useTranscriptCovers(open);
     const docked = dockedHeight(room, said !== null);
     const light = useThemeSystem().currentTheme.metadata.variant === 'light';
@@ -136,7 +141,7 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
             {stage && draft ? (
                 <div aria-hidden="true" className="stage-welcome" style={{ insetInlineStart: stage.text.start, width: stage.text.width }} />
             ) : null}
-            {stage && !draft ? (
+            {stageShown || held.length > 0 ? (
                 <StageFront
                     mascot={mascot}
                     beat={said}
@@ -144,8 +149,9 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
                     player={player}
                     turn={turn}
                     board={board}
+                    held={held}
                     work={work}
-                    room={stage}
+                    room={stageShown}
                     working={working}
                     sessionId={sessionId}
                     directory={directory}

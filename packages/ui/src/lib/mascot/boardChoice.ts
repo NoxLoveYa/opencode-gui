@@ -3,6 +3,10 @@ import type { MascotBoardItem } from './types';
 interface BoardChoice {
     turn: string;
     picked: string | null;
+    // The asking card the person has touched, focused or chosen. A new request does not take the board from it.
+    engaged: string | null;
+    // The same while it holds the turn: once it settles, the next one waiting is shown.
+    answering: string | null;
     followed: string | null;
     closed: string | null;
     met: readonly string[];
@@ -21,7 +25,7 @@ interface BoardShown {
 }
 
 export const newBoardChoice = (turn: string): BoardChoice =>
-    ({ turn, picked: null, followed: null, closed: null, met: [], revealed: 0 });
+    ({ turn, picked: null, engaged: null, answering: null, followed: null, closed: null, met: [], revealed: 0 });
 
 const NOTHING_ASKED = '-';
 
@@ -32,7 +36,24 @@ const askingItem = (items: readonly MascotBoardItem[]) => waitingItem(items) ?? 
 export const meetWaiting = (choice: BoardChoice, items: readonly MascotBoardItem[]): BoardChoice => {
     const fresh = items.filter((item) => item.waits && !choice.met.includes(item.id));
     if (fresh.length === 0) return choice;
-    return { ...choice, met: [...choice.met, ...fresh.map((item) => item.id)], picked: null, closed: null };
+    const busy = choice.closed === null && items.some((item) => item.id === choice.engaged && (item.waits || item.asks));
+    return { ...choice, met: [...choice.met, ...fresh.map((item) => item.id)], picked: busy ? choice.engaged : null, closed: null };
+};
+
+export const engageOnBoard = (choice: BoardChoice, items: readonly MascotBoardItem[], id: string): BoardChoice => {
+    const item = items.find((entry) => entry.id === id);
+    if (!item?.waits && !item?.asks) return choice;
+    const answering = item.waits ? id : null;
+    if (choice.picked === id && choice.engaged === id && choice.answering === answering) return choice;
+    return { ...choice, picked: id, engaged: id, answering };
+};
+
+export const pickOnBoard = (choice: BoardChoice, items: readonly MascotBoardItem[], id: string): BoardChoice =>
+    engageOnBoard({ ...choice, picked: id, engaged: null, answering: null, closed: null }, items, id);
+
+export const leaveSettled = (choice: BoardChoice, items: readonly MascotBoardItem[]): BoardChoice => {
+    if (choice.answering === null || items.some((item) => item.id === choice.answering && item.waits)) return choice;
+    return waitingItem(items) ? { ...choice, picked: null, engaged: null, answering: null } : choice;
 };
 
 export const revealOnBoard = (
