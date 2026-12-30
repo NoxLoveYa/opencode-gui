@@ -92,6 +92,7 @@ function blinkShares(blinks) {
 async function pack(id) {
   const def = getCharacter(id);
   const rig = resolveRig(def.rig);
+  const { 'shapes': body } = rig.spec;
   const maps = [];
   const seen = new Map();
   const parts = [];
@@ -128,7 +129,7 @@ async function pack(id) {
     apart: rig.apart,
     abreast: rig.abreast,
     behind: rig.spec.behind ?? null,
-    finger: rig.spec.shapes?.finger ?? 0,
+    finger: body?.finger ?? 0,
     physics: rig.spec.physics,
     skirtLevels: rig.spec.skirt.levels,
   }, 'rig');

@@ -24,7 +24,7 @@ export function buildGuard(model, solids) {
     const anchor = model.anchorNames.indexOf(w.anchor);
     const corners = w.corners.map((p) => {
       if (p.rides) return { i: particle(p.rides), at: p.at };
-      return typeof p[0] === 'string' ? { i: particle(p), at: null } : { i: -1, at: p };
+      return p.length === 2 ? { i: particle(p), at: null } : { i: -1, at: p };
     });
     const control = corners.filter((o) => !o.at).map((o) => o.i);
     const origin = [0, 1, 2].map((d) => rest[control[0] * 3 + d]);

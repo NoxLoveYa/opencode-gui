@@ -3,7 +3,7 @@ import type { HoldName } from './holds';
 
 export type Look = 'reader' | 'board' | 'list' | 'book' | 'up' | 'down';
 type Feeling = 'happy' | 'laugh' | 'relaxed' | 'surprised' | 'smug' | 'pout' | 'sad' | 'embarrassed';
-export type Face = `${Feeling}:${'brows' | 'eyes' | 'mouth'}` | 'embarrassed:blush';
+type Face = `${Feeling}:${'brows' | 'eyes' | 'mouth'}` | 'embarrassed:blush';
 export type Expression = Partial<Record<Face, number>>;
 export type Visemes = ReturnType<MascotViewOptions['mouth']>['visemes'];
 
@@ -19,13 +19,13 @@ export interface Act {
   book?: boolean;
 }
 
-const CONTENT: Expression = { 'relaxed:mouth': 0.8, 'happy:eyes': 0.2 };
-const SPEAKING: Expression = { 'relaxed:mouth': 0.9, 'happy:eyes': 0.3, 'surprised:brows': 0.25 };
-const EXPLAINING: Expression = { 'relaxed:mouth': 0.8, 'happy:eyes': 0.15, 'surprised:brows': 0.6 };
-const SHOWING: Expression = { 'happy:mouth': 0.7, 'happy:eyes': 0.35, 'surprised:brows': 0.3 };
-const ASKING: Expression = { 'relaxed:mouth': 0.85, 'surprised:eyes': 0.4, 'surprised:brows': 0.8 };
-const GLAD: Expression = { 'happy:mouth': 1, 'happy:eyes': 0.7, 'surprised:brows': 0.3 };
-export const CHEER: Expression = { 'laugh:eyes': 1, 'laugh:brows': 1, 'happy:mouth': 1, 'embarrassed:blush': 1 };
+const CONTENT = { 'relaxed:mouth': 0.8, 'happy:eyes': 0.2 } satisfies Expression;
+const SPEAKING = { 'relaxed:mouth': 0.9, 'happy:eyes': 0.3, 'surprised:brows': 0.25 } satisfies Expression;
+const EXPLAINING = { 'relaxed:mouth': 0.8, 'happy:eyes': 0.15, 'surprised:brows': 0.6 } satisfies Expression;
+const SHOWING = { 'happy:mouth': 0.7, 'happy:eyes': 0.35, 'surprised:brows': 0.3 } satisfies Expression;
+const ASKING = { 'relaxed:mouth': 0.85, 'surprised:eyes': 0.4, 'surprised:brows': 0.8 } satisfies Expression;
+const GLAD = { 'happy:mouth': 1, 'happy:eyes': 0.7, 'surprised:brows': 0.3 } satisfies Expression;
+export const CHEER = { 'laugh:eyes': 1, 'laugh:brows': 1, 'happy:mouth': 1, 'embarrassed:blush': 1 } satisfies Expression;
 
 export const ACTS = {
   idle: { left: 'down', right: 'down', face: CONTENT },
