@@ -12,6 +12,11 @@ on:
 permissions:
   contents: write
 
+# One build per tag at a time, so a release never gets the files of two runs.
+concurrency:
+  group: fork-windows-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
 jobs:
   build:
     # windows-latest has a Visual Studio this Electron/node-gyp stack does not detect.
@@ -119,3 +124,12 @@ jobs:
           gh release delete-asset "$TAG" latest.yml --yes -R "$GITHUB_REPOSITORY" || true
           gh release upload "$TAG" OpenChamber-*-win-x64.exe OpenChamber-*-win-x64.exe.blockmap --clobber -R "$GITHUB_REPOSITORY"
           gh release upload "$TAG" latest.yml --clobber -R "$GITHUB_REPOSITORY"
+          # What is attached now is what apps get, so check that the two belong together.
+          VERSION="${TAG#v}"
+          CHECK=$(mktemp -d)
+          if ! { gh release download "$TAG" -D "$CHECK" -p latest.yml -p "OpenChamber-$VERSION-win-x64.exe" -R "$GITHUB_REPOSITORY" &&
+            node ../scripts/verify-update-manifest.mjs "$CHECK/latest.yml" "$VERSION" "$CHECK/OpenChamber-$VERSION-win-x64.exe"; }; then
+            gh release delete-asset "$TAG" latest.yml --yes -R "$GITHUB_REPOSITORY" || true
+            echo "::error::The files attached to $TAG do not match latest.yml, so it was removed. Run the workflow again."
+            exit 1
+          fi
