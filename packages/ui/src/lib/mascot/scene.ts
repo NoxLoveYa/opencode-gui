@@ -7,7 +7,8 @@ import type { VoicePublications } from '@/lib/voice/conversationSpeech';
 
 import { permissionLine, type MascotLines } from './lines';
 import { createReplyReader, type ReplyScript } from './replyScript';
-import { beatChunks, hideSecrets, showHidden, splitSentences } from './speechText';
+import { scanWhole, showHidden } from './secretScanner';
+import { beatChunks } from './speechText';
 import {
     currentTurn, latestText, shownCards, turnFailure, turnUsedTools,
     type ShownCard, type Turn, type TurnFailure, type TurnText,
@@ -44,8 +45,8 @@ export interface SceneInput {
 const askedBeats = (
     idPrefix: string, messageId: string | null, questions: readonly string[], boardId?: string,
 ): MascotBeat[] => questions
-    .flatMap((question) => splitSentences(hideSecrets(question), true))
-    .flatMap((sentence) => beatChunks(sentence.text))
+    .flatMap(scanWhole)
+    .flatMap((sentence) => beatChunks(sentence))
     .slice(0, ASKED_BEATS)
     .map((text, index) => ({ id: `${idPrefix}:${index}`, messageId, text: showHidden(text), act: 'ask', boardId }));
 
