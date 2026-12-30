@@ -1,5 +1,5 @@
 import { HIT, PAIR, segmentSegment, segmentTriangle } from './closest.js';
-import { CLOTH_FLOOR, LAYER_GAP } from './constants.js';
+import { CLOTH_FLOOR } from './constants.js';
 import { rotate } from './math.js';
 
 const V = new Float64Array(3);
@@ -53,19 +53,13 @@ function yieldEnd(state, i, dx, dy, dz) {
   xp[k + 2] += dz * 0.7;
 }
 
-const sheetThickness = (state, sheet) => {
-  let thickness = state.settings[sheet.group].radius;
-  for (let n = 0; n < sheet.under.length; n++) thickness += state.settings[sheet.under[n]].radius + LAYER_GAP;
-  return thickness;
-};
-
 export function gatherSheets(state, spare) {
   const { model, x, colA, colB, search } = state;
   for (let s = 0; s < model.sheets.length; s++) {
     const sheet = model.sheets[s];
     const { tris, first } = search.sheets[s];
     const count = sheet.tris.length / 3;
-    const thickness = sheetThickness(state, sheet) + spare;
+    const thickness = state.sheetThickness[s] + spare;
     let found = 0;
     for (let slot = 0; slot < sheet.colliders.length; slot++) {
       first[slot] = found;
@@ -92,7 +86,7 @@ export function collideSheets(state) {
     const sheet = model.sheets[s];
     const tris = sheet.tris;
     const count = tris.length / 3;
-    const thickness = sheetThickness(state, sheet);
+    const thickness = state.sheetThickness[s];
     const near = search.sheets[s];
     for (let slot = 0; slot < sheet.colliders.length; slot++) {
       const c = sheet.colliders[slot];
@@ -163,7 +157,7 @@ export function collideSheets(state) {
         const two = col.anchor < 0;
         if (two) {
           const heavy = invMass[col.p1];
-          const share = heavy / (heavy + 1 / state.settings[sheet.group].mass);
+          const share = heavy / (heavy + 1 / state.sheetMass[s]);
           const give = -push * share;
           yieldEnd(state, col.p0, N[0] * give * (1 - along), N[1] * give * (1 - along), N[2] * give * (1 - along));
           yieldEnd(state, col.p1, N[0] * give * along, N[1] * give * along, N[2] * give * along);

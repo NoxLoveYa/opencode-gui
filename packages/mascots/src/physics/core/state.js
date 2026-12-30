@@ -1,4 +1,4 @@
-import { H, SPRING } from './constants.js';
+import { H, LAYER_GAP, SPRING } from './constants.js';
 import { NEAR } from './layer-contacts.js';
 import { createSearch } from './search.js';
 
@@ -59,6 +59,9 @@ export function createState(model, defaults) {
     maxDist: new Float64Array(n),
     pad: new Float64Array(model.bodyRest.length),
     friction: new Float64Array(n),
+    sheetRadius: new Float64Array(model.sheets.length),
+    sheetThickness: new Float64Array(model.sheets.length),
+    sheetMass: new Float64Array(model.sheets.length),
 
     near: new Int32Array(model.samples.length * NEAR),
     nearCount: new Uint8Array(model.samples.length),
@@ -105,6 +108,12 @@ export function applySettings(state) {
     state.maxDist[i] = 2 * Math.sin(Math.min(Math.PI, s.limit ?? Math.PI) / 2) * model.rootArc[i];
     state.friction[i] = perSubstep(s.friction ?? 0.2);
   }
+  model.sheets.forEach((sheet, s) => {
+    const { radius, mass } = state.settings[sheet.group];
+    state.sheetRadius[s] = radius;
+    state.sheetMass[s] = mass;
+    state.sheetThickness[s] = sheet.under.reduce((sum, group) => sum + (state.settings[group].radius + LAYER_GAP), radius);
+  });
   model.chains.forEach((c, ci) => {
     state.raise[ci] = model.raise[ci] ? (state.settings[c.group].raise ?? null) : null;
   });

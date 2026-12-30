@@ -98,7 +98,7 @@ export function collideSheetLayers(state) {
       py += x[k + 1] * weights[j];
       pz += x[k + 2] * weights[j];
     }
-    const thick = Math.min(side > 0 ? radius[indices[0]] : state.settings[sheet.group].radius, sample.allowed);
+    const thick = Math.min(side > 0 ? radius[indices[0]] : state.sheetRadius[sample.sheet], sample.allowed);
     const depth = model.chains[model.chain[indices[0]]].sheet ? CROSS_DEPTH * 1.7 : CROSS_DEPTH;
 
     let found = -1;
