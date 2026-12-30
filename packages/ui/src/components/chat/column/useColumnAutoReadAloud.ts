@@ -3,6 +3,7 @@ import type { Message, Part } from '@/lib/opencode/model';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useMessageTTS } from '@/hooks/useMessageTTS';
 import { useAutoReadAloud } from '@/hooks/useAutoReadAloud';
+import { useWindowShown } from '@/hooks/useWindowShown';
 import { findLatestCompletedReply } from '@/lib/messages/latestReply';
 import { useMascotVoiceOwner } from '@/lib/mascot/voiceOwner';
 import type { Conversation } from '@/lib/voice/conversation';
@@ -35,6 +36,9 @@ export const useColumnAutoReadAloud = ({
     const autoReadAloudEnabled = useConfigStore((state) => state.autoReadAloudEnabled);
     const { play: playAutoReadAloud } = useMessageTTS(latestCompletedReply?.messageId);
     const mascotReadsReplies = useMascotVoiceOwner((state) => currentSessionId !== null && state.readsSession === currentSessionId);
+    // Beside a character, a hidden window reads nothing on its own. Classic reads as it always did.
+    const characterShown = useMascotVoiceOwner((state) => currentSessionId !== null && state.characterSession === currentSessionId);
+    const hiddenCharacter = !useWindowShown(characterShown);
     const sessionIsActive = sessionIsWorking
         || sessionStatusType === 'busy'
         || sessionStatusType === 'retry';
@@ -45,7 +49,7 @@ export const useColumnAutoReadAloud = ({
         reply: latestCompletedReply,
         history: sessionMessages,
         olderCompletedReplyIds,
-        enabled: autoReadAloudEnabled && !pinned && !conversation && !mascotReadsReplies,
+        enabled: autoReadAloudEnabled && !pinned && !conversation && !mascotReadsReplies && !hiddenCharacter,
         play: playAutoReadAloud,
     });
 };
