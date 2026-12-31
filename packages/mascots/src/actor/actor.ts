@@ -3,7 +3,7 @@ import type { MascotAct } from '../../index';
 import type { Mascot } from '../character/assemble';
 import type { PlaceLight } from '../character/materials';
 import { ACTS, AIR, NEAR_ACTS, type Act, type Look, type Visemes } from './acts';
-import { createArm } from './arms';
+import { createArm, type Guide } from './arms';
 import { createFace } from './face';
 import { HOLDS, type HoldName } from './holds';
 import { createNotebook } from './notebook';
@@ -25,7 +25,7 @@ export type Motion = 'settling' | 'lively' | 'calm' | 'resting';
 export interface Scene {
   x: number;
   spin: number;
-  targets: Record<Look, THREE.Vector3>;
+  targets: Record<Exclude<Look, 'book'>, THREE.Vector3>;
   mouth: Visemes;
   talking: boolean;
   moves: boolean;
@@ -38,9 +38,7 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
   const { bones, root, rest } = character;
   const set = (name: string, x: number, y: number, z: number) => bones[name].rotation.set(x, y, z);
   const arms = { left: createArm(character, 'left'), right: createArm(character, 'right') };
-  const book = createNotebook(id, place, bones.upperChest);
-  bones.leftHand.add(book.book);
-  bones.rightHand.add(book.pen);
+  const book = createNotebook(id, place, bones.leftHand, bones.rightHand);
   const air = AIR[id];
   const face = createFace(character);
 
@@ -76,6 +74,7 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
   let settling = 0;
   const drift = { left: new THREE.Vector3(), right: new THREE.Vector3() };
   const from = new THREE.Vector3();
+  const aimed = new THREE.Vector3();
   const offset = new THREE.Vector3();
 
   const posed = ({ x, targets, near, bust }: Scene) => {
@@ -172,7 +171,36 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
         awayAt = time + 6 + Math.random() * 6;
       }
       lookNow = look;
-      const target = scene.targets[look];
+      const open = Boolean(a.book) && !scene.bust;
+      book.show(follow(s.book, open ? 1 : 0, open ? 9 : 16));
+      const talk = follow(s.talk, scene.talking ? 1 : 0);
+      const omega = a.pace ?? 8;
+      const holds: { left: HoldName; right: HoldName } = scene.bust
+        ? { left: 'foldedOver', right: NEAR_FACE.includes(a.right) ? a.right : 'foldedUnder' }
+        : a;
+      for (const [side, sign, phase] of SIDES) {
+        const name = holds[side];
+        const d = drift[side].set(0, breathLate * 0.0035, 0);
+        if (name === 'down') d.add(offset.set(air.down[0] * sign, air.down[1], air.down[2]));
+        if (name === 'foldedOver' || name === 'foldedUnder' || name === 'across') d.add(offset.set(0, air.fold[1], air.fold[2]));
+        if (name === 'book' || name === 'pen') d.z += air.book;
+        if (name === 'talkLow' || name === 'talkHigh' || name === 'present') {
+          const k = talk * (name === 'present' ? 0.35 : 1);
+          d.x += sign * k * 0.022 * sin(time * 2.1 + phase);
+          d.y += k * 0.022 * sin(time * 2.9 + phase * 1.3);
+          d.z += k * 0.018 * sin(time * 1.7 + phase);
+        }
+        if (name === 'wave') d.x += sign * 0.045 * sin(time * 8.5);
+        let guide: Guide | undefined;
+        if (side === 'right') {
+          root.updateMatrixWorld(true);
+          guide = book.write(dt, name === 'pen', look === 'book', still);
+        }
+        arms[side].update(HOLDS[name], d, first ? 60 : omega, dt, guide);
+      }
+      if (act === 'hello') bones.rightHand.rotation.z += 0.22 * sin(time * 8.5 - 0.5);
+
+      const target = look === 'book' ? book.gaze(aimed) : scene.targets[look];
       bones.head.getWorldPosition(from);
       from.y += 0.075;
       const heading = turn * 0.9 + lean[1];
@@ -198,34 +226,6 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
       set('leftEye', ey, ex, 0);
       set('rightEye', ey, ex, 0);
 
-      const talk = follow(s.talk, scene.talking ? 1 : 0);
-      const omega = a.pace ?? 8;
-      const holds: { left: HoldName; right: HoldName } = scene.bust
-        ? { left: 'foldedOver', right: NEAR_FACE.includes(a.right) ? a.right : 'foldedUnder' }
-        : a;
-      for (const [side, sign, phase] of SIDES) {
-        const name = holds[side];
-        const d = drift[side].set(0, breathLate * 0.0035, 0);
-        if (name === 'down') d.add(offset.set(air.down[0] * sign, air.down[1], air.down[2]));
-        if (name === 'foldedOver' || name === 'foldedUnder' || name === 'across') d.add(offset.set(0, air.fold[1], air.fold[2]));
-        if (name === 'talkLow' || name === 'talkHigh' || name === 'present') {
-          const k = talk * (name === 'present' ? 0.35 : 1);
-          d.x += sign * k * 0.022 * sin(time * 2.1 + phase);
-          d.y += k * 0.022 * sin(time * 2.9 + phase * 1.3);
-          d.z += k * 0.018 * sin(time * 1.7 + phase);
-        }
-        if (name === 'pen') {
-          const line = (time * 0.42) % 1;
-          const writing = look === 'book' ? 1 : 0;
-          d.x += writing * (0.03 - 0.055 * line) * sign * -1 + writing * 0.004 * sin(time * 19);
-          d.y += writing * 0.004 * sin(time * 23) + (1 - writing) * 0.03;
-        }
-        if (name === 'wave') d.x += sign * 0.045 * sin(time * 8.5);
-        arms[side].update(HOLDS[name], d, first ? 60 : omega, dt);
-      }
-      if (act === 'hello') bones.rightHand.rotation.z += 0.22 * sin(time * 8.5 - 0.5);
-
-      book.show(follow(s.book, a.book && !scene.bust ? 1 : 0));
       root.updateMatrixWorld(true);
 
       if (first) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MascotAct, MascotId, MascotLayout, MascotStatus } from '../../index';
-import type { Look, Visemes } from '../actor/acts';
-import { createActor, type Actor, type Motion } from '../actor/actor';
+import type { Visemes } from '../actor/acts';
+import { createActor, type Actor, type Motion, type Scene } from '../actor/actor';
 import { assembleMascot } from '../character/assemble';
 import type { PlaceLight } from '../character/materials';
 import { createStock } from '../baked/load';
@@ -43,10 +43,9 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
     reader: new THREE.Vector3(),
     board: new THREE.Vector3(),
     list: new THREE.Vector3(),
-    book: new THREE.Vector3(),
     up: new THREE.Vector3(),
     down: new THREE.Vector3(),
-  } satisfies Record<Look, THREE.Vector3>;
+  } satisfies Scene['targets'];
 
   let wanted: MascotId | null = null;
   let actor: Actor | null = null;
@@ -293,7 +292,6 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       if (board) targets.board.set((board.x - p.ax) / p.scale, p.eye + (p.ay - board.y) / p.scale, 0.75);
       else targets.board.set(at + 0.9, 1.35, 0.75);
       targets.list.set(at - 0.95, 1.0, 0.95);
-      targets.book.set(at + 0.02, 1.04, 0.36);
       targets.up.set(at - 0.62, 1.86, 1.1);
       targets.down.set(at, 0.9, 0.8);
       const frame = { x: p.x, spin, targets, mouth, talking, moves: moves(), near: kind !== 'stage', bust: kind === 'bust' };
