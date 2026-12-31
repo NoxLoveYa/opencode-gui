@@ -66,7 +66,11 @@ const childStores = {
   getChild: (directory: string) => (normalizePath(directory) === '/project' || normalizePath(directory) === 'C:/project' ? childStore : undefined),
   children: [],
 };
+// The real module answers empty while no child stores are set; spreading it
+// covers lookups the code starts importing later.
+const syncRefsModule = await import('@/sync/sync-refs');
 mock.module('@/sync/sync-refs', () => ({
+  ...syncRefsModule,
   registerSessionDirectory: (sessionId: string, directory: string) => { registeredDirectories.push(`${sessionId}:${directory}`); },
   getAllSyncSessionMap: () => new Map(),
   getSyncSessionDirectory: () => null,
