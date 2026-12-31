@@ -6,7 +6,6 @@ import { subscribePageWaits } from '@/sync/global-blocking-requests';
 
 export type SecretKeep = 'once' | 'chat' | 'project' | 'global';
 
-/** The answer under way. The object is its own token: only its maker may act on what it took. */
 interface Claim {
     action: string;
 }
@@ -17,7 +16,6 @@ interface SecretDraft {
     values: Readonly<Record<string, string>>;
     keep: Readonly<Record<string, SecretKeep>>;
     claim: Claim | null;
-    /** The call takes no more answers, until it is announced as waiting again. */
     settled: boolean;
 }
 
@@ -71,7 +69,6 @@ export const useSecretDraft = (sessionId: string, callId: string, ended = false)
                 if (read().claim) return null;
                 const claim: Claim = { action };
                 write(key, { ...read(), claim });
-                // Nothing, once the server was left or the call was asked again.
                 const own = () => {
                     const current = held(key);
                     return current?.claim === claim ? current : null;

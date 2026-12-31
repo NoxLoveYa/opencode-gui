@@ -25,7 +25,7 @@ const slow = (run: (text: string) => void, lead: string, words: readonly string[
 
 
 test('linking words between a pointing word and its noun are read once each', () => {
-    expect(slow((text) => pointingOf(text, []), 'this ', ['as', 'is', 'the', 'also', 'para', 'new', 'one'], '0 key.')).toEqual([]);
+    expect(slow((text) => pointingOf(text, []), 'this ', ['as', 'is', 'was', 'are', 'your', 'the', 'also', 'para', 'new', 'one', 'il', 'est', 'tu', 'actual', 'es', 'é', 'c', 'das ist'], '0 key.')).toEqual([]);
     // `pointingOf` reads 60 characters before a noun, so the backtracking showed on a short run before each of several.
     const started = performance.now();
     pointingOf(`this ${'as '.repeat(17)}0 key. `.repeat(10), []);

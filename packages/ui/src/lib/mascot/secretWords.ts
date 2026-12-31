@@ -328,15 +328,13 @@ export const BARE_NOUN = String.raw`(?<!\p{L})(?:keys?|codes?|pin|cl[ée]|schl[�
 export const OWNED = /(?<!\p{L})(?:your|my|our|their|this|that|these|those|dein\p{L}{0,2}|ihr\p{L}{0,2}|votre|ton|ta|tu|su|sua|seu|teu|tua|tuo|jouw|je|uw|tw[óo]j\p{L}{0,2}|wasz\p{L}{0,2}|ваш\p{L}{0,2}|твій|твоя|твоє|senin|sizin)(?!\p{L})|[ıi]n[ıi]z|kodunuz|你的|您的|あなたの|당신의|مفتاحك|رمزك|שלך/iu;
 
 const COPULA = 'is|are|was|were|be|est|sera|es|son|ser[áa]|ist|sind|wird|zijn|wordt|é|são|è|sono|sar[àa]|jest|będzie|є|буде';
-export const LINK_WORD = new RegExp(`^(?:${COPULA}|will|would|should|can|may|as|for|serves|works|acts|counts|what|you|use|using|ll|s|one|value|string|word|also|now|then|indeed|actually|basically|only|the|a|an|your|my|our|their|his|her|new|current|temporary|admin|old|default|main|actual|real|secret|private|dein|deine|ihr|ihre|euer|der|die|das|neue|neues|neuer|dann|auch|als|für|votre|ton|ta|le|la|les|un|une|mon|ma|nouveau|nouvelle|comme|pour|tu|su|el|una|mi|nuestro|nueva|nuevo|como|para|o|os|as|um|uma|sua|seu|teu|nova|novo|il|lo|tua|tuo|suo|nuova|nuovo|come|per|je|jouw|uw|het|de|een|voor|nieuwe|jako|twoje|twój|wasze|wasz|nowe|nowy|ваш|ваша|твій|твоя|новий|нова|це|sizin|senin|yeni|geçici)$`, 'iu');
+const LINK_WORD = new RegExp(`^(?:${COPULA}|will|would|should|can|may|as|for|serves|works|acts|counts|what|you|use|using|ll|s|one|value|string|word|also|now|then|indeed|actually|basically|only|the|a|an|your|my|our|their|his|her|new|current|temporary|admin|old|default|main|actual|real|secret|private|dein|deine|ihr|ihre|euer|der|die|das|neue|neues|neuer|dann|auch|als|für|votre|ton|ta|le|la|les|un|une|mon|ma|nouveau|nouvelle|comme|pour|tu|su|el|una|mi|nuestro|nueva|nuevo|como|para|o|os|as|um|uma|sua|seu|teu|nova|novo|il|lo|tua|tuo|suo|nuova|nuovo|come|per|je|jouw|uw|het|de|een|voor|nieuwe|jako|twoje|twój|wasze|wasz|nowe|nowy|ваш|ваша|твій|твоя|новий|нова|це|sizin|senin|yeni|geçici)$`, 'iu');
 const POINTER = /^(?:this|that|it|here|these|those|ceci|cela|ça|voici|voilà|ce|dies(?:es|er|e)?|es|hier|esto|eso|esta|este|esa|ese|aquí|isto|isso|essa|esse|aqui|iso|questo|questa|quello|quella|ecco|dit|dat|deze|oto|це|ось|цей|ця|bu|şu|işte)$/iu;
 const POINTER_BEFORE_COPULA = /^(?:das|het|o|to)$/iu;
 const AFTER_SUCH_A_POINTER = new RegExp(`^(?:${COPULA}|twoje|twój|wasze|wasz|sizin|senin)$`, 'iu');
 const BETWEEN_WORDS = /^[\s'’*_-]*$/;
 const BEFORE_THE_NOUN = /^[\s'’*_("«“-]*$/;
 
-// Whether a pointing word leads up to the end of the text over linking words alone. One pass over whole words: a repeated
-// alternation of them backtracked exponentially.
 export const pointsAhead = (before: string): boolean => {
     const found = Array.from(before.matchAll(/\p{L}+/gu));
     let next: RegExpExecArray | undefined;
@@ -371,8 +369,6 @@ export const PLACE = /^(?:in|on|at|from|inside|under|dans|en|im|bei)$/i;
 export const PLACE_NOUN = /^(?:\.?env|file|folder|directory|vault|keychain|settings|environment|variables?|config(?:uration)?|database|dashboard|server|store|manager|history|repository|repo|code|logs?|header|body|url|response|request|cookie|memory|storage|email|inbox|panel|console|output|ci|secrets|fichier|coffre|archivo|datei)(?:\.[a-z]+)?$/i;
 export const PROBLEM_NOUN = /^(?:problem|issue|cause|culprit|fix|same|one|reason|bug|point|thing|case)$/i;
 
-// The predicate words that may follow the first one in ideographs or katakana. Those in kana or hangul are part of the
-// run after it, and naming them twice made the match backtrack exponentially.
 const WIDE_WORDS = '正し|無効|有効|期限|必要|不要|空|保存|設定|暗号化|ハッシュ|変更|間違|安全|正确|正確|错误|錯誤|无效|必填|加密|过期|過期|必需|必须|必須|可选';
 export const WIDE_PREDICATE = new RegExp(
     String.raw`^\s*(?:${WIDE_WORDS}|まだ|すでに|もう|필요|만료|올바|잘못|저장|암호화|설정|유효|비어|변경)(?:${WIDE_WORDS}|[\p{Script=Hiragana}\p{Script=Hangul}的了切れ済])*\s*(?:$|[。，、！？,.!?(（])`,
@@ -389,7 +385,6 @@ export const USER_NAMED = /(?<!\p{L})(?:user(?:name)?|login|admin|account|utilis
 export const TYPING_CUE = /(?<!\p{L})(?:use|using|enter|entering|type|typing|try|trying|tried|with|utilisez|utilise|avec|tapez|saisissez|usa|utiliza|escribe|con|introduce|verwende|nutze|benutze|mit)(?:\s+(?:the|a|this|that|your|my|our|new|temporary|admin|le|la|el|das))*\s*$/iu;
 export const PASSWORD_NAME = /^(?:pass(?:word|wd|phrase|code)s?|pwd|pin|mot\sde\spasse|mdp|contrase[ñn]a|\p{L}*(?:passwort|kennwort)|senha|wachtwoord|has[łl]\p{L}{0,3}|parola.*|[şs]ifre.*|contrasinal)$/iu;
 
-// Lowercase words that say which one is meant, after a name: "the API key associated with your account".
 export const MODIFIER = /^(?:associated|linked|assigned|belonging|listed|mentioned|specified|supplied|associée?|liée?|fournie?|indiquée?|asociad[ao]|vinculad[ao]|proporcionad[ao]|indicad[ao]|associat[ao]|collegat[ao]|fornit[ao]|associad[ao]|ligad[ao]|fornecid[ao]|facilitad[ao]|hinterlegt|zugeordnet|verknüpft|angegeben|genannt|bereitgestellt)$/u;
 
 export const ABOUT_PASSWORD = /^(?:fields?|reset|resets|manager|managers|logins?|authentication|auth|protection|page|form|input|box|prompt|policy|policies|rules?|hashing|hash|hashes|checks?|validation|strength|requirements?|changes?|recovery|flow|screen|dialog|generator|length|column|options?|settings?|instead|again|and|or|to|for|of|in|on|is|it|you|i|we|the|a|an|your|my|this|that|when|if|so|but|with|from|by|at|as|was|has|have|are|will|can|should|must|not|works?|worked|first|only|twice|once|now|later|then|here|there|please|too|also|yet|provided|given|above|below|hint|expiry|expiration|rotation|store|storage|vault|database|table|attempts?|support|sign|link|email|encryption|based|less|file|code|you're|before|after|yesterday|today|tonight|tomorrow|already|automatically|successfully|immediately|anymore|anyway)$/i;

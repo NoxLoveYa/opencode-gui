@@ -1385,11 +1385,11 @@ const settle = () => applyWaitingPageEvent({ type: 'openchamber.page-settled', p
 const forgetStore = () => useSecretDraftStore.setState(useSecretDraftStore.getInitialState(), true);
 const stored = () => JSON.stringify(Object.values(useSecretDraftStore.getState()).map((entries) => [...entries]));
 
-test.each([
+for (const { name, card, field, read, send, fails } of [
   { name: 'a Save that succeeds late', card: <SecretRequestCard part={part} request={request} />, field: requestField, read: null, send: 'chat.secretRequest.save', fails: false },
   { name: 'a Save that fails late', card: <SecretRequestCard part={part} request={request} />, field: requestField, read: null, send: 'chat.secretRequest.save', fails: true },
   { name: 'a Run that fails late', card: <SecretRunCard part={part} run={deployRun} />, field: runField, read: freshKey, send: 'chat.secretRun.submit', fails: true },
-])('the answer of an earlier visit to the server leaves the one under way alone: $name', async ({ card, field, read, send, fails }) => {
+]) test(`the answer of an earlier visit to the server leaves the one under way alone: ${name}`, async () => {
   directory = '/project';
   cardRead = read;
   forgetStore();

@@ -39,8 +39,7 @@ const markSettled = (key: string): void => {
 };
 const pageSnapshotObservers = new Set<(event: WaitingPageEvent) => void>();
 type PageCall = { sessionId: string; callId: string };
-/** A page's wait that started or settled, or a tool call that ended. */
-export type PageWait = PageCall & { state: 'waiting' | 'settled' | 'ended' };
+type PageWait = PageCall & { state: 'waiting' | 'settled' | 'ended' };
 const pageWaitListeners = new Set<(waits: readonly PageWait[]) => void>();
 let hostPendingSnapshotObserved = false;
 
@@ -243,7 +242,6 @@ export const applyGlobalBlockingRequestEvents = (rawDirectory: string, payloads:
       }
       case 'message.tool.transition': {
         const { sessionID, partID, transition } = payload.properties;
-        // A tool part's id is its call's (`partIds.tool`).
         if (transition.kind === 'success' || transition.kind === 'failed') ended.push({ sessionId: sessionID, callId: partID, state: 'ended' });
         continue;
       }
@@ -331,7 +329,6 @@ export const applyWaitingPageEvent = (
     }
   }
   reducer.publish();
-  // Also when the index held nothing: a card can wait, and take a value, without being listed.
   if (event.type === 'openchamber.page-settled') {
     announcePageWaits([{ sessionId: event.properties.sessionID, callId: event.properties.pageID, state: 'settled' }]);
   }
