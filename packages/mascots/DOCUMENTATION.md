@@ -67,6 +67,8 @@ These are ours too and keep her hair and ribbons from flickering. Keep them when
 - `MAX_PUSH` in `wing-guard.js` is 15 mm (12 in the source): more than the pose limit brings a particle back in a substep, or more of Astra's hair comes out in front of her wings.
 - A limit of the pose is a stop (`reel` in `shaping.js`, for the outer limit in `dynamics.js` and the cone and clamps in `holdPose`): a particle put back on it loses its speed towards the limit and away from it, and gains none. Moving it without that counts as speed. With it, Astra's hair was thrown to and fro between the cone and her wings, and her bell cuffs, which rest against her skirt, shook while she stood.
 
+Also ours: after a jump, `teleport` in `solver.js` rebuilds both of the samples that frames are drawn between, or the first frame shows the old pose on the new anchor. `src/physics/teleport.test.ts` covers it.
+
 Cloth that does cross cloth takes a few ticks longer to come out, mostly Astra's bell cuffs in her overskirt.
 
 Collision points and skin weights are stored as 64-bit floats. Some skirt and apron contacts turn on very small differences: with 32-bit floats the whale's apron swung out sideways while presenting. The distance fields are 8-bit, about 0.14 mm per step.
