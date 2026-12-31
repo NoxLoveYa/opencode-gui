@@ -29,7 +29,6 @@ function createBench(mascot, place, near) {
     reader,
     board: new THREE.Vector3(0.9, 1.35, 0.75),
     list: new THREE.Vector3(-0.95, 1, 0.95),
-    book: new THREE.Vector3(0.02, 1.04, 0.36),
     up: new THREE.Vector3(-0.62, 1.86, 1.1),
     down: new THREE.Vector3(0, 0.9, 0.8),
   };

@@ -48,7 +48,7 @@ function shaking(id: MascotId, acts: MascotAct[], seconds = 3) {
   });
 
   const point = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const targets = { reader: point(0, 1.45, 2.6), board: point(0.9, 1.35, 0.75), list: point(-0.95, 1, 0.95), book: point(0.02, 1.04, 0.36), up: point(-0.62, 1.86, 1.1), down: point(0, 0.9, 0.8) };
+  const targets = { reader: point(0, 1.45, 2.6), board: point(0.9, 1.35, 0.75), list: point(-0.95, 1, 0.95), up: point(-0.62, 1.86, 1.1), down: point(0, 0.9, 0.8) };
   const inverse = new THREE.Matrix4();
   const paths = hanging.map((): THREE.Vector3[] => []);
   for (let time = 0; time < acts.length * seconds; time += FRAME) {

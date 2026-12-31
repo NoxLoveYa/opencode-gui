@@ -42,6 +42,12 @@ While she loads or swaps, 1.25 s of late frames are not counted. Only frames on 
 - `bake/` builds those files. `dev/` checks them. Neither ships.
 - `distribution` is for the builds that package the app: it keeps the model terms with the files (below).
 
+## Writing in the book
+
+While she works (`work`), the book lies in her left hand and moves with it, open towards her and tilted just enough that the viewer still sees the pages. `src/actor/writing.ts` decides where the nib is on her right page: words, a short lift between them, a new line, and a pause above the page while she looks up. `src/actor/notebook.ts` turns that point into a place for her right hand, and `createArm` solves the arm for it after the springs, so the nib stays 0.3 mm above the paper however she breathes, leans or turns. The hand is handed over to the page and back within a second when the act changes. Her gaze follows the same point.
+
+The pen is fixed in the hand. `PEN_GRIP` in `holds.ts`, `PEN_LINE` and `NIB_IN_HAND` belong together: change one and the fingers miss the pen or go through it. The same goes for the `book` hold and `COVER_IN_HAND` and `COVER_TURN`. Astra holds the book 3 cm further out (`AIR`), or her bell cuff stands up against her chest. `src/actor/writing.test.ts` checks nib and page for all three.
+
 ## Baked files
 
 `assets/<id>.bin` is one gzip file per mascot: a JSON header with the rig and materials, then binary arrays. Textures are lossless WebP inside it.

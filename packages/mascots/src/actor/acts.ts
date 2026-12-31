@@ -56,7 +56,7 @@ export const FACES: Face[] = [
 export const MOUTHS = ['aa', 'ih', 'ou', 'ee', 'oh'] as const;
 
 export const AIR = {
-  claude: { down: [0.03, 0.004, 0.014], fold: [0, 0.012, 0.026] },
-  astra: { down: [0.055, 0.012, 0.02], fold: [0, 0.018, 0.03] },
-  whale: { down: [0.01, 0, 0.008], fold: [0, 0.01, 0.04] },
-} satisfies Record<MascotId, { down: [number, number, number]; fold: [number, number, number] }>;
+  claude: { down: [0.03, 0.004, 0.014], fold: [0, 0.012, 0.026], book: 0 },
+  astra: { down: [0.055, 0.012, 0.02], fold: [0, 0.018, 0.03], book: 0.03 },
+  whale: { down: [0.01, 0, 0.008], fold: [0, 0.01, 0.04], book: 0 },
+} satisfies Record<MascotId, { down: [number, number, number]; fold: [number, number, number]; book: number }>;
