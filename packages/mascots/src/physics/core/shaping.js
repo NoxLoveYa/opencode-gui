@@ -60,16 +60,22 @@ export function reel(state, k, tx, ty, tz) {
   const { x, xp } = state;
   const dx = tx - x[k], dy = ty - x[k + 1], dz = tz - x[k + 2];
   const far = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  if (far <= SNAP) {
+  if (far > SNAP) {
+    const s = MAX_REEL / far;
+    xp[k] = x[k] += dx * s;
+    xp[k + 1] = x[k + 1] += dy * s;
+    xp[k + 2] = x[k + 2] += dz * s;
+  } else if (far > 0) {
+    const nx = dx / far, ny = dy / far, nz = dz / far;
+    const vx = x[k] - xp[k], vy = x[k + 1] - xp[k + 1], vz = x[k + 2] - xp[k + 2];
+    const along = vx * nx + vy * ny + vz * nz;
     x[k] = tx;
     x[k + 1] = ty;
     x[k + 2] = tz;
-    return;
+    xp[k] = tx - (vx - nx * along);
+    xp[k + 1] = ty - (vy - ny * along);
+    xp[k + 2] = tz - (vz - nz * along);
   }
-  const s = MAX_REEL / far;
-  xp[k] = x[k] += dx * s;
-  xp[k + 1] = x[k + 1] += dy * s;
-  xp[k + 2] = x[k + 2] += dz * s;
 }
 
 export function holdPose(state, frame, i) {
@@ -114,7 +120,5 @@ export function holdPose(state, frame, i) {
   }
   if (!moved) return;
   rotate(W, 0, frame.quat, a * 4, V[0], V[1], V[2]);
-  x[k] = goal[k] + W[0];
-  x[k + 1] = goal[k + 1] + W[1];
-  x[k + 2] = goal[k + 2] + W[2];
+  reel(state, k, goal[k] + W[0], goal[k + 1] + W[1], goal[k + 2] + W[2]);
 }

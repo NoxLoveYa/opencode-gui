@@ -8,7 +8,7 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 
 ## Using the view
 
-- The caller sets the canvas size in CSS. The view only sets the backing store, from `layout.width` and `layout.height`.
+- The caller sets the canvas size in CSS. The view only sets the backing store, from `layout.width` and `layout.height` (see Sharpness).
 - Nothing loads or draws until `setLayout` gets a kind other than `off`.
 - `shown` fires when the mascot starts to appear. The swap then takes 1.45 s, or 0.3 s with reduced motion. Delay `act('hello')` yourself. The mockup waited 350 ms for a first arrival and 1100 ms after a swap.
 - `prepare` fetches and decodes ahead of time and keeps at most two mascots' files ready.
@@ -19,7 +19,13 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 
 ## Frame rate
 
-`src/view/pace.ts` decides which display frames are drawn. While she speaks, a swap runs, a gesture is under way, or the pointer, layout or mood changed in the last moments, it is about 60 a second (50 to 90, whatever divides the display's rate). When she only waits it is about 30. A call that changes something brings the full rate back on the next display frame. The solver keeps its own fixed step at any rate.
+`src/view/pace.ts` decides which display frames are drawn. While she speaks, a swap runs, a gesture is under way, or the pointer, layout or mood changed in the last moments, it is about 60 a second (50 to 90, whatever divides the display's rate). When she only waits it is about 30. A call that changes something brings the full rate back on the next display frame. The solver keeps its own fixed step at any rate, and hanging parts are drawn between its last two steps.
+
+## Sharpness
+
+`src/view/sharpness.ts` sizes the backing store. She is drawn with twice the display's ratio, at most 2 and at most 5.2 million pixels, and the browser scales it down. At 1x her outlines, about 1.3 px wide, and the lines in her hair break up and crawl while she moves; multisampling alone does not stop it. The world behind her is still drawn at the display's ratio.
+
+Frames that keep coming late take this away first: the view goes back to the display's ratio, redraws in the same task so the canvas is never seen empty, and stays there for as long as it lives. Only if frames are still late does the world get lighter. While she is drawn denser than the display, a frame also counts as late when it misses the rate she aims for (`behind` in `pace.ts`), because a card that is steadily too slow otherwise looks like a slow display. A display or power saver that only runs at 30 frames a second therefore gets the display's ratio too.
 
 ## Layout of the package
 
@@ -50,6 +56,15 @@ Raise `FORMAT_VERSION` in `src/baked/format.ts` when the file layout changes.
 
 If the source changes the solver, copy the change into `src/physics`. The data and the solver must match. `core/wing-guard.js` only runs for a rig with `behind`, which is Astra's hair behind her wings. `core/search.js` is ours: it looks for possible contacts again only after something moved 6 mm, because the search was half of the solver's time while she stands still. The contacts themselves are still solved in every step. Keep it, and its calls in `solver.js`, `body-contacts.js` and `layer-contacts.js`, when copying.
 
+These are ours too and keep her hair and ribbons from flickering. Keep them when copying, and run `src/actor/hanging.test.ts` after:
+
+- `solver.js` draws between the last two ticks, never past the last one. A display frame is rarely a whole number of ticks, and carrying a contact's correction on showed it twice on some frames and not on others.
+- One contact moves a ribbon, a lock or a layer of cloth at most `MAX_CONTACT` in a substep (`layer-contacts.js`, `body-contacts.js`), a hand or an arm too, and `MAX_PUSH` in `surface-contacts.js` is 3 mm.
+- `MAX_PUSH` in `wing-guard.js` is 15 mm (12 in the source): more than the pose limit brings a particle back in a substep, or more of Astra's hair comes out in front of her wings.
+- A limit of the pose is a stop (`reel` in `shaping.js`, for the outer limit in `dynamics.js` and the cone and clamps in `holdPose`): a particle put back on it loses its speed towards the limit and away from it, and gains none. Moving it without that counts as speed. With it, Astra's hair was thrown to and fro between the cone and her wings, and her bell cuffs, which rest against her skirt, shook while she stood.
+
+Cloth that does cross cloth takes a few ticks longer to come out, mostly Astra's bell cuffs in her overskirt.
+
 Collision points and skin weights are stored as 64-bit floats. Some skirt and apron contacts turn on very small differences: with 32-bit floats the whale's apron swung out sideways while presenting. The distance fields are 8-bit, about 0.14 mm per step.
 
 ## Credits and terms
@@ -76,7 +91,7 @@ bun run measure   # load, swap and frame times, frame rates, leaks and view beha
 bun run test      # the baked files decode and drive the solver
 ```
 
-`compare` takes the model source from `MASCOT_SOURCE`, or as `node dev/run.mjs compare <output folder> <source folder>`. Standing still, model and faces match it to within a few hundredths of 255. In motion, hair and cloth are 1 to 3 mm off on average and up to 11 cm for a moment, about as much as the source differs from itself when she starts a hundredth of a millimetre further on.
+`compare` takes the model source from `MASCOT_SOURCE`, or as `node dev/run.mjs compare <output folder> <source folder>`. Standing still, model and faces match it to within a few hundredths of 255. In motion, hair and cloth were 1 to 3 mm off on average and up to 11 cm for a moment, about as much as the source differs from itself when she starts a hundredth of a millimetre further on. That was measured before the changes against flicker above, which leave the source on purpose.
 
 `acts` needs the mockup the poses were approved on (`mascot-chat-mockup` next to this repository, or a third argument). It shows the earlier models, so use it for poses and places, not for faces or materials.
 

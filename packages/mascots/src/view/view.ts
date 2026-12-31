@@ -5,8 +5,8 @@ import { createWorld } from '../world/world';
 import { createCameraRig, type Shot } from './camera';
 import { createCast } from './cast';
 import { createPace } from './pace';
+import { createSharpness } from './sharpness';
 
-const MOST_PIXELS = 5.2e6;
 const LONGEST = 0.05;
 const LONGEST_SPOKEN = 0.1;
 const HINT = 0.2;
@@ -28,7 +28,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
   let layout: MascotLayout = { kind: 'off', width: 1, height: 1, scale: 700, x: 0, crown: 0 };
   let clock = 0;
   let stale = true;
-  let slow = 0;
+  const sharpness = createSharpness();
   let heard = SILENT;
   let shot: Shot | null = null;
   let size = '';
@@ -65,6 +65,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
       world.draw(renderer, {
         width: layout.width,
         height: layout.height,
+        ratio: Math.min(window.devicePixelRatio || 1, renderer.getPixelRatio()),
         scale: p.scale,
         x: p.ax + (at ?? p.x) * p.scale,
         home: layout.home ?? layout.x,
@@ -109,18 +110,16 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
     if (stale || swapped || motion !== 'resting') paint(p, dt);
   }
 
-  function frame(real: number, late: boolean) {
+  function frame(real: number, late: boolean, behind: boolean) {
     const dt = Math.min(LONGEST, Math.max(0.001, real));
     heard = cast.drawn() ? mouth(Math.min(LONGEST_SPOKEN, Math.max(0, real))) : SILENT;
     if (moves()) {
       stale = true;
       move(dt);
     } else hold(dt);
-    slow = late && real < 0.2 ? slow + 1 : Math.max(0, slow - 2);
-    if (slow > 45) {
-      slow = 0;
-      world.ease();
-    }
+    const spare = sharpness.spare({ seconds: real, late, behind }, window.devicePixelRatio || 1, layout.width, layout.height);
+    if (spare === 'world') world.ease();
+    else if (spare === 'sharpness' && fit()) render(0, false);
   }
 
   const pace = createPace(frame);
@@ -144,7 +143,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
   function fit() {
     if (layout.kind === 'off') return false;
     const { width, height } = layout;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST_PIXELS / (width * height)));
+    const ratio = sharpness.ratio(window.devicePixelRatio || 1, width, height);
     const next = `${width} ${height} ${ratio}`;
     if (next === size) return false;
     size = next;

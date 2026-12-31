@@ -1,5 +1,5 @@
 import { PAIR, PROJECTION, projectTriangle, segmentSegment } from './closest.js';
-import { CROSS_DEPTH } from './constants.js';
+import { CROSS_DEPTH, MAX_CONTACT } from './constants.js';
 
 const BEST = new Float64Array(3);
 export const NEAR = 4;
@@ -137,7 +137,7 @@ export function collideSheetLayers(state) {
     }
     denom = Math.max(denom, 0.3 * heaviest);
     if (denom <= 0) continue;
-    const lambda = (thick - height) / denom;
+    const lambda = Math.min(MAX_CONTACT, thick - height) / denom;
 
     let sx = 0, sy = 0, sz = 0;
     for (let j = 0; j < indices.length; j++) {

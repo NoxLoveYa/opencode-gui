@@ -10,6 +10,7 @@ const NOT_YET = -99;
 export interface Frame {
   width: number;
   height: number;
+  ratio: number;
   scale: number;
   x: number;
   home: number;
@@ -151,7 +152,7 @@ export function createWorld() {
     },
     draw(renderer: THREE.WebGLRenderer, p: Frame, dt: number) {
       if (!now) return;
-      const ratio = Math.min(renderer.getPixelRatio(), Math.sqrt((MOST * quality) / (p.width * p.height))) * (p.hint ? 0.5 : 1);
+      const ratio = Math.min(p.ratio, Math.sqrt((MOST * quality) / (p.width * p.height))) * (p.hint ? 0.5 : 1);
       const w = Math.max(2, Math.round(p.width * ratio));
       const h = Math.max(2, Math.round(p.height * ratio));
       if (target.width !== w || target.height !== h) target.setSize(w, h);

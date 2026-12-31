@@ -9,7 +9,7 @@ function fullSkip(period: number) {
   return nearest * period > SLOWEST_FULL ? nearest - 1 : nearest;
 }
 
-export function createPace(draw: (seconds: number, late: boolean) => void) {
+export function createPace(draw: (seconds: number, late: boolean, behind: boolean) => void) {
   let period = FULL;
   let asked = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,7 +32,8 @@ export function createPace(draw: (seconds: number, late: boolean) => void) {
 
   function frame(now: number) {
     measure(now);
-    skip = Math.max(1, now < livelyUntil ? fullSkip(period) : Math.round(CALM / period));
+    const lively = now < livelyUntil;
+    skip = Math.max(1, lively ? fullSkip(period) : Math.round(CALM / period));
     const gap = now - drawn;
     if (drawn > 0 && gap < (skip - 0.5) * period) {
       ask();
@@ -40,7 +41,7 @@ export function createPace(draw: (seconds: number, late: boolean) => void) {
     }
     const seconds = drawn > 0 ? gap / 1000 : 0.016;
     drawn = now;
-    draw(seconds, gap > skip * period * LATE);
+    draw(seconds, gap > skip * period * LATE, gap > Math.min(skip * period, lively ? FULL : CALM) * LATE);
     if (running) next(now);
   }
 
