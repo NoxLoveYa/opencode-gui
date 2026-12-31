@@ -288,6 +288,8 @@ test('on Stage what is being typed into a secret card survives a new request, an
         await waiting('openchamber.page-waiting', 'call_2');
         kept();
         expect(onScreen()).toEqual([typing]);
+        // The new one is announced beside the card in use.
+        expect(host.querySelector('[data-stage-waiting]')?.getAttribute('data-stage-waiting')).toBe('2');
 
         await show({ session: 'ses_other', records: [], permission: false });
         kept();

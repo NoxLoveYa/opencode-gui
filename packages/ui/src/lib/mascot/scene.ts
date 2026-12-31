@@ -86,7 +86,19 @@ const stateOf = (input: SceneInput, turn: Turn, failure: TurnFailure | null): Ma
 };
 
 const cardItem = ({ messageId, part, title, waiting }: ShownCard, waits: boolean): MascotBoardItem =>
-    ({ id: `page:${part.callID}`, messageId, kind: 'page', title, markdown: '', asks: waiting || waits, waits });
+    ({ id: `page:${part.callID}`, messageId, kind: 'page', title, markdown: '', asks: waiting || waits, waits, part });
+
+// Cards of earlier turns that still wait for an answer, oldest first. History is walked only while one is missing.
+const earlierWaiting = (input: SceneInput, turn: Turn, held: ReadonlySet<string>, cards: readonly ShownCard[]): ShownCard[] => {
+    const missing = new Set(held);
+    for (const card of cards) missing.delete(card.part.callID);
+    const found: ShownCard[] = [];
+    for (let index = input.records.length - turn.records.length - 1; index >= 0 && missing.size > 0; index -= 1) {
+        const inRecord = shownCards({ key: '', records: [input.records[index]] });
+        found.unshift(...inRecord.filter((card) => missing.delete(card.part.callID)));
+    }
+    return found;
+};
 
 const cardBeats = (card: ShownCard, lines: MascotLines): MascotBeat[] => {
     const id = `page:${card.part.callID}`;
@@ -158,6 +170,7 @@ export const buildScene = (input: SceneInput): MascotScene => {
     const held = new Set(input.waiting?.map(({ id }) => id));
     const waits = (card: ShownCard) => held.has(card.part.callID);
     const pages = cards.filter((card) => waits(card) || (card.waiting && !card.secret));
+    const earlier = earlierWaiting(input, turn, held, cards);
     const blocked = input.permissions.length > 0 || input.forms.length > 0;
     const failure = input.working || blocked ? null : turnFailure(turn);
     const settled = input.working ? workingMood(turn) : null;
@@ -176,10 +189,10 @@ export const buildScene = (input: SceneInput): MascotScene => {
         return reply && !reply.work && reply.complete ? 'done' : 'idle';
     };
     const mood: MascotMood = input.permissions.length > 0 ? 'permission'
-        : input.forms.length > 0 || pages.length > 0 ? 'asking'
+        : input.forms.length > 0 || pages.length > 0 || earlier.length > 0 ? 'asking'
             : input.status.type === 'retry' ? 'error'
                 : settled ?? idleMood();
 
-    const shown = cards.map((card) => cardItem(card, waits(card)));
+    const shown = [...earlier, ...cards].map((card) => cardItem(card, waits(card)));
     return { mood, beats: input.quiet ? [] : beats, board: [...told.board, ...shown, ...state.board] };
 };

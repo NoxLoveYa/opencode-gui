@@ -15,6 +15,7 @@ import type { MascotBeat } from '@/lib/mascot/types';
 import { MascotCaption } from './MascotCaption';
 import { StageBoard } from './StageBoard';
 import { StageReplyActions } from './StageReplyActions';
+import { StageWaiting } from './StageWaiting';
 import { StageWork } from './StageWork';
 
 export interface StageTranscript {
@@ -64,6 +65,7 @@ export const StageFront: React.FC<{
                         player={player}
                         actions={(
                             <div className="flex items-center gap-1">
+                                <StageWaiting board={board} sessionId={sessionId} directory={directory} showTranscript={transcript.show} />
                                 {board.closed ? (
                                     <Button type="button" variant="ghost" size="xs" data-stage-reopen="" onClick={board.reopen}>
                                         <Icon name="table-2" className="size-3.5" />

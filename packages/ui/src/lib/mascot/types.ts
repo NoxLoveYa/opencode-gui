@@ -1,4 +1,5 @@
 import type { MascotAct, MascotId, MascotMood } from '@openchamber/mascots';
+import type { ToolPart } from '@/lib/opencode/model';
 
 export type ChatPresence = 'classic' | 'companion' | 'stage';
 export type DefaultMascot = MascotId | 'none';
@@ -11,6 +12,8 @@ export interface MascotBoardItem {
   markdown: string;
   asks?: boolean;
   waits?: boolean;
+  /** The call of a `page` item, which may belong to an earlier turn. */
+  part?: ToolPart;
 }
 
 export interface MascotBeat {

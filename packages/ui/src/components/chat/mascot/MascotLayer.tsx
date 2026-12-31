@@ -77,7 +77,7 @@ export const MascotLayer: React.FC<MascotLayerProps> = ({
     const open = standsOnStage && transcript.open;
     const stageShown = stage && !draft ? stage : null;
     const held = useHeldBoardCards({
-        shown: stageShown && !board.closed ? board.item : null, items: scene.board, turn, sessionId,
+        shown: stageShown && !board.closed ? board.item : null, items: scene.board, sessionId,
     });
     const covered = useTranscriptCovers(open);
     const docked = dockedHeight(room, said !== null);

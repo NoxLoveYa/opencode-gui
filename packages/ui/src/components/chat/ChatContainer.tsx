@@ -25,6 +25,7 @@ import { MascotSlot } from './mascot/MascotSlot';
 import { TranscriptCover } from './column/TranscriptCover';
 import { useRevealingController, useRevealingScroll, useStageTranscript } from '@/hooks/useStageTranscript';
 import { FormDockModeContext, resolveFormDockMode, resolveFormsInChat } from './formsInChat';
+import { StageDocksContext } from './column/stageDock';
 import { ChatColumnProviders } from './column/ChatColumnProviders';
 import { ChatViewport } from './column/ChatViewport';
 import { ComposerSlot } from './column/ComposerSlot';
@@ -544,6 +545,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                     ) : null}
                     <FormDockModeContext.Provider value={resolveFormDockMode(formsInChat, showScrollButton && !covered)}>
                     <ConversationProvider allowed={!pinned && !messageSelectionActive && !blocked}>
+                    <StageDocksContext.Provider value={coverState === 'closed'}>
                     <ComposerSlot
                         attachComposerSlot={attachComposerSlot}
                         floatingComposer={floatingComposer}
@@ -569,6 +571,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({
                         onScreen={onScreen}
                         scrollToBottomOnSend={scrollToBottomOnSend}
                     />
+                    </StageDocksContext.Provider>
                     </ConversationProvider>
                     </FormDockModeContext.Provider>
 

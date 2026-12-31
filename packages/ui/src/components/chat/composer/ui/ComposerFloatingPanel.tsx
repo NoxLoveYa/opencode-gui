@@ -26,7 +26,8 @@ export function ComposerFloatingPanel({ header, children, compact = false, role,
         let reserve = holdReserveRef.current ? readPanelTailReserve(column) : 0;
         const update = () => {
             const gap = Number.parseFloat(getComputedStyle(panel).marginBottom) || 0;
-            const clearance = Math.ceil(panel.getBoundingClientRect().height + gap);
+            const height = panel.getBoundingClientRect().height;
+            const clearance = height > 0 ? Math.ceil(height + gap) : 0;
             reserve = holdReserveRef.current ? Math.max(reserve, clearance) : clearance;
             held.set({ clearance, tailReserve: reserve });
         };

@@ -20,6 +20,9 @@ const columnOfEvent = (event: KeyboardEvent): ColumnKind => (
   event.target instanceof Element && event.target.closest('[data-chat-column="pinned"]') ? 'pinned' : 'main'
 );
 
+/** A permission kept mounted out of sight takes no keyboard answer. */
+export const PermissionConcealedContext = React.createContext(false);
+
 export const permissionShortcutReply = (
   event: KeyboardEvent,
   canSave: boolean,
@@ -42,6 +45,7 @@ export const usePermissionResponse = (
   const [hasResponded, setHasResponded] = React.useState(false);
   const [denyReason, setDenyReason] = React.useState('');
   const actionsRef = React.useRef<HTMLDivElement>(null);
+  const concealed = React.useContext(PermissionConcealedContext);
   const respondToPermission = sessionActions.respondToPermission;
   const canSave = canSavePermission(permission.save);
 
@@ -64,7 +68,7 @@ export const usePermissionResponse = (
   respondRef.current = respond;
 
   React.useEffect(() => {
-    if (hasResponded) return;
+    if (hasResponded || concealed) return;
     const card = { id: permission.id, sessionId: permission.sessionID, column, actionsRef };
     activePermissionCards.push(card);
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -93,7 +97,7 @@ export const usePermissionResponse = (
       const index = activePermissionCards.lastIndexOf(card);
       if (index !== -1) activePermissionCards.splice(index, 1);
     };
-  }, [canSave, column, hasResponded, permission.id, permission.sessionID]);
+  }, [canSave, column, concealed, hasResponded, permission.id, permission.sessionID]);
 
   return { isResponding: responding !== null, responding, hasResponded, respond, denyReason, setDenyReason, actionsRef };
 };

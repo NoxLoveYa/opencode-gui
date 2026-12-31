@@ -1,6 +1,5 @@
 import React from 'react';
 
-import { shownCards, type Turn } from '@/lib/mascot/turn';
 import type { MascotBoardItem } from '@/lib/mascot/types';
 import type { ToolPart } from '@/lib/opencode/model';
 import { useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests';
@@ -17,7 +16,6 @@ interface HeldCardsInput {
     /** The card on screen now, or null while the board is not shown. */
     shown: MascotBoardItem | null;
     items: readonly MascotBoardItem[];
-    turn: Turn;
     sessionId: string | null;
 }
 
@@ -30,19 +28,16 @@ const stillAsks = (item: MascotBoardItem, part: ToolPart): boolean =>
  * Every card that was on the board and still asks. The order only ever grows at the end: a frame that moves in the
  * document loads again and loses its fields.
  */
-export const useHeldBoardCards = ({ shown, items, turn, sessionId }: HeldCardsInput): readonly HeldCard[] => {
+export const useHeldBoardCards = ({ shown, items, sessionId }: HeldCardsInput): readonly HeldCard[] => {
     const [held, setHeld] = React.useState(NONE);
-    const cards = React.useMemo(() => shownCards(turn), [turn]);
     // Which held cards the host still lists, as one value so that other sessions' requests redraw nothing.
     const listed = useGlobalBlockingRequestsStore((state) => held.map((card) => (
         state.bySession.get(card.sessionId)?.pages.some((page) => page.id === card.part.callID) ? '1' : '0'
     )).join(''));
-    const partOf = (id: string) => cards.find((card) => `page:${card.part.callID}` === id)?.part;
-
     let changed = false;
     const next = held.flatMap((card, index): HeldCard[] => {
         const item = card.sessionId === sessionId ? items.find((entry) => entry.id === card.item.id) : undefined;
-        const part = item ? partOf(item.id) : undefined;
+        const part = item?.part;
         if (item && part) {
             if (!stillAsks(item, part) && shown?.id !== item.id) {
                 changed = true;
@@ -60,7 +55,7 @@ export const useHeldBoardCards = ({ shown, items, turn, sessionId }: HeldCardsIn
 
     const key = shown?.kind === 'page' && sessionId ? `${sessionId}:${shown.id}` : null;
     if (key && sessionId && shown && !next.some((card) => card.key === key)) {
-        const part = partOf(shown.id);
+        const { part } = shown;
         if (part && stillAsks(shown, part)) {
             next.push({ key, sessionId, item: shown, part });
             changed = true;

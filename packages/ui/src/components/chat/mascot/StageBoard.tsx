@@ -12,7 +12,7 @@ import { useGuestInlineWidgetRules } from '@/lib/guests/inline-widgets';
 import { useGuestLinkRules } from '@/lib/guests/links';
 import { useI18n } from '@/lib/i18n';
 import type { StageRoom } from '@/lib/mascot/stageRoom';
-import { shownCards, type Turn } from '@/lib/mascot/turn';
+import type { Turn } from '@/lib/mascot/turn';
 import type { MascotBoardItem } from '@/lib/mascot/types';
 import type { ToolPart } from '@/lib/opencode/model';
 import { hasMcpAppViews } from '@/lib/opencode/mcp-apps';
@@ -54,10 +54,7 @@ const BoardContent: React.FC<{ item: MascotBoardItem; turn: Turn; streaming: boo
     const guestLinks = useGuestLinkRules();
     const inlineWidgets = useGuestInlineWidgetRules();
     const { dialog, onShowPopup } = useStagePopup();
-    if (item.kind === 'page') {
-        const card = shownCards(turn).find(({ part }) => `page:${part.callID}` === item.id);
-        return card ? <BoardCard part={card.part} /> : null;
-    }
+    if (item.kind === 'page') return item.part ? <BoardCard part={item.part} /> : null;
     if (item.kind === 'error') {
         return (
             <LongErrorText text={item.markdown}>
