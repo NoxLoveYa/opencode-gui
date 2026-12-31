@@ -937,7 +937,7 @@ test('a draft is dropped when its request settles, its answer is taken, its sess
     await copy.leave();
     expect(useSecretDraftStore.getState().drafts.size).toBe(1);
   };
-  const held = () => JSON.stringify([...useSecretDraftStore.getState().drafts.values()]);
+  const held = () => JSON.stringify([...useSecretDraftStore.getState().drafts.values()].flatMap((draft) => Object.values(draft.values)));
   try {
     await half();
     // Answered or withdrawn, in this window or another.
@@ -963,6 +963,8 @@ test('a draft is dropped when its request settles, its answer is taken, its sess
     await submitForm(saved.container);
     expect(held()).toBe('[]');
     await saved.leave();
+    // The server then ends the wait it took an answer for.
+    await act(async () => applyWaitingPageEvent({ type: 'openchamber.page-settled', properties: { sessionID: part.sessionID, pageID: part.callID } }, () => directory));
 
     await half();
     await act(async () => {
@@ -1366,6 +1368,152 @@ test('in a run card with several fields, the keyboard key says Next while anothe
     container.remove();
     cardRead = null;
     answers.length = 0;
+    resetGlobalBlockingRequests();
+  }
+});
+
+// The window leaves for another server and comes back: everything held for the calls of this one is dropped.
+const leaveAndReturn = async () => {
+  for (const [runtimeKey, previousRuntimeKey] of [['host:other', 'local'], ['local', 'host:other']]) {
+    await act(async () => {
+      browser.dispatchEvent(new browser.CustomEvent('openchamber:runtime-endpoint-changed', { detail: { runtimeKey, previousRuntimeKey } }));
+    });
+  }
+};
+
+const settle = () => applyWaitingPageEvent({ type: 'openchamber.page-settled', properties: { sessionID: part.sessionID, pageID: part.callID } }, () => directory);
+const forgetStore = () => useSecretDraftStore.setState(useSecretDraftStore.getInitialState(), true);
+const stored = () => JSON.stringify(Object.values(useSecretDraftStore.getState()).map((entries) => [...entries]));
+
+test.each([
+  { name: 'a Save that succeeds late', card: <SecretRequestCard part={part} request={request} />, field: requestField, read: null, send: 'chat.secretRequest.save', fails: false },
+  { name: 'a Save that fails late', card: <SecretRequestCard part={part} request={request} />, field: requestField, read: null, send: 'chat.secretRequest.save', fails: true },
+  { name: 'a Run that fails late', card: <SecretRunCard part={part} run={deployRun} />, field: runField, read: freshKey, send: 'chat.secretRun.submit', fails: true },
+])('the answer of an earlier visit to the server leaves the one under way alone: $name', async ({ card, field, read, send, fails }) => {
+  directory = '/project';
+  cardRead = read;
+  forgetStore();
+  answers.length = 0;
+  const ends: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+  answer = () => new Promise<void>((resolve, reject) => ends.push({ resolve, reject }));
+  announce();
+  const copy = await mounted(card);
+  try {
+    await typeInto(field(copy.container), 'fixture-first');
+    await act(async () => button(copy.container, send)!.click());
+    await leaveAndReturn();
+    await typeInto(field(copy.container), 'fixture-second');
+    await act(async () => button(copy.container, send)!.click());
+    expect(answers.length).toBe(2);
+    toasts.length = 0;
+
+    await act(async () => (fails ? ends[0].reject(new Error('refused')) : ends[0].resolve()));
+    expect(field(copy.container).value).toBe('fixture-second');
+    expect(button(copy.container, 'chat.secretRequest.decline')!.disabled).toBe(true);
+    expect(toasts).toEqual([]);
+    await act(async () => ends[1].resolve());
+  } finally {
+    await copy.leave();
+    answer = async () => undefined;
+    cardRead = null;
+    forgetStore();
+    resetGlobalBlockingRequests();
+  }
+});
+
+test('a call takes no second answer once the server settled it or took one, on any copy, until it waits again', async () => {
+  directory = '/project';
+  forgetStore();
+  const card = <SecretRequestCard part={part} request={request} />;
+  let finish: () => void = () => undefined;
+  answer = () => new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  announce();
+  const transcript = await mounted(card);
+  const board = await mounted(card);
+  const declines = () => [transcript, board].map(({ container }) => button(container, 'chat.secretRequest.decline')?.disabled ?? 'no card');
+  try {
+    // The server settles the Save before its reply and before the transcript says the call ended.
+    await typeInto(requestField(board.container), 'fixture-value');
+    await submitForm(board.container);
+    await act(async () => settle());
+    expect(declines()).toEqual(['no card', 'no card']);
+    await act(async () => finish());
+
+    // After a reconnect the server lists the call again: it can be answered.
+    await act(async () => announce());
+    expect(declines()).toEqual([false, false]);
+
+    // The reply arrives before the waiting list moves.
+    await typeInto(requestField(board.container), 'fixture-value');
+    await submitForm(board.container);
+    await act(async () => finish());
+    expect(declines()).toEqual(['no card', 'no card']);
+    await act(async () => settle());
+    await act(async () => announce());
+    expect(declines()).toEqual([false, false]);
+  } finally {
+    await transcript.leave();
+    await board.leave();
+    answer = async () => undefined;
+    answers.length = 0;
+    forgetStore();
+    resetGlobalBlockingRequests();
+  }
+});
+
+test('what is typed into a card nothing lists as waiting goes when the call settles or ends, with or without the card', async () => {
+  // A machine's card in a side column: it takes a value once the machine confirms the wait.
+  directory = '/nodes/a1b2c3d4e5f6/home/me/app';
+  forgetStore();
+  const card = <SecretRequestCard part={part} request={request} />;
+  const typed = async () => {
+    cardRead = { kind: 'open' };
+    const copy = await mounted(card);
+    await typeInto(requestField(copy.container), 'fixture-half');
+    expect(stored()).toContain('fixture-half');
+    return copy;
+  };
+  jest.useFakeTimers();
+  try {
+    // Answered in another window: the event finds nothing to take off the list.
+    const first = await typed();
+    await first.leave();
+    await act(async () => settle());
+    expect(stored()).not.toContain('fixture-half');
+    forgetStore();
+
+    // The call ends while no card is on screen.
+    const second = await typed();
+    await second.leave();
+    await act(async () => applyGlobalBlockingRequestEvents(directory, [{
+      type: 'message.tool.transition',
+      properties: { sessionID: part.sessionID, messageID: part.messageID, partID: part.callID, transition: { kind: 'success', output: '', executed: true, end: 2 } },
+    }]));
+    expect(stored()).not.toContain('fixture-half');
+
+    // No event reaches this window: the card's read says the machine waits no more. A wait that only had not begun by
+    // then still takes a value later.
+    const third = await typed();
+    cardRead = { kind: 'not-waiting' };
+    await advance(2_000);
+    expect(stored()).not.toContain('fixture-half');
+    cardRead = { kind: 'open' };
+    await advance(30_000);
+    expect(takesValue(requestField(third.container))).toBe(true);
+
+    // Listed as waiting, the draft stays however the machine reads it.
+    await act(async () => announce());
+    await typeInto(requestField(third.container), 'fixture-half');
+    cardRead = { kind: 'not-waiting' };
+    await advance(30_000);
+    expect(stored()).toContain('fixture-half');
+    await third.leave();
+  } finally {
+    jest.useRealTimers();
+    cardRead = null;
+    forgetStore();
     resetGlobalBlockingRequests();
   }
 });

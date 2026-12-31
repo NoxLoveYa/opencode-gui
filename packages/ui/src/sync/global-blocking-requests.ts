@@ -38,12 +38,20 @@ const markSettled = (key: string): void => {
   settledRequests.set(key, ++settledCount);
 };
 const pageSnapshotObservers = new Set<(event: WaitingPageEvent) => void>();
-const settledPageListeners = new Set<(keys: readonly string[]) => void>();
+type PageCall = { sessionId: string; callId: string };
+/** A page's wait that started or settled, or a tool call that ended. */
+export type PageWait = PageCall & { state: 'waiting' | 'settled' | 'ended' };
+const pageWaitListeners = new Set<(waits: readonly PageWait[]) => void>();
 let hostPendingSnapshotObserved = false;
 
-export const subscribeSettledPages = (listener: (keys: readonly string[]) => void): (() => void) => {
-  settledPageListeners.add(listener);
-  return () => settledPageListeners.delete(listener);
+export const subscribePageWaits = (listener: (waits: readonly PageWait[]) => void): (() => void) => {
+  pageWaitListeners.add(listener);
+  return () => pageWaitListeners.delete(listener);
+};
+
+const announcePageWaits = (waits: readonly PageWait[]): void => {
+  if (waits.length === 0) return;
+  for (const listener of pageWaitListeners) listener(waits);
 };
 
 export const hasHostBlockingSnapshot = (): boolean => hostPendingSnapshotObserved;
@@ -66,20 +74,25 @@ export const useIsCallWaiting = (sessionId: string | null | undefined, callId: s
   useGlobalBlockingRequestsStore((state) => Boolean(sessionId && callId && state.bySession.get(sessionId)?.pages.some((page) => page.id === callId)))
 );
 
+const pagesMissingFrom = (
+  from: ReadonlyMap<string, PendingBlockingRequests>,
+  other: ReadonlyMap<string, PendingBlockingRequests>,
+): PageCall[] => {
+  const missing: PageCall[] = [];
+  for (const [sessionId, entry] of from) {
+    if (entry.pages.length === 0) continue;
+    const there = other.get(sessionId)?.pages;
+    if (there === entry.pages) continue;
+    const ids = new Set(there?.map((page) => page.id));
+    for (const page of entry.pages) if (!ids.has(page.id)) missing.push({ sessionId, callId: page.id });
+  }
+  return missing;
+};
+
 export const settledPageKeys = (
   previous: ReadonlyMap<string, PendingBlockingRequests>,
   next: ReadonlyMap<string, PendingBlockingRequests>,
-): string[] => {
-  const settled: string[] = [];
-  for (const [sessionId, entry] of previous) {
-    if (entry.pages.length === 0) continue;
-    const remaining = next.get(sessionId)?.pages;
-    if (remaining === entry.pages) continue;
-    const kept = new Set(remaining?.map((page) => page.id));
-    for (const page of entry.pages) if (!kept.has(page.id)) settled.push(`${sessionId}:${page.id}`);
-  }
-  return settled;
-};
+): string[] => pagesMissingFrom(previous, next).map(({ sessionId, callId }) => `${sessionId}:${callId}`);
 
 export const resetGlobalBlockingRequests = (): void => {
   pageSnapshotObservers.clear();
@@ -170,9 +183,12 @@ class Reducer {
 
   publish(): void {
     if (!this.draft) return;
-    const settled = settledPageListeners.size > 0 ? settledPageKeys(this.state.bySession, this.draft) : [];
+    const waits: PageWait[] = pageWaitListeners.size === 0 ? [] : [
+      ...pagesMissingFrom(this.state.bySession, this.draft).map((call) => ({ ...call, state: 'settled' as const })),
+      ...pagesMissingFrom(this.draft, this.state.bySession).map((call) => ({ ...call, state: 'waiting' as const })),
+    ];
     useGlobalBlockingRequestsStore.setState({ bySession: this.draft });
-    if (settled.length > 0) for (const listener of settledPageListeners) listener(settled);
+    announcePageWaits(waits);
   }
 }
 
@@ -188,6 +204,7 @@ export const applyGlobalBlockingRequestEvents = (rawDirectory: string, payloads:
   const directory = normalizeDirectory(rawDirectory);
   const reducer = new Reducer(useGlobalBlockingRequestsStore.getState());
   const promotedIds = new Set<string>();
+  const ended: PageWait[] = [];
 
   const promote = (sessionId: string): void => {
     for (const id of collectSessionAndAncestorIds(sessionId)) {
@@ -224,6 +241,12 @@ export const applyGlobalBlockingRequestEvents = (rawDirectory: string, payloads:
         if (sessionID) reducer.settle('forms', sessionID, formID);
         continue;
       }
+      case 'message.tool.transition': {
+        const { sessionID, partID, transition } = payload.properties;
+        // A tool part's id is its call's (`partIds.tool`).
+        if (transition.kind === 'success' || transition.kind === 'failed') ended.push({ sessionId: sessionID, callId: partID, state: 'ended' });
+        continue;
+      }
       case 'session.deleted': {
         recordWaitingPageEvent(payload);
         const { sessionID } = payload.properties;
@@ -236,6 +259,7 @@ export const applyGlobalBlockingRequestEvents = (rawDirectory: string, payloads:
   }
 
   reducer.publish();
+  announcePageWaits(ended);
   if (promotedIds.size > 0) promoteSessionAttentionOrdering(promotedIds);
 };
 
@@ -307,6 +331,10 @@ export const applyWaitingPageEvent = (
     }
   }
   reducer.publish();
+  // Also when the index held nothing: a card can wait, and take a value, without being listed.
+  if (event.type === 'openchamber.page-settled') {
+    announcePageWaits([{ sessionId: event.properties.sessionID, callId: event.properties.pageID, state: 'settled' }]);
+  }
   if (promotedIds.length > 0) promoteSessionAttentionOrdering(promotedIds);
 };
 

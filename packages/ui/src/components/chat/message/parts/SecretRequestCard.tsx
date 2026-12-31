@@ -196,35 +196,40 @@ export function SecretRequestCard({ part, request }: { part: ToolPart; request: 
     const directory = useSessionDirectory(part.sessionID);
     const machine = useMachineNameOf(directory ?? '');
     const listed = useIsCallWaiting(part.sessionID, part.callID);
-    const { values, action, setValue, claim, release, clear } = useSecretDraft(part.sessionID, part.callID, !listed && hasEnded(part));
+    const { values, action, settled, setValue, claim, discard } = useSecretDraft(part.sessionID, part.callID, !listed && hasEnded(part));
     const value = values[ONLY_FIELD] ?? '';
-    const [sent, setSent] = React.useState(false);
     const awaitsRef = useAwaitsAnswer(listed);
-    const { read, refresh } = useSecretCardRead(part, directory, { enabled: machine !== null && !sent, listed, untilCard: false });
-    const { connection, refreshConnection } = useSecretConnection(!sent);
+    const { read, refresh } = useSecretCardRead(part, directory, { enabled: machine !== null && !settled, listed, untilCard: false });
+    const { connection, refreshConnection } = useSecretConnection(!settled);
     const typable = mayTypeOn(connection);
+    // A wait nothing lists ends without an event; the machine's read tells.
+    const gone = !listed && read?.kind === 'not-waiting';
+    React.useEffect(() => {
+        if (gone) discard();
+    }, [gone, discard]);
 
     const send = React.useCallback(async (answer: { value: string } | { declined: true }) => {
-        if (isChatActionUnavailable() || !claim('declined' in answer ? 'decline' : 'save')) return;
+        if (isChatActionUnavailable()) return;
+        const claimed = claim('declined' in answer ? 'decline' : 'save');
+        if (!claimed) return;
         try {
             await answerSecretRequest({ sessionId: part.sessionID, callId: part.callID, ...answer }, directory, connection);
-            clear();
-            setSent(true);
+            claimed.answered();
         } catch (error) {
-            if (!awaitsRef.current) return;
+            if (!claimed.mayReport() || !awaitsRef.current) return;
             const relayFailure = error instanceof SideRelayError ? sideRelayFailureText(error, 'chat.secretRequest.saveFailed') : null;
             const message = relayFailure ? t(relayFailure.description) : error instanceof Error ? error.message : String(error);
             toast.error(t(relayFailure?.title ?? 'chat.secretRequest.saveFailed'), { description: message });
             void Promise.all([refreshConnection('value' in answer), machine ? refresh() : undefined]);
         } finally {
-            release();
+            claimed.release();
         }
-    }, [awaitsRef, claim, clear, connection, directory, machine, part.callID, part.sessionID, refresh, refreshConnection, release, t]);
+    }, [awaitsRef, claim, connection, directory, machine, part.callID, part.sessionID, refresh, refreshConnection, t]);
 
     const answerable = machine === null || read?.kind === 'open';
     const busy = action !== null;
-    const blockRef = useWaitingIntoView(!sent && (answerable || listed));
-    if (sent) return <SecretCallRow part={part} />;
+    const blockRef = useWaitingIntoView(!settled && (answerable || listed));
+    if (settled) return <SecretCallRow part={part} />;
     if (read?.kind === 'machine-only') return <MachineOnlyNote machine={machine} needsUpdate={read.needsUpdate} />;
     if (!answerable && !listed) return <SecretCallRow part={part} />;
 
@@ -262,8 +267,6 @@ export function SecretRequestCard({ part, request }: { part: ToolPart; request: 
     );
 }
 
-type SentRun = 'running' | 'declined';
-
 const SECRET_KEEP_LABEL_KEYS = {
     once: 'chat.secretRun.keepOnce',
     chat: 'chat.secretRun.remember',
@@ -277,13 +280,12 @@ export function SecretRunCard({ part, run }: { part: ToolPart; run: RequestedSec
     const { t } = useI18n();
     const offline = useChatActionUnavailable();
     const directory = useSessionDirectory(part.sessionID);
-    const [sent, setSent] = React.useState<SentRun | null>(null);
     const listed = useIsCallWaiting(part.sessionID, part.callID);
-    const { values, keep, action, setValue, setKeep, claim, release, clear } = useSecretDraft(part.sessionID, part.callID, !listed && hasEnded(part));
+    const { values, keep, action, settled, setValue, setKeep, claim } = useSecretDraft(part.sessionID, part.callID, !listed && hasEnded(part));
     const valueOf = (env: string) => (Object.hasOwn(values, env) ? values[env] : undefined) ?? '';
     const keepOf = (env: string): SecretKeep => (Object.hasOwn(keep, env) ? keep[env] : undefined) ?? 'once';
     const awaitsRef = useAwaitsAnswer(listed);
-    const waiting = listed && sent === null;
+    const waiting = listed && !settled;
     const machine = useMachineNameOf(directory ?? '');
     const { read, card, applyCard, refresh } = useSecretCardRead(part, directory, { enabled: waiting, listed: waiting, untilCard: true });
     const { connection, refreshConnection } = useSecretConnection(waiting);
@@ -305,34 +307,38 @@ export function SecretRunCard({ part, run }: { part: ToolPart; run: RequestedSec
     });
 
     const forget = React.useCallback(async (env: string) => {
-        if (isChatActionUnavailable() || !claim(`forget:${env}`)) return;
+        if (isChatActionUnavailable()) return;
+        const claimed = claim(`forget:${env}`);
+        if (!claimed) return;
         try {
             await applyCard(forgetSavedSecret({ sessionId: part.sessionID, callId: part.callID, env }, directory));
         } catch (error) {
+            if (!claimed.mayReport()) return;
             const message = error instanceof Error ? error.message : String(error);
             toast.error(t('chat.secretRun.forgetFailed'), { description: message });
             void refresh();
         } finally {
-            release();
+            claimed.release();
         }
-    }, [applyCard, claim, directory, part.callID, part.sessionID, refresh, release, t]);
+    }, [applyCard, claim, directory, part.callID, part.sessionID, refresh, t]);
 
-    const send = React.useCallback(async (answer: { values: Record<string, string>; remember: string[]; save: string[]; saveGlobally: string[]; saved: string[] } | { declined: true }, outcome: SentRun) => {
-        if (isChatActionUnavailable() || !claim(outcome === 'declined' ? 'decline' : 'run')) return;
+    const send = React.useCallback(async (answer: { values: Record<string, string>; remember: string[]; save: string[]; saveGlobally: string[]; saved: string[] } | { declined: true }) => {
+        if (isChatActionUnavailable()) return;
+        const claimed = claim('declined' in answer ? 'decline' : 'run');
+        if (!claimed) return;
         try {
             await answerSecretRequest({ sessionId: part.sessionID, callId: part.callID, ...answer }, directory, connection);
-            clear();
-            setSent(outcome);
+            claimed.answered();
         } catch (error) {
-            if (!awaitsRef.current) return;
+            if (!claimed.mayReport() || !awaitsRef.current) return;
             const relayFailure = error instanceof SideRelayError ? sideRelayFailureText(error, 'chat.secretRun.sendFailed') : null;
             const message = relayFailure ? t(relayFailure.description) : error instanceof Error ? error.message : String(error);
             toast.error(t(relayFailure?.title ?? 'chat.secretRun.sendFailed'), { description: message });
             void Promise.all([refresh(), refreshConnection('values' in answer && Object.keys(answer.values).length > 0)]);
         } finally {
-            release();
+            claimed.release();
         }
-    }, [awaitsRef, claim, clear, connection, directory, part.callID, part.sessionID, refresh, refreshConnection, release, t]);
+    }, [awaitsRef, claim, connection, directory, part.callID, part.sessionID, refresh, refreshConnection, t]);
 
     if (waiting && read?.kind === 'machine-only') return <MachineOnlyNote machine={machine} needsUpdate={read.needsUpdate} />;
     if (!asking && !pending) {
@@ -353,7 +359,7 @@ export function SecretRunCard({ part, run }: { part: ToolPart; run: RequestedSec
         if (!complete) return;
         const submitted = Object.fromEntries(asked.map((field) => [field.env, valueOf(field.env)]));
         const chosen = (option: SecretKeep) => asked.filter((field) => keepOf(field.env) === option && keepOptions.includes(option)).map((field) => field.env);
-        void send({ values: submitted, remember: chosen('chat'), save: chosen('project'), saveGlobally: chosen('global'), saved: card?.saved ?? [] }, 'running');
+        void send({ values: submitted, remember: chosen('chat'), save: chosen('project'), saveGlobally: chosen('global'), saved: card?.saved ?? [] });
     };
     return (
         <div ref={blockRef} className="oc-tile my-2 rounded-xl p-4" data-secret-request-status="waiting" data-waiting-page={part.id}>
@@ -433,7 +439,7 @@ export function SecretRunCard({ part, run }: { part: ToolPart; run: RequestedSec
                         </>
                     )}
                     {offline ? <span className="typography-meta text-muted-foreground">{t('connection.unavailable.reconnectToSubmit')}</span> : null}
-                    <Button type="button" variant="ghost" size="sm" disabled={acting || offline} aria-busy={action === 'decline'} onClick={() => void send({ declined: true }, 'declined')}>
+                    <Button type="button" variant="ghost" size="sm" disabled={acting || offline} aria-busy={action === 'decline'} onClick={() => void send({ declined: true })}>
                         <ButtonFeedback state={action === 'decline' ? 'pending' : null}>{t('chat.secretRequest.decline')}</ButtonFeedback>
                     </Button>
                     <Button type="button" size="sm" disabled={acting || offline || !complete} aria-busy={action === 'run'} onClick={() => submit()}><ButtonFeedback state={action === 'run' ? 'pending' : null}>{t('chat.secretRun.submit')}</ButtonFeedback></Button>
@@ -448,9 +454,8 @@ export function SecretForgetCard({ part }: { part: ToolPart }) {
     const { t } = useI18n();
     const offline = useChatActionUnavailable();
     const directory = useSessionDirectory(part.sessionID);
-    const { action, claim, release, clear } = useSecretDraft(part.sessionID, part.callID);
-    const [sent, setSent] = React.useState(false);
-    const waiting = useIsCallWaiting(part.sessionID, part.callID) && !sent;
+    const { action, settled, claim } = useSecretDraft(part.sessionID, part.callID);
+    const waiting = useIsCallWaiting(part.sessionID, part.callID) && !settled;
     const machine = useMachineNameOf(directory ?? '');
     const { read, card, refresh } = useSecretCardRead(part, directory, { enabled: waiting, listed: waiting, untilCard: true });
     const asking = waiting && card !== null && card.saved.length > 0;
@@ -458,19 +463,21 @@ export function SecretForgetCard({ part }: { part: ToolPart }) {
     const blockRef = useWaitingIntoView(asking || pending);
 
     const send = React.useCallback(async (answer: { values: Record<string, string>; remember: string[]; save: string[]; saveGlobally: string[]; saved: string[] } | { declined: true }) => {
-        if (isChatActionUnavailable() || !claim('declined' in answer ? 'keep' : 'confirm')) return;
+        if (isChatActionUnavailable()) return;
+        const claimed = claim('declined' in answer ? 'keep' : 'confirm');
+        if (!claimed) return;
         try {
             await answerSecretRequest({ sessionId: part.sessionID, callId: part.callID, ...answer }, directory, null);
-            clear();
-            setSent(true);
+            claimed.answered();
         } catch (error) {
+            if (!claimed.mayReport()) return;
             const message = error instanceof Error ? error.message : String(error);
             toast.error(t('chat.secretForget.failed'), { description: message });
             void refresh();
         } finally {
-            release();
+            claimed.release();
         }
-    }, [claim, clear, directory, part.callID, part.sessionID, refresh, release, t]);
+    }, [claim, directory, part.callID, part.sessionID, refresh, t]);
 
     if (waiting && read?.kind === 'machine-only') return <MachineOnlyNote machine={machine} needsUpdate={read.needsUpdate} />;
     if (!asking && !pending) {
