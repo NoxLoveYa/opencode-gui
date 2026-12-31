@@ -9,11 +9,20 @@ type RedeemedPairing =
   | { kind: 'direct'; url: string; token: string; serverId?: string }
   | { kind: 'relay'; relay: DesktopHostRelay; token: string; serverId?: string };
 
+export const pairedRelayOf = (payload: PairingConnectionPayload, redeemed: RedeemedPairing): DesktopHostRelay | undefined => {
+  if (redeemed.kind === 'relay') return redeemed.relay;
+  const candidate = payload.candidates.find((entry) => entry.type === 'relay');
+  return candidate?.type === 'relay'
+    ? { relayUrl: candidate.relayUrl, serverId: candidate.serverId, hostEncPubJwk: candidate.hostEncPubJwk }
+    : undefined;
+};
+
 /** Redeems a connect link over its routes, direct ones first. A failure is the text to show for it. */
 export const redeemPairingLink = async (
   payload: PairingConnectionPayload,
   redeemInit: RequestInit,
   t: I18nContextValue['t'],
+  confirmedAddresses: readonly string[],
 ): Promise<{ redeemed: RedeemedPairing } | { error: string }> => {
   let pairingError: string | null = null;
   let redirected = false;
@@ -73,7 +82,7 @@ export const redeemPairingLink = async (
     if (!url) continue;
     try {
       const serverId = linkedServerId(payload);
-      const response = await sendPairingSecret(url, '/api/client-auth/pairing/redeem', redeemInit, { serverId, requestHeaders: payload.headers });
+      const response = await sendPairingSecret(url, '/api/client-auth/pairing/redeem', redeemInit, { serverId, requestHeaders: payload.headers, confirmedAddresses });
       if (!response) {
         pairingError = t('settings.machines.error.server_mismatch');
         continue;

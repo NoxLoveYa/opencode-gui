@@ -1798,8 +1798,11 @@ describe('lifecycle commands with unmanaged explicit ports', () => {
           return port;
         },
       });
-      const { serverUrl } = JSON.parse(await captureStdout(() => connectUrl({ port, json: true })));
+      const { serverUrl, connectUrl: link } = JSON.parse(await captureStdout(() => connectUrl({ port, json: true })));
       expect(serverUrl).toBe(`http://192.0.2.7:${port}`);
+      // Without it the device that opens the link cannot check who answers at that address.
+      const { serverId } = JSON.parse(Buffer.from(new URL(link).searchParams.get('p'), 'base64url').toString());
+      expect(serverId).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
       vi.stubEnv(INJECTED_ENV_KEY, '');
       const chosen = JSON.parse(await captureStdout(() => connectUrl({ port, json: true })));

@@ -59,7 +59,7 @@ describe('provider account host calls', () => {
   const provider = { id: 'openai', name: 'OpenAI' };
   const approved = row({ providerAccounts: true, capabilityGrants: [...row().capabilityGrants, 'providerAccounts'] });
 
-  const setup = (guest = approved, { onCredentialRead = () => {}, onActivate = () => {}, switchAccount = true } = {}) => {
+  const setup = (guest = approved, { onCredentialRead = () => {}, onActivate = () => {}, switchAccount = true, claudeSwitch } = {}) => {
     let active = primary.id;
     const stored = [
       { id: primary.id, label: primary.label, integrationID: 'openai-login', value: { type: 'oauth', access: 'secret-access', refresh: 'secret-refresh', metadata: { plan: 'Team', private: 'secret-metadata' } } },
@@ -98,6 +98,7 @@ describe('provider account host calls', () => {
       instanceDir: os.tmpdir(),
       readSettings: async () => ({ accountSwitchProviders: [provider.id] }),
       authorizeRequest: () => true,
+      claudeAccounts: claudeSwitch && { switchInQueue: (id) => claudeSwitch(id, (next) => { active = next; }) },
     });
     vi.spyOn(failover, 'noteAccountSwitch');
     // What the failover plugin's own write does inside OpenCode.
@@ -119,6 +120,16 @@ describe('provider account host calls', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  test('lets a Claude account move its login with the row instead of writing the row alone', async () => {
+    const claudeSwitch = vi.fn(async (id, makeActive) => { makeActive(id); return true; });
+    const { call, upstream } = setup(approved, { claudeSwitch });
+
+    expect(await call('providerAccounts.activate', activation)).toMatchObject({ status: 200, body: { result: { status: 'activated' } } });
+
+    expect(claudeSwitch).toHaveBeenCalledWith(spare.id, expect.anything());
+    expect(upstream.mock.calls.some(([input, init]) => new Request(input, init).method === 'POST')).toBe(false);
+  });
 
   test('requires the current declaration and the grant even with OpenCode read access', async () => {
     for (const guest of [

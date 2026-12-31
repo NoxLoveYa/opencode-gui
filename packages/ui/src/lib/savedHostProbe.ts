@@ -1,4 +1,5 @@
 import { desktopHostProbe, serverIdAt, type DesktopHost, type HostProbeResult } from './desktopHosts';
+import { savedIdentityOf } from './savedHostIdentity';
 
 const IDENTITY_TIMEOUT_MS = 2_000;
 
@@ -11,7 +12,7 @@ export const probeSavedDesktopHost = async (host: DesktopHost, url: string, clie
   return desktopHostProbe(url, {
     clientToken: clientToken || null,
     requestHeaders: host.requestHeaders || null,
-    expectedServerId: host.relay?.serverId ?? null,
+    expectedServerId: savedIdentityOf(host) ?? null,
   }).catch((): HostProbeResult => ({ status: 'unreachable', latencyMs: 0 }));
 };
 

@@ -52,7 +52,7 @@ export interface HubIdentity {
 }
 
 export type EnrollRequest =
-  | { method: 'pairing'; link: string }
+  | { method: 'pairing'; link: string; confirmedAddresses?: string[] | undefined }
   | { method: 'password'; url: string; password: string | null }
   | { method: 'ssh'; destination: string; port: number; command: string | null; install: boolean }
   | ExternalEnrollRequest;
@@ -323,7 +323,7 @@ export function createNodeEnrollment({ hubIdentity, context, installSpec }: { hu
     }
   };
 
-  const byPairing = async (link: string, hub: HubIdentity) => {
+  const byPairing = async (link: string, confirmedAddresses: string[], hub: HubIdentity) => {
     const pairing = parsePairingLink(link);
     if (!pairing) throw new NodeError('invalid_link', 'This is not a valid or current OpenChamber pairing link');
     const linkRelays = pairing.relays.flatMap((relay) => {
@@ -335,8 +335,14 @@ export function createNodeEnrollment({ hubIdentity, context, installSpec }: { hu
       if (linkRelays.length > 0) throw new NodeError('relay_not_allowed', 'This link reaches the machine only through a relay your administrator does not allow');
       throw new NodeError('invalid_link', 'This link names no address or relay the hub can use');
     }
-    const candidates: NodeRoute[] = [...pairing.directUrls.map((url): NodeRoute => ({ kind: 'direct', url })), ...relays];
-    return withVerifiedRoute(candidates, hub, pairing.serverId ? [pairing.serverId] : pairing.relayServerIds, async (route, connection, health) => {
+    const expected = pairing.serverId ? [pairing.serverId] : pairing.relayServerIds;
+    const confirmed = new Set(confirmedAddresses.map((address) => URL.parse(address)?.origin));
+    const directUrls = expected.length > 0 ? pairing.directUrls : pairing.directUrls.filter((url) => confirmed.has(url));
+    if (expected.length === 0 && directUrls.length === 0) {
+      throw new NodeError('unidentified_link', 'This link does not say which computer made it, so nothing was sent. Update OpenChamber on that computer and make a new link there');
+    }
+    const candidates: NodeRoute[] = [...directUrls.map((url): NodeRoute => ({ kind: 'direct', url })), ...relays];
+    return withVerifiedRoute(candidates, hub, expected, async (route, connection, health) => {
       const result = await enrollOver(route, connection, health, () => redeemPairing(connection, pairing, hub), 'pairing', pairing.label);
       return keepLinkRelay(result, relays[0] ?? null);
     }, (error) => !(error instanceof NodeError) || SKIPPED_CANDIDATE_CODES.has(error.code));
@@ -397,7 +403,7 @@ export function createNodeEnrollment({ hubIdentity, context, installSpec }: { hu
     switch (request.method) {
       case 'external': return byExternal(request, hub);
       case 'password': return byPassword(request.url, request.password, hub);
-      case 'pairing': return byPairing(request.link, hub);
+      case 'pairing': return byPairing(request.link, request.confirmedAddresses ?? [], hub);
       case 'ssh': return bySsh(request.destination, request.port, request.command, request.install, hub);
     }
   };

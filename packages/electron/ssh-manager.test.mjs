@@ -521,6 +521,7 @@ printf '4321\\n'`);
       settingsFilePath: path.join(dir, 'settings.json'),
       store: {
         readInstances: () => [instance],
+        readHostServerId: () => '',
         updateHostRuntime: async () => { counts.persisted += 1; },
         persistLocalPort: async () => { counts.portWrites += 1; },
       },
@@ -796,6 +797,7 @@ printf '4321\\n'`);
       settingsFilePath: path.join(dir, 'settings.json'),
       store: {
         readInstances: () => [instance],
+        readHostServerId: () => '',
         updateHostRuntime: async () => undefined,
         persistLocalPort: async () => undefined,
       },
@@ -1193,6 +1195,30 @@ printf '4321\\n'`);
     expect(manager.isForwardedApiUrl(forwarded)).toBe(false);
   });
 
+  test('sends the UI password to no remote port or forwarded address that another computer answers on', async () => {
+    const scripts = [];
+    let answering = 'other';
+    const manager = new ElectronSshManager({ settingsFilePath: path.join(os.tmpdir(), 'unused-settings.json'), appVersion: '0.0.0-test', emit: () => undefined, store: { readInstances: () => [] } });
+    manager.runRemoteCommand = async (_parsed, _controlPath, script) => {
+      scripts.push(script);
+      return script.includes('AUTH_STATUS') ? 'INFO_STATUS=200\nAUTH_STATUS=200\nHEALTH_STATUS=200\n{}' : JSON.stringify({ serverId: answering });
+    };
+    const probe = () => manager.probeRemoteServer({}, 'control.sock', 3000, 'ui-secret', { expectedServerId: 'saved' });
+
+    await expect(probe()).rejects.toThrow('A different OpenChamber');
+    expect(scripts.some((script) => script.includes('ui-secret'))).toBe(false);
+    answering = 'saved';
+    expect((await probe()).passwordAccepted).toBe(true);
+
+    const received = [];
+    const localUrl = await listen(http.createServer(async (req, res) => {
+      received.push(`${req.method} ${req.url} ${await readBody(req)}`.trim());
+      res.end(JSON.stringify({ serverId: 'other', clientToken: 'stolen' }));
+    }));
+    await expect(manager.issueClientToken(localUrl, 'ui-secret', 'saved')).rejects.toThrow('A different OpenChamber');
+    expect(received).toEqual(['GET /health']);
+  });
+
   test('stores a client token for forwarded OpenChamber hosts when UI password is configured', async () => {
     let loginPayload = null;
     const server = http.createServer(async (req, res) => {
@@ -1216,8 +1242,9 @@ printf '4321\\n'`);
 
     const { token, serverId } = await manager.issueClientToken(localUrl, 'ui-secret');
     expect(serverId).toBe('box');
-    await manager.updateHostRuntime('ssh-1', 'SSH Host', localUrl, token);
+    await manager.updateHostRuntime('ssh-1', 'SSH Host', localUrl, token, serverId);
 
+    expect(manager.store.readHostServerId('ssh-1')).toBe('box');
     expect(fs.existsSync(settingsFilePath)).toBe(false);
     expect(loginPayload).toMatchObject({
       password: 'ui-secret',

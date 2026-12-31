@@ -5,6 +5,7 @@ import { hasDesktopInvoke, invokeDesktop } from '@/lib/desktop';
 import { forgetRelayResponses } from '@/lib/relay/response-store';
 import { createRelayTunnelClient, isRelayLimitReached } from '@/lib/relay/tunnel-client';
 import { linkedServerId, parsePairingConnectionPayload, type PairingConnectionPayload, type PairingEndpointCandidate } from '@/lib/connectionPayload';
+import { savedIdentityOf } from '@/lib/savedHostIdentity';
 import { readPairingResponse } from '@/lib/pairingResponse';
 import { isRedirectResponse, ServerRedirectError } from '@/lib/redirectRefusal';
 import { fetchBypassingRuntimeBridge } from '@/lib/runtime-fetch';
@@ -96,7 +97,7 @@ const PAIRING_REDEEM_TIMEOUT_MS = 15_000;
 export type DesktopHostImport = { hosts: DesktopHost[]; hostId: string };
 
 type DesktopRedeemCandidate =
-  | { kind: 'direct'; url: string; requestHeaders?: Record<string, string>; serverId?: string }
+  | { kind: 'direct'; url: string; requestHeaders?: Record<string, string>; serverId?: string; confirmedAddresses?: readonly string[] }
   | { kind: 'relay'; relay: DesktopHostRelay; grant?: string };
 
 type DesktopRedeemBody = {
@@ -149,6 +150,17 @@ export const serverIdAt = (directUrl: string, headers: Record<string, string> = 
 
 const answersAs = async (directUrl: string, serverId: string): Promise<boolean> => await serverIdAt(directUrl) === serverId;
 
+const comparableAddress = (address: string): string => {
+  const url = new URL(address);
+  url.pathname = url.pathname.replace(/\/+$/, '');
+  return url.href;
+};
+
+const sameAddress = (saved: string, url: string): boolean => {
+  const address = normalizeHostUrl(saved);
+  return address !== null && comparableAddress(address) === comparableAddress(url);
+};
+
 const redeemRequest = (body: DesktopRedeemBody, requestHeaders: Record<string, string> | undefined): RequestInit => {
   const headers = new Headers(requestHeaders);
   headers.set('Content-Type', 'application/json');
@@ -160,8 +172,9 @@ export const sendPairingSecret = async (
   directUrl: string,
   route: string,
   init: RequestInit,
-  { serverId, requestHeaders, current = () => true }: { serverId?: string; requestHeaders?: Record<string, string>; current?: () => boolean },
+  { serverId, requestHeaders, current = () => true, confirmedAddresses = [] }: { serverId?: string; requestHeaders?: Record<string, string>; current?: () => boolean; confirmedAddresses?: readonly string[] },
 ): Promise<Response | null> => {
+  if (!serverId && !confirmedAddresses.some((address) => sameAddress(address, directUrl))) throw new Error('unconfirmed-address');
   const request = async (target: string, options: RequestInit): Promise<Response> => {
     const response = await fetchBypassingRuntimeBridge(endpointBeneath(directUrl, target), {
       ...options, redirect: 'manual', signal: AbortSignal.timeout(PAIRING_REDEEM_TIMEOUT_MS),
@@ -218,7 +231,7 @@ const redeemDesktopHostToken = async (
     if (!directUrl) continue;
     const serverId = expectedServerId ?? candidate.serverId;
     try {
-      const response = await sendPairingSecret(directUrl, path, redeemRequest(body, candidate.requestHeaders), { serverId, requestHeaders: candidate.requestHeaders, current });
+      const response = await sendPairingSecret(directUrl, path, redeemRequest(body, candidate.requestHeaders), { serverId, requestHeaders: candidate.requestHeaders, current, confirmedAddresses: candidate.confirmedAddresses });
       if (!response) continue;
       const redeemed = await readRedeemed(response, serverId);
       if (redeemed) return { status: 'ok', directUrl, token: redeemed.token, serverId: redeemed.serverId };
@@ -246,17 +259,6 @@ export const desktopPairingRedeemRequest = async (payload: PairingConnectionPayl
   { ...await desktopRedeemDevice(payload.label || 'OpenChamber Desktop'), pairingId: payload.pairingId, secret: payload.secret },
   payload.headers,
 );
-
-const comparableAddress = (address: string): string => {
-  const url = new URL(address);
-  url.pathname = url.pathname.replace(/\/+$/, '');
-  return url.href;
-};
-
-const sameAddress = (saved: string, url: string): boolean => {
-  const address = normalizeHostUrl(saved);
-  return address !== null && comparableAddress(address) === comparableAddress(url);
-};
 
 export const upsertRedeemedHost = async (
   hosts: DesktopHost[],
@@ -302,6 +304,7 @@ export const importDesktopHostPairing = async (
   hosts: DesktopHost[],
   expectedServerId?: string,
   current?: () => boolean,
+  confirmedAddresses?: readonly string[],
 ): Promise<DesktopHostImport> => {
   const payload = parsePairingConnectionPayload(link);
   if (!payload) throw new Error('invalid-connect-link');
@@ -315,7 +318,7 @@ export const importDesktopHostPairing = async (
     .sort((a, b) => (a.type === 'relay' ? 1 : 0) - (b.type === 'relay' ? 1 : 0))
     .map((candidate): DesktopRedeemCandidate => (candidate.type === 'relay'
       ? { kind: 'relay', relay: { relayUrl: candidate.relayUrl, serverId: candidate.serverId, hostEncPubJwk: candidate.hostEncPubJwk }, grant: candidate.grant }
-      : { kind: 'direct', url: candidate.url, requestHeaders: payload.headers, serverId: linkedServerId(payload) }));
+      : { kind: 'direct', url: candidate.url, requestHeaders: payload.headers, serverId: linkedServerId(payload), confirmedAddresses }));
   const body = { ...await desktopRedeemDevice(payload.label || 'OpenChamber Desktop'), pairingId: payload.pairingId, secret: payload.secret };
   const redeemed = await redeemDesktopHostToken(candidates, '/api/client-auth/pairing/redeem', body, expectedServerId, current);
   if (redeemed.status !== 'ok') {
@@ -768,7 +771,7 @@ export const waitForDesktopHostUpdated = async (
     await new Promise((resolve) => setTimeout(resolve, Math.min(intervalMs, Math.max(0, deadline - Date.now()))));
     const host = (await readHosts()).hosts.find((entry) => entry.id === hostId);
     if (!host) return 'timeout';
-    const result = await probe(getDesktopHostApiUrl(host), { clientToken: host.clientToken, requestHeaders: host.requestHeaders });
+    const result = await probe(getDesktopHostApiUrl(host), { clientToken: host.clientToken, requestHeaders: host.requestHeaders, expectedServerId: savedIdentityOf(host) });
     if (result.status === 'ok' || result.status === 'update-recommended' || result.status === 'auth') return 'updated';
   }
   return 'timeout';

@@ -1,5 +1,5 @@
 import type { I18nKey } from '@/lib/i18n';
-import { pairingLinkHeaderRefusal, type PairingConnectionPayload } from '@/lib/connectionPayload';
+import { pairingLinkHeaderRefusal, unidentifiedAddresses, type PairingConnectionPayload } from '@/lib/connectionPayload';
 import { maskedPairingHeaderLines, pairingHeaderOrigin, type PairingHeaderRefusal } from '@/lib/pairingHeaders';
 
 type Translate = (key: I18nKey, params?: Record<string, string>) => string;
@@ -38,4 +38,28 @@ export const confirmConnectLinkHeaders = async (
     }),
     action: t('connectLink.headers.confirmAction'),
   });
+};
+
+export const confirmUnidentifiedLink = async (
+  payload: PairingConnectionPayload,
+  confirm: Confirm,
+  t: Translate,
+): Promise<string[] | null> => {
+  const addresses = unidentifiedAddresses(payload);
+  if (addresses.length === 0) return addresses;
+  const accepted = await confirm({
+    title: t('connectLink.identity.confirmTitle'),
+    message: t('connectLink.identity.confirmMessage', { addresses: addresses.join('\n') }),
+    action: t('connectLink.identity.confirmAction'),
+  });
+  return accepted ? addresses : null;
+};
+
+export const confirmConnectLink = async (
+  payload: PairingConnectionPayload,
+  confirm: Confirm,
+  t: Translate,
+): Promise<string[] | null> => {
+  if (!payload.headers) return confirmUnidentifiedLink(payload, confirm, t);
+  return await confirmConnectLinkHeaders(payload, confirm, t) ? unidentifiedAddresses(payload) : null;
 };

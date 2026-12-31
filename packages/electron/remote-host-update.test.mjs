@@ -63,3 +63,19 @@ test('fails when the host does not answer in time', async () => {
   });
   assert.deepEqual(result, { status: 'failed', error: null });
 });
+
+test('keeps the saved token from a computer other than the one that issued it', async () => {
+  const calls = [];
+  const result = await requestRemoteHostUpdate({
+    url: 'https://host.example/base',
+    clientToken: 'secret-token',
+    expectedServerId: 'saved',
+    chromiumFetch: async (url, options) => {
+      calls.push([url, options.headers.Authorization]);
+      return response(200, { serverId: 'other', success: true });
+    },
+  });
+
+  assert.deepEqual(result, { status: 'auth' });
+  assert.deepEqual(calls, [['https://host.example/base/health', undefined]]);
+});

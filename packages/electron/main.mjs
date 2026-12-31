@@ -21,6 +21,7 @@ import { makeAppImageInstallAtomic } from './appimage-install.mjs';
 import { z } from 'zod';
 import { ElectronSshManager } from './ssh-manager.mjs';
 import { issueClientTokenByPassword } from './remote-password-login.mjs';
+import { expectedServerIds, savedIdentityOf } from '../ui/src/lib/savedHostIdentity.ts';
 import { createDesktopMachines, desktopHostChoices } from './desktop-machines.mjs';
 import { collectLocalFileDiagnostics, collectSshBufferDiagnostics } from '@openchamber/web/server/lib/diagnostics/local-files.js';
 import { mutateDesktopSettings } from './settings-writer.mjs';
@@ -117,7 +118,7 @@ import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeCon
 import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
-import { requestRemoteHostUpdate } from './remote-host-update.mjs';
+import { requestSavedHostUpdate } from './remote-host-update.mjs';
 import { assertDownloadedUpdateReady, assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
 import { relaunchInstalledApp, runsFromAppImage } from './linux-relaunch.mjs';
 import { installLinuxPackage } from './linux-package-install.mjs';
@@ -1501,7 +1502,7 @@ const navigateWindow = async (browserWindow, url, { allowAbort = false } = {}) =
   }
 };
 
-const loginRemoteAndIssueClientToken = async ({ url, password, trustDevice, requestHeaders }) => {
+const loginRemoteAndIssueClientToken = async ({ url, password, trustDevice, requestHeaders, runtimeKey = '' }) => {
   const baseUrl = normalizeHostUrl(String(url || ''));
   const candidatePassword = typeof password === 'string' ? password : '';
   const safeRequestHeaders = sanitizeRuntimeRequestHeaders(requestHeaders || {});
@@ -1516,11 +1517,12 @@ const loginRemoteAndIssueClientToken = async ({ url, password, trustDevice, requ
     baseUrl,
     password: candidatePassword,
     requestHeaders: safeRequestHeaders,
+    expectedServerIds: expectedServerIds(readDesktopHostsConfig().hosts, { runtimeKey, url: baseUrl }),
     loginFields: { trustDevice: trustDevice === true, clientLabel: 'OpenChamber Desktop', ...clientIdentity },
     tokenFields: { label: 'OpenChamber Desktop', ...clientIdentity },
   });
   if (issued.ok) return { ok: true, token: issued.token, serverId: issued.serverId };
-  return { ok: false, status: issued.status, redirected: issued.redirected === true };
+  return { ok: false, status: issued.status, redirected: issued.redirected === true, otherMachine: issued.otherMachine === true };
 };
 
 const emitToWindow = (browserWindow, event, detail) => {
@@ -2800,14 +2802,11 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
     }
   }
 
-  const defaultHostRelay = config.defaultHostId && config.defaultHostId !== LOCAL_HOST_ID
-    ? sanitizeHostRelayForStorage(config.hosts.find((entry) => entry.id === config.defaultHostId)?.relay)
-    : null;
-  const expectedServerId = envTarget ? '' : defaultHostRelay?.serverId;
+  const defaultHost = config.defaultHostId === LOCAL_HOST_ID ? undefined : config.hosts.find((entry) => entry.id === config.defaultHostId);
+  const defaultHostRelay = defaultHost ? sanitizeHostRelayForStorage(defaultHost.relay) : null;
+  const expectedServerId = envTarget || !defaultHost ? '' : savedIdentityOf(defaultHost);
   if (apiBaseUrl && apiBaseUrl !== localUrl) {
-    const remoteLabel = envTarget
-      ? null
-      : config.hosts.find((entry) => entry.id === config.defaultHostId)?.label;
+    const remoteLabel = envTarget ? null : defaultHost?.label;
     let remoteHostName = '';
     try {
       remoteHostName = new URL(apiBaseUrl).host;
@@ -2817,13 +2816,16 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
     showSplashConnecting(remoteLabel || remoteHostName || apiBaseUrl);
     remoteProbe = await probeHostWithTimeout(apiBaseUrl, 2_000, clientToken, requestHeaders, expectedServerId);
     if (remoteProbe.status === 'unreachable' && !defaultHostRelay) {
-      remoteProbe = await probeHostWithTimeout(apiBaseUrl, 10_000, clientToken, requestHeaders);
+      remoteProbe = await probeHostWithTimeout(apiBaseUrl, 10_000, clientToken, requestHeaders, expectedServerId);
     }
     if (remoteProbe.status !== 'ok' && defaultHostRelay) {
       apiBaseUrl = localUrl || '';
       clientToken = localUrl ? readDesktopLocalClientToken() : '';
       requestHeaders = {};
       initialUrl = localUiUrl;
+    } else if (expectedServerId && remoteProbe.status === 'wrong-service') {
+      clientToken = '';
+      requestHeaders = {};
     } else if (remoteProbe.status === 'unreachable') {
       state.unreachableHosts.add(apiBaseUrl);
       apiBaseUrl = localUrl || '';
@@ -3914,18 +3916,12 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
         String(args.expectedServerId || ''),
       ));
 
-    case 'desktop_host_update_server': {
-      const hostId = String(args.hostId || '');
-      const host = (readDesktopHostsConfig().hosts || []).find((entry) => entry?.id === hostId);
-      const url = normalizeHostUrl(host?.apiUrl || host?.url || '');
-      if (!host || !url) return { status: 'failed', error: null };
-      return requestRemoteHostUpdate({
-        url,
-        clientToken: sanitizeClientTokenForStorage(host.clientToken) || '',
-        requestHeaders: host.requestHeaders || {},
+    case 'desktop_host_update_server':
+      return requestSavedHostUpdate({
+        hosts: readDesktopHostsConfig().hosts,
+        hostId: String(args.hostId || ''),
         chromiumFetch: (requestUrl, options) => electronNet.fetch(requestUrl, options),
       });
-    }
 
     case 'desktop_remote_password_login':
       return loginRemoteAndIssueClientToken({
@@ -3933,6 +3929,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
         password: args.password,
         trustDevice: args.trustDevice === true,
         requestHeaders: args.requestHeaders || {},
+        runtimeKey: String(args.runtimeKey || ''),
       });
 
     case 'desktop_set_window_theme': {

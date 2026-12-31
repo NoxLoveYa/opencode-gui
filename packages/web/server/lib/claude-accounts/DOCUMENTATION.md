@@ -21,6 +21,7 @@ This module attaches a saved login to a row id.
 | `usage-guard.ts` | The usage guard's decisions: what is over a threshold, who is eligible, when to read again, when to stay still. Pure; reading usage, switching, announcing and keeping readings are injected. |
 | `usage-scheduler.ts` | When the guard looks: once as a Claude Agent session goes idle → busy, then every 60 s while one stays busy (a round that has nothing to read does nothing), and not at all otherwise. |
 | `exhaustion.ts` | What the guard and limit failover tell each other: which accounts are out until when, and which one was just switched to. |
+| `account-switch.ts` | One account change (the login, then OpenCode's active row), the journal between the two writes, and how they are made to agree again. |
 | `runtime.ts` | The state the page reads, sign-in flows, adopting or saving the live login, and the interface limit failover uses. |
 | `routes.ts` | `/api/openchamber/claude-accounts/*`, plus the handlers in front of OpenCode's `POST /api/credential/:id/activate` (moves the login, then activates the row itself) and `DELETE /api/credential/:id` (drops the saved login). Registered before the generic OpenCode proxy (`../opencode/feature-routes-runtime.js`). |
 | `errors.ts` | The redactor and the error type routes answer with. |
@@ -158,20 +159,39 @@ answer 403 `enterprise_mode`; Use and limit failover stay allowed.
 - "Use" on a Claude row is answered by this server, not proxied, so a client that
   goes away cannot cut the activation off with its outcome unknown. The route
   watches for that close before its first await, because a close during an await
-  is not replayed. The swap, the
-  activation it sends to OpenCode and any way back run as one change, and the
-  usage guard and a new sign-in wait in the same queue. Limit failover does not:
-  it swaps here and activates the row itself.
-- When OpenCode refuses "Use", the previous login is swapped back, only while the
-  live token is still the one that was written.
+  is not replayed. "Replace anyway" is one request too (`replace-live`): it backs
+  the unsaved login up, swaps and activates. An older app's second activation of
+  the same row changes nothing.
+- Every write of the login or of OpenCode's active row runs in one queue
+  (`../shared/account-queue.ts`), shared with limit failover and extensions: Use,
+  Replace, the usage guard, a new sign-in or saved login, and failover. Every
+  call to OpenCode in it has a deadline, and a request whose client has left is
+  not queued.
+- A switch is written to `claude-accounts/switch.json` before the login moves:
+  the target, the login and row that were there, and the backup of a replaced
+  unsaved login. It is removed once OpenCode has the target active. Otherwise it
+  is settled: the server reads the row OpenCode really has active and moves the
+  login to it, only between the two logins the switch knew, so a terminal sign-in
+  made since is left alone. This covers a refused activation, a lost reply, a
+  timeout, a server that stopped half way, and a failover plugin that never
+  reported. A lost reply for a switch OpenCode did take is a success.
+- When the active row cannot be read, the login stays on the account being
+  switched to, which is the one asked for, the request answers
+  `switch-unconfirmed`, the state carries that warning, and the switch is settled
+  on the next successful read (the page, a session event, or the next start). An
+  activation given up on can still land, so a switch stays open for 35 seconds.
 - A client that goes away during "Use" leaves both as they were. Before the write
   (also while waiting for Claude's lock) nothing is written. After the write the
   login is swapped back and nothing is activated. While OpenCode is taking the
-  account, both the login and the previously active row are put back. When the old
-  login cannot be put back, or OpenCode does not take the old row back, both end on
-  the new account, so the row and the login agree.
+  account, both the login and the previously active row are put back. When
+  OpenCode does not take the old row back, both end on the new account, so the
+  row and the login agree.
 - A client that goes away while "replace the live login" waits for the lock leaves
   the unsaved login in place.
+- Not covered: removing the active row lets OpenCode pick another one while the
+  removed account's login stays live (the page then reports an unknown login),
+  and a writer that bypasses this server, such as OpenCode's own CLI, moves the
+  row alone (the page reports the mismatch).
 
 ## Decisions
 
@@ -506,11 +526,11 @@ credential list before and after to learn the new id.
 ### Why "Use" is intercepted at the proxy
 
 The UI's Use button calls `credential.activate`, which reaches OpenCode through
-the generic proxy. A middleware before the proxy swaps the Claude login first and
-lets the proxy forward the request. When OpenCode answers anything but 2xx, or
-the client closes before an answer, the previous login goes back. A row without a
-saved login answers 409 `claude-login-missing` and nothing is forwarded. Remove
-drops the saved login only after OpenCode answered 2xx; the live login stays.
+the generic proxy. A route before the proxy answers it for Claude rows: it moves
+the login, activates the row itself and settles the two if that does not end
+cleanly. A row without a saved login answers 409 `claude-login-missing` and
+nothing is forwarded. Remove drops the saved login only after OpenCode answered
+2xx; the live login stays.
 
 ### Why failover gets a time budget
 
@@ -519,8 +539,8 @@ The plugin gives the server 10 seconds. A swap can wait on Claude Code's lock
 server still writes; the activation fails and nothing undoes the swap. One
 deadline of about 2.5 seconds covers the sync and both refresh locks and the
 config lock, so the server answers `none` early and writes nothing. A switch
-whose plugin never reported and whose row OpenCode did not take is swapped back
-at the next report, but only while the live token is still the one written.
+whose plugin never reported is settled to OpenCode's active row when its hold on
+the queue ends.
 
 ### Why macOS is unavailable
 

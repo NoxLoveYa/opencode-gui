@@ -71,6 +71,7 @@ export const ClaudeAccountNotices: React.FC<ClaudeAccountNoticesProps> = ({ view
         }),
       }];
     }
+    if (warning.code === 'switch-unconfirmed') return [{ code: warning.code, message: t('settings.providers.claude.warning.switchUnconfirmed') }];
     if (warning.code === 'live-unknown') return [{ code: warning.code, message: t('settings.providers.claude.warning.liveUnknown') }];
     if (warning.code === 'oauth-account-not-updated') return [{ code: warning.code, message: t('settings.providers.claude.warning.oauthAccountNotUpdated') }];
     return [];

@@ -60,3 +60,15 @@ for (const target of ['the same host', 'another host']) {
     });
   }
 }
+
+test('a computer other than the saved one never receives the password or a token request', async (t) => {
+  const other = await serve(t, (_request, response) => json(response, { serverId: 'other', clientToken: 'stolen' }));
+  const attempt = (baseUrl) => issueClientTokenByPassword({ baseUrl, password: 'fake-password', loginFields: {}, tokenFields: {}, expectedServerIds: ['saved'] });
+
+  assert.deepEqual(await attempt(other.url), { ok: false, step: 'identity', status: 409, otherMachine: true });
+  assert.deepEqual(other.seen.map(({ path, body }) => [path, body]), [['/health', '']]);
+
+  const moved = await serve(t, (_request, response) => redirect(response, `${other.url}/health`));
+  assert.deepEqual(await attempt(moved.url), { ok: false, step: 'health', status: 307, redirected: true });
+  assert.deepEqual(moved.seen.map(({ path }) => path), ['/health']);
+});

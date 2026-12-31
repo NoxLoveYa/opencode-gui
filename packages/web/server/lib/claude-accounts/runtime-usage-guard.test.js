@@ -530,6 +530,13 @@ describe('readings kept across a restart', () => {
   });
 });
 
+/** Failover as it runs: the login moves, its plugin activates the row and reports it. */
+const failoverMoves = async ({ runtime, openCode }, id) => {
+  await runtime.failover.switchTo(id);
+  for (const row of openCode.rows) row.active = row.id === id;
+  runtime.failover.confirm(id);
+};
+
 describe('next to limit failover', () => {
   it('serializes with a failover switch that lands in between, looks again, and does not undo it', async () => {
     let releaseB;
@@ -553,7 +560,7 @@ describe('next to limit failover', () => {
     const round = runtime.usageGuard.tick();
     await readOfBStarted;
     // The guard has chosen b. Failover moves the login to c through the same queue first.
-    await runtime.failover.switchTo('crd_c');
+    await failoverMoves(harness, 'crd_c');
     expect(liveToken()).toBe(login('c').accessToken);
     releaseB();
 
@@ -588,7 +595,7 @@ describe('next to limit failover', () => {
 
     const round = runtime.usageGuard.tick();
     await readOfBStarted;
-    await runtime.failover.switchTo('crd_c');
+    await failoverMoves(harness, 'crd_c');
     releaseB();
 
     expect(await round).toMatchObject({ outcome: 'switched', toCredentialId: 'crd_b' });

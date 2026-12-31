@@ -8,6 +8,7 @@ const errorKeys = new Map<string, I18nKey>([
   ['ssh_not_connected', 'settings.machines.connectForSessions'],
   ['hub_held_by_another_device', 'settings.machines.error.hub_held_by_another_device'],
   ['invalid_link', 'settings.machines.error.invalid_link'],
+  ['unidentified_link', 'connectLink.identity.unconfirmed'],
   ['invalid_url', 'settings.machines.error.invalid_url'],
   ['invalid_destination', 'settings.machines.error.invalid_destination'],
   ['invalid_command', 'settings.machines.error.invalid_command'],

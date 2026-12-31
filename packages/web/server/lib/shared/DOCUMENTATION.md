@@ -198,6 +198,12 @@ per-request header and body timeouts. Bun lets the caller's signal bound the
 request. Native fetch still decides the proxy and bypass rules, and the helper
 does not install a dispatcher or alter unrelated requests.
 
+## Account queue
+
+`account-queue.ts` is the one queue for writes of OpenCode's active account row and Claude's
+login file, shared by `claude-accounts`, `limit-failover` and extension account switches.
+`runtime.ts` makes a single instance. Every task put in it has to end by itself.
+
 ## luxon
 
 `luxon.ts` hands the server's own modules luxon's `DateTime` and `IANAZone`

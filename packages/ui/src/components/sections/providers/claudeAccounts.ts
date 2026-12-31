@@ -165,10 +165,11 @@ export const saveLiveClaudeLoginAsNewAccount = async (): Promise<string> => (
   (await request('/save-live', credentialIdAnswerSchema, jsonInit('POST', {}))).credentialId
 );
 
-/** Switches a row's saved login in although an unsaved one is live; the server keeps a backup of the unsaved one. */
-export const replaceLiveClaudeLogin = async (credentialId: string): Promise<void> => {
-  await request('/replace-live', okSchema, jsonInit('POST', { credentialId }));
-};
+const replacedSchema = okSchema.extend({ activated: z.boolean().default(false) });
+
+export const replaceLiveClaudeLogin = async (credentialId: string): Promise<boolean> => (
+  (await request('/replace-live', replacedSchema, jsonInit('POST', { credentialId }))).activated
+);
 
 /** A login no row holds is active on the server's machine, whether or not its account is known. */
 export const hasUnsavedLiveLogin = (state: ClaudeAccountsState): boolean => state.unsavedLive;

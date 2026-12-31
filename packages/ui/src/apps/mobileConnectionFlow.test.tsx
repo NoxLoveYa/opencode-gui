@@ -175,6 +175,28 @@ test('pairing never sends its secret to a LAN address that answers without the r
   }
 }, 20_000);
 
+test('a link that names no computer sends its secret only to an address the user confirmed', async () => {
+  const url = 'https://unnamed.example';
+  const harness = await mountConnectionHarness((requested) =>
+    Response.json(requested.endsWith('/health') ? { serverId: 'whoever' } : { clientToken: 'issued-client-token' }));
+  try {
+    const pair = (confirmed?: string[]) => act(async () => harness.connection().redeemPairingConnection({
+      v: 2, pairingId: 'pairing-1', secret: 'pairing-secret', candidates: [{ type: 'lan', url }],
+    }, confirmed));
+    const redeems = () => harness.requests.filter((request) => request.url.endsWith('/api/client-auth/pairing/redeem')).length;
+
+    await pair();
+    await pair(['https://elsewhere.example']);
+    expect(redeems()).toBe(0);
+    expect(harness.state.connected).toBe(0);
+
+    await pair([url]);
+    expect(redeems()).toBe(1);
+  } finally {
+    await harness.unmount();
+  }
+});
+
 test('an account machine is never sent a grant over its LAN address, only over the verified relay', async () => {
   const restoreDom = installDom();
   const hostKeys = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);

@@ -66,7 +66,7 @@ export function ConnectComputerDialog({ clientAuth, options, startWithPhone, onC
         pairingId: pairing.id,
         secret: pairing.secret,
         label: server.label,
-        ...(!phone && server.serverId && { serverId: server.serverId }),
+        serverId: server.serverId,
         fingerprint: pairing.fingerprint ?? undefined,
         expiresAt: pairing.expiresAt,
         candidates: server.candidates.flatMap((candidate) => normalizePairingCandidate(candidate) ?? []),

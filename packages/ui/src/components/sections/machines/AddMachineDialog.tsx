@@ -3,8 +3,11 @@ import { SettingsCheckboxRow, SettingsChipGroup, SettingsStackedField } from '@/
 import { SettingsStackedPanels } from '@/components/sections/shared/SettingsStackedPanels';
 import { Button, ButtonFeedback } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { parsePairingConnectionPayload } from '@/lib/connectionPayload';
+import { confirmUnidentifiedLink } from '@/lib/connectLinkHeadersConfirm';
 import { useI18n } from '@/lib/i18n';
 import { addMachine, type AddMachineRequest, type Machine } from '@/lib/locations/nodes-api';
 import { captureRuntimeInstance } from '@/lib/runtime-switch';
@@ -41,6 +44,7 @@ export function AddMachineDialog({ onClose, onAdded }: AddMachineDialogProps) {
   const [error, setError] = React.useState<unknown>(null);
   const failureText = error ? machineRequestErrorText(t, error, 'settings.machines.requestFailed') : null;
   const sshInstallLabel = t('settings.machines.add.sshInstall');
+  const linkConfirm = useConfirmDialog();
   const hints = {
     pairing: t('settings.machines.devices.pairingHelp'),
     password: t('settings.machines.add.passwordHelp'),
@@ -52,6 +56,12 @@ export function AddMachineDialog({ onClose, onAdded }: AddMachineDialogProps) {
     if (adding) return;
     const request = requestFromForm(method, new FormData(event.currentTarget), install);
     const isCurrentRuntime = captureRuntimeInstance();
+    if (request.method === 'pairing') {
+      const payload = parsePairingConnectionPayload(request.link);
+      const confirmedAddresses = payload ? await confirmUnidentifiedLink(payload, linkConfirm.confirm, t) : [];
+      if (!confirmedAddresses || !isCurrentRuntime()) return;
+      if (confirmedAddresses.length > 0) request.confirmedAddresses = confirmedAddresses;
+    }
     setAdding(true);
     setError(null);
     try {
@@ -145,6 +155,7 @@ export function AddMachineDialog({ onClose, onAdded }: AddMachineDialogProps) {
             </Button>
           </DialogFooter>
         </form>
+        {linkConfirm.dialog}
       </DialogContent>
     </Dialog>
   );

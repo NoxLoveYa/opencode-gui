@@ -44,7 +44,7 @@ import { useConfigStore } from '@/stores/useConfigStore';
 import { useServerAvailabilityStore } from '@/lib/serverAvailability';
 import { isDesktopLocalOriginActive, isDesktopShell, restartDesktopApp, invokeDesktop, getMiniChatRuntimeArgs, openSessionInOwningHostWindow, takePendingDesktopSessionLinks } from '@/lib/desktop';
 import { useDesktopStartNotices } from '@/hooks/useDesktopStartNotices';
-import { hostActionFailureKey, runPendingDesktopHostActions } from '@/lib/desktopHostActions';
+import { DesktopHostActions } from '@/components/desktop/DesktopHostActions';
 import {
   getInjectedBootOutcome,
   getBootInjectionStatus,
@@ -466,21 +466,6 @@ function App({ apis }: AppProps) {
     return () => window.removeEventListener('openchamber:open-session', handler as EventListener);
   }, []);
 
-  // Host work the desktop shell queued (a confirmed pairing link, a relay host
-  // to activate): on mount for links that launched the app, then whenever the
-  // shell queues more.
-  React.useEffect(() => {
-    if (!isDesktopShell()) return;
-    const run = () => {
-      void runPendingDesktopHostActions((failure) => {
-        toast.error(t(hostActionFailureKey[failure]));
-      });
-    };
-    window.addEventListener('openchamber:host-actions-ready', run);
-    run();
-    return () => window.removeEventListener('openchamber:host-actions-ready', run);
-  }, [t]);
-
   // Launch continuity: reopen the session that was open when the app last
   // closed, once per page load. The shell shows before OpenCode is ready, so
   // the session is selected in a layout effect, before any passive effect of
@@ -816,5 +801,5 @@ function App({ apis }: AppProps) {
 }
 
 export default function CompatibleApp(props: AppProps) {
-  return <OpenCodeCompatibilityGate><App {...props} /></OpenCodeCompatibilityGate>;
+  return <OpenCodeCompatibilityGate><App {...props} /><DesktopHostActions /></OpenCodeCompatibilityGate>;
 }

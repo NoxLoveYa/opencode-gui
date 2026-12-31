@@ -100,10 +100,11 @@ The rows of `claude-agent` hold no token: the login is Claude Code's own
    (`CLAUDE_SWAP_BUDGET_MS`), every lock wait included, against the 10 seconds
    the plugin waits. Past it the answer is `none` and nothing was written.
    Failover only reacts to a rate-limit error. An account with extra usage is billed at 100% instead, which this never sees: the claude-accounts usage guard watches the percentages and switches before that. Both switch through the same queue; the guard's swap is refused when failover moved the login first, and it looks again. They share what they know (`../claude-accounts/exhaustion.ts`): an account either marked exhausted is skipped by the other, and a failure reported on the account the guard just switched to (for a minute) is a request that was in flight on the one it left, so it gets the same one retry as a switch of failover's own and does not mark the new account exhausted.
-5. `settle(ticket, false)` swaps the previous login back, and so does a ticket
-   whose plugin never reported, at the next report, when that report shows OpenCode
-   did not take the row. Both swap back only while the live token is still the one
-   the switch wrote.
+5. A Claude move is confirmed by `settle(ticket, true)`. On `false`, and when the
+   plugin has not reported by the end of the lease, the login is settled to the
+   row OpenCode really has active (`../claude-accounts/DOCUMENTATION.md`) before
+   the queue moves on. A report that waited in the queue until its sender gave up
+   moves nothing.
 
 A running `claude.exe` has to notice the new file for the retry to run on the
 new account. That is expected from the CLI's mtime check and has not been
@@ -173,7 +174,8 @@ account out it switched accounts first.
   answers OpenCode's own `POST /api/credential/:id/activate`), run in
   `withAccountWrite`, so neither lands between a decision and the plugin's
   write, and no decision runs while their read, comparison, write and
-  confirmation are in progress.
+  confirmation are in progress. The queue (`../shared/account-queue.ts`) is also
+  the one the claude-accounts module uses.
 - For OpenCode Go served by a Console account, the stored accounts include
   the Go keys still under Go's own `opencode-go` integration, after the
   Console's own. OpenCode never reads those keys then, and they open the same

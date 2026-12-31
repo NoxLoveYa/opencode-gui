@@ -22,7 +22,7 @@ import { signInMachineI18n } from './sign-in-machine.i18n';
 import { accountLoginI18n } from './account-login.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
-import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n'; import { connectLinkHeadersI18n } from './connect-link-headers.i18n'; import { redirectRefusalI18n } from './redirect-refusal.i18n'; import { machineUpdateI18n } from './machine-update.i18n';
+import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n'; import { connectLinkHeadersI18n } from './connect-link-headers.i18n'; import { redirectRefusalI18n } from './redirect-refusal.i18n'; import { connectionIdentityI18n } from './connection-identity.i18n'; import { machineUpdateI18n } from './machine-update.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { themePackageI18n } from './theme-package.i18n';
 import { connectionUnavailableI18n } from './connection-unavailable.i18n';
@@ -273,7 +273,7 @@ export const dict = {
   ...uiBlocksI18n.it,
   ...updateDialogCanaryI18n.it,
   ...updateIdleI18n.it,
-  ...connectLinkHeadersI18n.it, ...redirectRefusalI18n.it,
+  ...connectLinkHeadersI18n.it, ...redirectRefusalI18n.it, ...connectionIdentityI18n.it,
   ...machineUpdateI18n.it,
   ...aboutReleaseNotesI18n.it,
   ...themePackageI18n.it,

@@ -53,7 +53,7 @@ const serverError = z.object({ error: z.string(), code: z.string().optional() })
 export type Machine = z.infer<typeof machine>;
 export type SatelliteProject = z.infer<typeof satelliteProject>;
 export type AddMachineRequest =
-  | { method: 'pairing'; link: string }
+  | { method: 'pairing'; link: string; confirmedAddresses?: string[] }
   | { method: 'password'; url: string; password?: string }
   | { method: 'ssh'; destination: string; port: number; command?: string; install?: boolean };
 

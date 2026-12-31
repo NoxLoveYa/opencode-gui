@@ -5,8 +5,10 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { ENTERPRISE_MODE_ERROR } from '../enterprise-mode.js';
+import { createAccountQueue, type AccountQueue } from '../shared/account-queue.js';
 import { fetchClaudeUsageForToken } from '../quota/providers/claude/index.js';
 import type { ProviderUsage } from '../quota/utils/contracts.js';
+import { ACTIVATE_TIMEOUT_MS, createAccountSwitch, createOpenCodeDeadline, LIST_TIMEOUT_MS } from './account-switch.js';
 import { createClaudeCli, STALE_AFTER_MS, type CapturedLogin, type LoginSession } from './claude-cli.js';
 import { createClaudeFiles } from './claude-files.js';
 import { ClaudeAccountError, hasErrorCode, redactSecrets, toClaudeAccountError } from './errors.js';
@@ -23,7 +25,6 @@ const ROW_CACHE_MS = 3_000;
 const EXPIRY_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
 const FINISHED_LOGIN_TTL_MS = 10 * 60_000;
 const SYNC_WAIT_MS = 1_500;
-const ACTIVATE_TIMEOUT_MS = 30_000;
 const MAX_LABEL_LENGTH = 100;
 const finiteNumber = z.number().finite();
 const SETTINGS_CACHE_MS = 5 * 60_000;
@@ -46,13 +47,13 @@ export interface OpenCodeCredentialEntry {
 
 export interface ClaudeOpenCodeClient {
   credential: {
-    list: () => Promise<OpenCodeCredentialEntry[]>;
+    list: (options?: { signal?: AbortSignal }) => Promise<OpenCodeCredentialEntry[]>;
     activate: (input: { credentialID: string }, options?: { signal?: AbortSignal }) => Promise<void>;
-    remove: (input: { credentialID: string }) => Promise<void>;
+    remove: (input: { credentialID: string }, options?: { signal?: AbortSignal }) => Promise<void>;
   };
   integration: {
     connect: {
-      external: (input: { integrationID: string; methodID: string; label: string }) => Promise<void>;
+      external: (input: { integrationID: string; methodID: string; label: string }, options?: { signal?: AbortSignal }) => Promise<void>;
     };
   };
 }
@@ -119,6 +120,8 @@ export interface ClaudeAccountsDependencies {
   broadcastUiEvent?: (event: { type: 'openchamber:claude-usage-guard'; properties: GuardEvent }) => void;
   fetchSavedUsage?: typeof fetchClaudeUsageForToken;
   timers?: Pick<UsageSchedulerOptions, 'setTimer' | 'clearTimer' | 'intervalMs'>;
+  accountQueue?: AccountQueue;
+  openCodeTimeoutMs?: number;
 }
 
 export const createClaudeAccountsRuntime = ({
@@ -138,6 +141,8 @@ export const createClaudeAccountsRuntime = ({
   broadcastUiEvent = () => {},
   fetchSavedUsage = fetchClaudeUsageForToken,
   timers = {},
+  accountQueue = createAccountQueue(),
+  openCodeTimeoutMs,
 }: ClaudeAccountsDependencies) => {
   const store = createClaudeAccountStore({ dataDir, platform, now });
 
@@ -179,12 +184,14 @@ export const createClaudeAccountsRuntime = ({
     if (isEnterpriseMode()) throw new ClaudeAccountError('enterprise_mode', ENTERPRISE_MODE_ERROR, { status: 403 });
   };
 
+  const bounded = createOpenCodeDeadline(openCodeTimeoutMs);
+
   let rowCache: { at: number; rows: ClaudeRow[] } | null = null;
-  const readRows = async ({ fresh = false }: { fresh?: boolean } = {}): Promise<ClaudeRow[]> => {
+  const readRows = async ({ fresh = false, budgetMs = LIST_TIMEOUT_MS }: { fresh?: boolean; budgetMs?: number | undefined } = {}): Promise<ClaudeRow[]> => {
     if (!fresh && rowCache && now() - rowCache.at < ROW_CACHE_MS) return rowCache.rows;
     let entries: OpenCodeCredentialEntry[];
     try {
-      entries = await getOpenCodeClient().credential.list();
+      entries = await bounded(Math.min(budgetMs, LIST_TIMEOUT_MS), (signal) => getOpenCodeClient().credential.list({ signal }));
     } catch {
       throw new ClaudeAccountError('opencode-unreachable', 'OpenChamber could not read the accounts from OpenCode.', { status: 503 });
     }
@@ -234,7 +241,7 @@ export const createClaudeAccountsRuntime = ({
 
   const deadlineIn = (budgetMs: number | undefined): number | undefined => (budgetMs === undefined ? undefined : now() + budgetMs);
 
-  const syncLive = async ({ budgetMs }: { budgetMs?: number | undefined } = {}) => {
+  const syncLiveNow = async ({ budgetMs }: { budgetMs?: number | undefined } = {}) => {
     if (unavailableReason()) return null;
     try {
       return await getServices().syncLiveToStore({ waitMs: SYNC_WAIT_MS, deadline: deadlineIn(budgetMs) });
@@ -271,6 +278,11 @@ export const createClaudeAccountsRuntime = ({
     if (live.identityStale) warnings.push({ code: 'oauth-account-not-updated' });
     const rows = await readRows({ fresh: true }).catch(() => null);
     const activeRow = rows?.find((row) => row.active);
+    const pending = store.readSwitch();
+    if (pending) {
+      if (rows) void settleSwitch();
+      else warnings.push({ code: 'switch-unconfirmed', credentialId: pending.target });
+    }
     if (activeRow && matchedCredentialId && activeRow.id !== matchedCredentialId && index.accounts[activeRow.id]) {
       warnings.push({ code: 'active-mismatch', credentialId: activeRow.id, liveCredentialId: matchedCredentialId });
     }
@@ -303,7 +315,7 @@ export const createClaudeAccountsRuntime = ({
     };
   };
 
-  const switchTo = async (
+  const rawSwitch = async (
     credentialId: string,
     { budgetMs, replaceUnsaved, onlyIfLiveFingerprint, onlyIfLiveCredentialId, cancelled }: Omit<SwitchOptions, 'deadline'> & { budgetMs?: number | undefined } = {},
   ): Promise<SwitchOutcome> => {
@@ -313,72 +325,60 @@ export const createClaudeAccountsRuntime = ({
     return getServices().switchTo(credentialId, options);
   };
 
-  let changes: Promise<unknown> = Promise.resolve();
-  const oneChange = <T>(change: () => Promise<T>): Promise<T> => {
-    const result = changes.then(change);
-    changes = result.catch(() => {});
-    return result;
-  };
+  const describeFailure = (error: Error | string): string => redactSecrets(error instanceof Error ? error.message : error);
 
   const activateRow = async (credentialId: string): Promise<void> => {
     try {
-      await getOpenCodeClient().credential.activate({ credentialID: credentialId }, { signal: AbortSignal.timeout(ACTIVATE_TIMEOUT_MS) });
+      await bounded(ACTIVATE_TIMEOUT_MS, (signal) => getOpenCodeClient().credential.activate({ credentialID: credentialId }, { signal }));
     } finally {
       forgetRows();
     }
   };
 
-  const swapBack = async (swap: SwitchOutcome): Promise<SwitchOutcome | null> => {
-    if (!swap.previousCredentialId || !swap.writtenFingerprint) return null;
-    try {
-      const back = await getServices().switchTo(swap.previousCredentialId, { onlyIfLiveFingerprint: swap.writtenFingerprint });
-      return back.skipped ? null : back;
-    } catch (error) {
-      logger.warn(`[claude-accounts] could not swap the login back: ${toClaudeAccountError(error instanceof Error ? error : String(error)).message}`);
-      return null;
-    }
-  };
-
-  const activateOrSwapBack = async (credentialId: string, swap: SwitchOutcome): Promise<void> => {
-    try {
-      await activateRow(credentialId);
-    } catch {
-      await swapBack(swap);
-      throw new ClaudeAccountError('activate-failed', 'OpenCode did not take the account.', { status: 502 });
-    }
-  };
-
-  const switchForUser = (credentialId: string, { cancelled }: { cancelled?: AbortSignal } = {}): Promise<void> => oneChange(async () => {
-    if (cancelled?.aborted) return;
-    requireAvailable();
-    const previousRow = (await readRows({ fresh: true })).find((row) => row.active)?.id ?? null;
-    const swap = await switchTo(credentialId, { cancelled });
-    if (swap.skipped) return;
-    if (cancelled?.aborted && (!swap.writtenFingerprint || await swapBack(swap))) return;
-    await activateOrSwapBack(credentialId, swap);
-    if (cancelled?.aborted && previousRow && previousRow !== credentialId) {
-      const back = await swapBack(swap);
-      if (back) {
-        try {
-          await activateRow(previousRow);
-          return;
-        } catch (error) {
-          logger.warn(`[claude-accounts] could not re-activate the previous account: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
-          await swapBack(back);
-        }
-      }
-    }
-    await usageGuard.noteManualSwitch(credentialId);
+  const { activeRowId, changeAccount, journaledSwap, settlePending, settleSwitch } = createAccountSwitch({
+    store,
+    getServices,
+    accountQueue,
+    readRows,
+    activate: activateRow,
+    hasSavedLogin,
+    unavailable: () => unavailableReason() !== null,
+    requireAvailable,
+    now,
+    logger,
   });
 
-  const replaceLive = async (credentialId: string, { cancelled }: { cancelled?: AbortSignal } = {}): Promise<SwitchOutcome> => {
-    requireAvailable();
-    await requireRow(credentialId);
-    const swap = await switchTo(credentialId, { replaceUnsaved: true, cancelled });
-    if (!swap.skipped) await usageGuard.noteManualSwitch(credentialId);
-    return swap;
+  const syncLive = async (options: { budgetMs?: number | undefined } = {}) => {
+    await settleSwitch();
+    return syncLiveNow(options);
   };
 
+  const switchForUser = async (credentialId: string, { cancelled }: { cancelled?: AbortSignal } = {}): Promise<void> => {
+    if (cancelled?.aborted) return;
+    await accountQueue(async () => {
+      const { skipped } = await changeAccount(credentialId, { cancelled });
+      if (!skipped) await usageGuard.noteManualSwitch(credentialId);
+    });
+  };
+
+  const replaceLive = async (credentialId: string, { cancelled }: { cancelled?: AbortSignal } = {}): Promise<{ activated: boolean }> => {
+    requireAvailable();
+    await requireRow(credentialId);
+    if (cancelled?.aborted) return { activated: false };
+    return accountQueue(async () => {
+      const { skipped } = await changeAccount(credentialId, { replaceUnsaved: true, cancelled });
+      if (!skipped) await usageGuard.noteManualSwitch(credentialId);
+      return { activated: !skipped };
+    });
+  };
+
+  const switchInQueue = async (credentialId: string, { cancelled }: { cancelled?: AbortSignal } = {}): Promise<boolean> => {
+    if (unavailableReason() || !isValidCredentialId(credentialId)) return false;
+    if (!hasSavedLogin(credentialId) && !(await readRows({ fresh: true })).some((row) => row.id === credentialId)) return false;
+    const { skipped } = await changeAccount(credentialId, { cancelled });
+    if (!skipped) await usageGuard.noteManualSwitch(credentialId);
+    return true;
+  };
   const forgetAccount = async (credentialId: string): Promise<void> => {
     requireAvailable();
     await getServices().forget(credentialId);
@@ -401,7 +401,8 @@ export const createClaudeAccountsRuntime = ({
     const known = new Set(before.map((row) => row.id));
     const previousActive = before.find((row) => row.active)?.id ?? null;
     try {
-      await getOpenCodeClient(await getDefaultDirectory()).integration.connect.external({ integrationID: CLAUDE_INTEGRATION_ID, methodID: CLAUDE_LOGIN_METHOD_ID, label });
+      const client = getOpenCodeClient(await getDefaultDirectory());
+      await bounded(ACTIVATE_TIMEOUT_MS, (signal) => client.integration.connect.external({ integrationID: CLAUDE_INTEGRATION_ID, methodID: CLAUDE_LOGIN_METHOD_ID, label }, { signal }));
     } catch {
       throw new ClaudeAccountError('row-create-failed', 'OpenCode could not create the account. Try again.', { status: 502 });
     }
@@ -415,19 +416,19 @@ export const createClaudeAccountsRuntime = ({
     return { row, previousActive, madeActive: row.active };
   };
 
-  const restoreActiveRow = async (previousActive: string | null): Promise<void> => {
-    if (!previousActive) return;
+  const restoreActiveRow = async (previousActive: string | null): Promise<boolean> => {
+    if (!previousActive) return true;
     try {
-      await getOpenCodeClient().credential.activate({ credentialID: previousActive });
+      await activateRow(previousActive);
+      return true;
     } catch (error) {
-      logger.warn(`[claude-accounts] could not re-activate the previous account: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
+      logger.warn(`[claude-accounts] could not re-activate the previous account: ${describeFailure(error instanceof Error ? error : String(error))}`);
+      return false;
     }
-    forgetRows();
   };
-
   const removeRow = async (credentialId: string): Promise<void> => {
     try {
-      await getOpenCodeClient().credential.remove({ credentialID: credentialId });
+      await bounded(LIST_TIMEOUT_MS, (signal) => getOpenCodeClient().credential.remove({ credentialID: credentialId }, { signal }));
     } catch (error) {
       logger.warn(`[claude-accounts] could not remove the account row again: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
     }
@@ -439,7 +440,8 @@ export const createClaudeAccountsRuntime = ({
     return new ClaudeAccountError('duplicate-account', `Same account as ${label ?? 'another row'}.`, { status: 409, credentialId: duplicateId });
   };
 
-  const addAccountRow = async (label: string, save: (credentialId: string) => Promise<{ identity: AccountIdentity }>): Promise<string> => {
+  const addAccountRow = (label: string, save: (credentialId: string) => Promise<{ identity: AccountIdentity }>): Promise<string> => accountQueue(async () => {
+    await settlePending();
     const { row, previousActive, madeActive } = await createRow(label);
     try {
       await save(row.id);
@@ -448,10 +450,14 @@ export const createClaudeAccountsRuntime = ({
       if (madeActive) await restoreActiveRow(previousActive);
       throw error;
     }
-    if (madeActive) await restoreActiveRow(previousActive);
+    if (madeActive) {
+      const { matchedCredentialId: from } = await getServices().peekLive();
+      store.writeSwitch({ target: row.id, from, previousRow: previousActive, backup: null, at: now() });
+      if (await restoreActiveRow(previousActive)) store.clearSwitch();
+      else await settlePending();
+    }
     return row.id;
-  };
-
+  });
   const saveLiveAsNewAccount = async ({ label }: { label?: string | undefined } = {}): Promise<{ credentialId: string }> => {
     refuseInEnterpriseMode();
     requireAvailable();
@@ -489,18 +495,19 @@ export const createClaudeAccountsRuntime = ({
 
   const makeLiveWhenFree = async (credentialId: string, { isNew }: { isNew: boolean }): Promise<void> => {
     try {
-      const active = (await readRows({ fresh: true })).find((row) => row.active);
-      if (isNew) {
-        if (active && active.id !== credentialId && hasSavedLogin(active.id)) return;
-        await switchForUsage(credentialId, { expectLiveCredentialId: null, activate: active?.id !== credentialId });
-      } else if (active?.id === credentialId) {
-        await switchForUsage(credentialId, { expectLiveCredentialId: [null, credentialId], activate: false });
-      }
+      await accountQueue(async () => {
+        const active = (await readRows({ fresh: true })).find((row) => row.active);
+        if (isNew) {
+          if (active && active.id !== credentialId && hasSavedLogin(active.id)) return;
+          await changeAccount(credentialId, { expectLiveCredentialId: null, activate: active?.id !== credentialId });
+        } else if (active?.id === credentialId) {
+          await changeAccount(credentialId, { expectLiveCredentialId: [null, credentialId], activate: false });
+        }
+      });
     } catch (error) {
       logger.warn(`[claude-accounts] a new sign-in was saved but not made live: ${toClaudeAccountError(error instanceof Error ? error : String(error)).code}`);
     }
   };
-
   const completeLogin = async (record: LoginRecord, captured: LoginCapture): Promise<string> => {
     const swapper = getServices();
     const duplicateId = swapper.findDuplicate(captured, record.credentialId);
@@ -697,13 +704,6 @@ export const createClaudeAccountsRuntime = ({
     return result.ok ? readingsOf(result) : usageFailureOf(result);
   };
 
-  const switchForUsage = (credentialId: string, { expectLiveCredentialId, activate = true }: { expectLiveCredentialId: SwitchOptions['onlyIfLiveCredentialId']; activate?: boolean }): Promise<{ skipped: boolean }> => oneChange(async () => {
-    requireAvailable();
-    const swap = await getServices().switchTo(credentialId, { onlyIfLiveCredentialId: expectLiveCredentialId });
-    if (swap.skipped) return { skipped: true };
-    if (activate) await activateOrSwapBack(credentialId, swap);
-    return { skipped: false };
-  });
 
   const usageGuard = createUsageGuard({
     now,
@@ -717,7 +717,7 @@ export const createClaudeAccountsRuntime = ({
       return { credentialId: live.matchedCredentialId, unsaved: live.unsavedLive };
     },
     fetchUsage: fetchUsageOf,
-    switchTo: (credentialId, { expectLiveCredentialId }) => switchForUsage(credentialId, { expectLiveCredentialId }),
+    switchTo: (credentialId, { expectLiveCredentialId }) => accountQueue(() => changeAccount(credentialId, { expectLiveCredentialId })),
     announce: (event) => broadcastUiEvent({ type: 'openchamber:claude-usage-guard', properties: event }),
     loadReadings: () => {
       try {
@@ -730,24 +730,43 @@ export const createClaudeAccountsRuntime = ({
     exhaustion,
     logger,
   });
-  const usageScheduler = createUsageScheduler({ tick: usageGuard.tick, now, logger, ...timers });
+  const tick = () => {
+    void settleSwitch();
+    return usageGuard.tick();
+  };
+  const usageScheduler = createUsageScheduler({ tick, now, logger, ...timers });
 
   const failover = {
     isAvailable: () => unavailableReason() === null,
     hasSavedLogin,
-    syncLiveToStore: syncLive,
-    switchTo,
+    accountQueue,
+    switchInQueue,
+    syncLiveToStore: async (options: { budgetMs?: number | undefined } = {}) => {
+      await settlePending(options);
+      return syncLiveNow(options);
+    },
+    switchTo: async (credentialId: string, { budgetMs }: { budgetMs?: number | undefined } = {}): Promise<SwitchOutcome> => {
+      requireAvailable();
+      const deadline = deadlineIn(budgetMs);
+      return journaledSwap(credentialId, await activeRowId(budgetMs), { deadline });
+    },
+    confirm: (credentialId: string): void => {
+      if (store.readSwitch()?.target === credentialId) store.clearSwitch();
+    },
+    settle: async (): Promise<void> => {
+      await settlePending();
+    },
     isExhausted: exhaustion.isExhausted,
     markExhausted: exhaustion.markExhausted,
     recentSwitchAt: exhaustion.recentSwitchAt,
   };
-
   return {
     getState,
     syncLive,
     isClaudeRow,
-    switchTo,
+    switchTo: (credentialId: string, options?: Parameters<typeof rawSwitch>[1]) => accountQueue(() => rawSwitch(credentialId, options)),
     switchForUser,
+    settleSwitch,
     replaceLive,
     forgetAccount,
     adopt,

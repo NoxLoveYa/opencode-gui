@@ -10,7 +10,7 @@ import { createDesktopMachines } from './desktop-machines.mjs';
 import { SshConnectAttempts, abortableDelay, reconnectAfterDrop, waitLocalForwardReady } from './ssh-connect-attempts.mjs';
 import { runBoundedSshOutput, sshSessionChildren, sshShutdownLimits } from './ssh-command-runner.mjs';
 import { createServerWatch, isLocalTunnelReachable } from './ssh-server-watch.mjs';
-import { issueClientTokenByPassword } from './remote-password-login.mjs';
+import { assertRemoteIdentity, issueForwardedClientToken } from './ssh-identity.mjs';
 import {
   installRemoteOpenChamber,
   listRemoteOpenChambers,
@@ -841,24 +841,8 @@ export class ElectronSshManager {
     await this.store.updateHostRuntime(instanceId, label, localUrl, typeof clientToken === 'string' ? clientToken : '', serverId);
   }
 
-  async issueClientToken(localUrl, openchamberPassword) {
-    const password = typeof openchamberPassword === 'string' ? openchamberPassword.trim() : '';
-    if (!password) return { token: '' };
-
-    const issued = await issueClientTokenByPassword({
-      baseUrl: localUrl,
-      password,
-      loginFields: { trustDevice: true, clientLabel: 'OpenChamber Desktop SSH' },
-      tokenFields: { label: 'OpenChamber Desktop SSH' },
-    });
-    if (issued.ok) return { token: issued.token, serverId: issued.serverId };
-    if (issued.redirected) {
-      throw new Error('The forwarded server answered the OpenChamber login with a redirect. The password was not sent on.');
-    }
-    if (issued.step === 'login') {
-      throw new Error(`Configured OpenChamber UI password was rejected by forwarded server (status ${issued.status})`);
-    }
-    return { token: '' };
+  async issueClientToken(localUrl, openchamberPassword, expectedServerId = '') {
+    return issueForwardedClientToken(localUrl, openchamberPassword, expectedServerId);
   }
 
   async persistLocalPort(instanceId, localPort) {
@@ -982,11 +966,11 @@ export class ElectronSshManager {
     );
   }
 
-  async probeRemoteSystemInfo(parsed, controlPath, port, openchamberPassword, signal) {
-    return (await this.probeRemoteServer(parsed, controlPath, port, openchamberPassword, { signal })).info;
+  async probeRemoteSystemInfo(parsed, controlPath, port, openchamberPassword, signal, expectedServerId = '') {
+    return (await this.probeRemoteServer(parsed, controlPath, port, openchamberPassword, { signal, expectedServerId })).info;
   }
 
-  async probeRemoteServer(parsed, controlPath, port, openchamberPassword, { environmentPassword = false, signal } = {}) {
+  async probeRemoteServer(parsed, controlPath, port, openchamberPassword, { environmentPassword = false, signal, expectedServerId = '' } = {}) {
     const authRequest = `curl -sS --max-time 3 -o /dev/null --write-out '%{http_code}' -c "$COOKIE_FILE"`;
     let authCommand = null;
     if (openchamberPassword) {
@@ -995,6 +979,7 @@ export class ElectronSshManager {
       authCommand = `[ -n "$OPENCHAMBER_UI_PASSWORD" ] && printf '%s' "$OPENCHAMBER_UI_PASSWORD" | ${authRequest} --data-urlencode password@- http://127.0.0.1:${port}/auth/session`;
     }
     const authEnabled = authCommand ? '1' : '0';
+    if (authCommand && expectedServerId) await assertRemoteIdentity(this.remoteRunner(parsed, controlPath, signal), port, expectedServerId);
     const script = `AUTH_STATUS=0; INFO_STATUS=0; HEALTH_STATUS=0; BODY_FILE="$(mktemp)"; COOKIE_FILE="$(mktemp)"; cleanup(){ rm -f "$BODY_FILE" "$COOKIE_FILE"; }; trap cleanup EXIT; if command -v curl >/dev/null 2>&1; then if [ "${authEnabled}" = "1" ]; then AUTH_STATUS="$(${authCommand || 'true'} || true)"; if [ "$AUTH_STATUS" = "200" ]; then INFO_STATUS="$(curl -sS --max-time 3 -b "$COOKIE_FILE" -o "$BODY_FILE" --write-out '%{http_code}' http://127.0.0.1:${port}/api/system/info || true)"; else INFO_STATUS="$(curl -sS --max-time 3 -o "$BODY_FILE" --write-out '%{http_code}' http://127.0.0.1:${port}/api/system/info || true)"; fi; else INFO_STATUS="$(curl -sS --max-time 3 -o "$BODY_FILE" --write-out '%{http_code}' http://127.0.0.1:${port}/api/system/info || true)"; fi; HEALTH_STATUS="$(curl -sS --max-time 3 -o /dev/null --write-out '%{http_code}' http://127.0.0.1:${port}/health || true)"; elif command -v wget >/dev/null 2>&1; then wget -qO "$BODY_FILE" http://127.0.0.1:${port}/api/system/info >/dev/null 2>&1; if [ $? -eq 0 ]; then INFO_STATUS=200; fi; wget -qO- http://127.0.0.1:${port}/health >/dev/null 2>&1; if [ $? -eq 0 ]; then HEALTH_STATUS=200; fi; else exit 127; fi; printf 'INFO_STATUS=%s\\nAUTH_STATUS=%s\\nHEALTH_STATUS=%s\\n' "$INFO_STATUS" "$AUTH_STATUS" "$HEALTH_STATUS"; cat "$BODY_FILE" 2>/dev/null || true`;
     const output = await this.remoteRunner(parsed, controlPath, signal)(script);
     const lines = output.split(/\r?\n/);
@@ -1025,9 +1010,9 @@ export class ElectronSshManager {
     }
   }
 
-  async remoteServerRunning(parsed, controlPath, port, openchamberPassword, signal) {
+  async remoteServerRunning(parsed, controlPath, port, openchamberPassword, signal, expectedServerId = '') {
     try {
-      await this.probeRemoteSystemInfo(parsed, controlPath, port, openchamberPassword, signal);
+      await this.probeRemoteSystemInfo(parsed, controlPath, port, openchamberPassword, signal, expectedServerId);
       return true;
     } catch {
       return false;
@@ -1137,7 +1122,7 @@ export class ElectronSshManager {
       const checksPassword = Boolean(password) || server.passwordProtected === true;
       let probe;
       try {
-        probe = await this.probeRemoteServer(parsed, controlPath, server.port, password, { environmentPassword: !password && checksPassword, signal });
+        probe = await this.probeRemoteServer(parsed, controlPath, server.port, password, { environmentPassword: !password && checksPassword, signal, expectedServerId: this.store.readHostServerId(instance.id) });
         signal?.throwIfAborted();
       } catch (error) {
         signal?.throwIfAborted();
@@ -1164,7 +1149,7 @@ export class ElectronSshManager {
       }
       this.appendLogWithLevel(instance.id, 'INFO', `Replacing the managed server on remote port ${server.port}: ${otherVersion ? `it runs OpenChamber ${runningVersion}` : `it is bound to ${server.bindHost}`}`);
       await this.stopRemoteServerBestEffort(parsed, controlPath, server.port, binPath);
-      if (await this.remoteServerRunning(parsed, controlPath, server.port, password, signal)) {
+      if (await this.remoteServerRunning(parsed, controlPath, server.port, password, signal, this.store.readHostServerId(instance.id))) {
         this.appendLogWithLevel(instance.id, 'WARN', `The managed server on remote port ${server.port} did not stop and keeps running`);
         if (server.port === preferredPort) return adopted;
       }
@@ -1179,7 +1164,7 @@ export class ElectronSshManager {
       }
       const port = instance.remoteOpenchamber.preferredPort;
       this.setStatus(instance.id, 'server_detecting', 'Probing external OpenChamber server', null, null, port, false, 0, false);
-      await this.probeRemoteSystemInfo(parsed, controlPath, port, this.configuredOpenChamberPassword(instance));
+      await this.probeRemoteSystemInfo(parsed, controlPath, port, this.configuredOpenChamberPassword(instance), signal, this.store.readHostServerId(instance.id));
       return { remotePort: port, startedByUs: false, ownsRemoteServer: false, remoteBinPath: null };
     }
 
@@ -1220,7 +1205,7 @@ export class ElectronSshManager {
       signal?.throwIfAborted();
       startedByUs = true;
     }
-    if (!(await this.remoteServerRunning(parsed, controlPath, remotePort, this.configuredOpenChamberPassword(instance), signal))) {
+    if (!(await this.remoteServerRunning(parsed, controlPath, remotePort, this.configuredOpenChamberPassword(instance), signal, this.store.readHostServerId(instance.id)))) {
       throw new Error('Managed OpenChamber server failed to become reachable');
     }
     return { remotePort, startedByUs, ownsRemoteServer: startedByUs || adopted?.daemon === true, remoteBinPath: binary.binPath };
@@ -1360,7 +1345,7 @@ export class ElectronSshManager {
 
     const localUrl = `http://127.0.0.1:${localPort}`;
     const label = instance.nickname?.trim() || parsed.destination || id;
-    const issued = await this.issueClientToken(localUrl, this.configuredOpenChamberPassword(instance));
+    const issued = await this.issueClientToken(localUrl, this.configuredOpenChamberPassword(instance), this.store.readHostServerId(id));
     signal.throwIfAborted();
     await this.updateHostRuntime(id, label, localUrl, issued.token, issued.serverId);
     signal.throwIfAborted();

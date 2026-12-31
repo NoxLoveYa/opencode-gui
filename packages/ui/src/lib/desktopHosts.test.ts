@@ -155,13 +155,13 @@ describe('importDesktopHostPairing', () => {
     });
     try {
       const url = host.url.toString().replace(/\/$/, '');
-      const imported = await withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(url, { 'x-proxy-token': 'tok-1', 'CF-Access-Client-Id': 'id-1' }), []));
+      const imported = await withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(url, { 'x-proxy-token': 'tok-1', 'CF-Access-Client-Id': 'id-1' }), [], undefined, undefined, [url]));
       expect(seen).toHaveLength(1);
       expect(seen[0]).toMatchObject({ 'x-proxy-token': 'tok-1', 'cf-access-client-id': 'id-1', 'content-type': 'application/json', accept: 'application/json' });
       expect(imported.hosts[0]).toMatchObject({ url, clientToken: 'issued-token', requestHeaders: { 'x-proxy-token': 'tok-1', 'CF-Access-Client-Id': 'id-1' } });
       expect(imported.hosts[0].relay).toBeUndefined();
 
-      const again = await withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(url), imported.hosts));
+      const again = await withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(url), imported.hosts, undefined, undefined, [url]));
       expect(again.hosts).toHaveLength(1);
       expect(again.hosts[0].requestHeaders).toEqual({ 'x-proxy-token': 'tok-1', 'CF-Access-Client-Id': 'id-1' });
       expect(seen[1]?.['x-proxy-token']).toBeUndefined();
@@ -178,7 +178,7 @@ describe('importDesktopHostPairing', () => {
     try {
       const url = server.url.toString();
       const hosts = saved.map((host) => ({ id: 'box', label: 'Box', url, apiUrl: url, clientToken: 'refused', ...host }));
-      const imported = await withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(url, undefined, linkServerId), hosts));
+      const imported = await withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(url, undefined, linkServerId), hosts, undefined, undefined, [url]));
       return imported.hosts.map(({ id, clientToken, serverId }) => ({ saved: id === imported.hostId, clientToken, serverId }));
     } finally {
       server.close();
@@ -245,7 +245,7 @@ describe('importDesktopHostPairing', () => {
           response.end();
         });
         try {
-          await expect(withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(host.url.toString(), undefined, serverId), []))).rejects.toThrow('server-redirect');
+          await expect(withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(host.url.toString(), undefined, serverId), [], undefined, undefined, [host.url.toString()]))).rejects.toThrow('server-redirect');
           expect(followed).toEqual([]);
         } finally {
           host.close();
@@ -254,6 +254,26 @@ describe('importDesktopHostPairing', () => {
       });
     }
   }
+
+  test('sends the secret of a link that names no computer only where the user allowed it', async () => {
+    const paths: string[] = [];
+    const server = await serveTestHttp((request, response) => {
+      paths.push(request.url ?? '');
+      response.end(JSON.stringify({ serverId: 'whoever', clientToken: 'issued-token' }));
+    });
+    try {
+      const url = server.url.toString();
+      const pair = (confirmed?: string[]) => withDesktopBridge(installIdBridge, () => importDesktopHostPairing(headerLink(url), [], undefined, undefined, confirmed));
+
+      await expect(pair()).rejects.toThrow('pairing-redeem-failed');
+      await expect(pair(['https://elsewhere.example'])).rejects.toThrow('pairing-redeem-failed');
+      expect(paths).toEqual([]);
+      expect((await pair([url])).hosts[0]?.clientToken).toBe('issued-token');
+      expect(paths).toEqual(['/api/client-auth/pairing/redeem']);
+    } finally {
+      server.close();
+    }
+  });
 
   test('keeps the path prefix of the address for the identity check and the redeem', async () => {
     const paths: string[] = [];
@@ -273,7 +293,7 @@ describe('importDesktopHostPairing', () => {
     const server = await serveTestHttp((request) => { request.socket.destroy(); });
     try {
       const bridge = (cmd: string) => (cmd === 'desktop_host_probe' ? { status: 'unreachable', latencyMs: 1, redirected: true } : installIdBridge(cmd));
-      await expect(withDesktopBridge(bridge, () => importDesktopHostPairing(headerLink(server.url.toString()), []))).rejects.toThrow('server-redirect');
+      await expect(withDesktopBridge(bridge, () => importDesktopHostPairing(headerLink(server.url.toString()), [], undefined, undefined, [server.url.toString()]))).rejects.toThrow('server-redirect');
     } finally {
       server.close();
     }

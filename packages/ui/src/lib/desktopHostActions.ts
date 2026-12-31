@@ -1,4 +1,5 @@
 
+import { parsePairingConnectionPayload, type PairingConnectionPayload } from '@/lib/connectionPayload';
 import { takePendingDesktopHostActions } from '@/lib/desktop';
 import { runtimeKeyForDesktopHost } from '@/lib/desktopCurrentHost';
 import { machineRefusalCodeSchema, type AccountMachine, type MachineConnectOutcome, type MachineGrant } from '@/lib/account/machines';
@@ -53,8 +54,14 @@ const importAndActivate = async (importHost: (hosts: DesktopHost[]) => Promise<D
   await activateDesktopHost(imported.hostId, { reconnectActive: true });
 };
 
-const pairAndActivate = (link: string): Promise<void> =>
-  importAndActivate((hosts) => importDesktopHostPairing(link, hosts));
+type ConfirmLink = (payload: PairingConnectionPayload) => Promise<string[] | null>;
+
+const pairAndActivate = async (link: string, confirmLink: ConfirmLink): Promise<void> => {
+  const payload = parsePairingConnectionPayload(link);
+  const confirmedAddresses = payload ? await confirmLink(payload) : [];
+  if (!confirmedAddresses) return;
+  await importAndActivate((hosts) => importDesktopHostPairing(link, hosts, undefined, undefined, confirmedAddresses));
+};
 
 export const connectDesktopAccountMachine = async (machine: AccountMachine, granted: MachineGrant): Promise<MachineConnectOutcome> => {
   try {
@@ -71,11 +78,12 @@ export const connectDesktopAccountMachine = async (machine: AccountMachine, gran
 
 export const runPendingDesktopHostActions = async (
   onFailure: (failure: HostActionFailure) => void,
+  confirmLink: ConfirmLink,
 ): Promise<void> => {
   const actions = await takePendingDesktopHostActions();
   for (const action of actions) {
     try {
-      if (action.type === 'pairing') await pairAndActivate(action.link);
+      if (action.type === 'pairing') await pairAndActivate(action.link, confirmLink);
       else await activateDesktopHost(action.hostId);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -25,6 +25,7 @@ export interface SwitchOptions {
   onlyIfLiveFingerprint?: string | null | undefined;
   onlyIfLiveCredentialId?: string | null | Array<string | null> | undefined;
   cancelled?: AbortSignal | undefined;
+  onBackup?: (name: string) => void;
 }
 
 export interface SwitchOutcome {
@@ -126,7 +127,7 @@ export const createClaudeSwapper = ({ files, store, now = Date.now }: {
     };
   };
 
-  const switchTo = async (targetCredentialId: string, { deadline, replaceUnsaved = false, onlyIfLiveFingerprint, onlyIfLiveCredentialId, cancelled }: SwitchOptions = {}): Promise<SwitchOutcome> => {
+  const switchTo = async (targetCredentialId: string, { deadline, replaceUnsaved = false, onlyIfLiveFingerprint, onlyIfLiveCredentialId, cancelled, onBackup }: SwitchOptions = {}): Promise<SwitchOutcome> => {
     assertBeforeDeadline(deadline);
     return serial(async () => {
       assertBeforeDeadline(deadline);
@@ -149,7 +150,8 @@ export const createClaudeSwapper = ({ files, store, now = Date.now }: {
           if (!replaceUnsaved) {
             throw new ClaudeAccountError('live-login-unsaved', 'A Claude login that OpenChamber has not saved is active on this computer. Save it as an account first, or replace it explicitly.', { status: 409 });
           }
-          store.backupLogin({ claudeAiOauth: live.login.claudeAiOauth, oauthAccount: live.oauthAccount });
+          const backup = store.backupLogin({ claudeAiOauth: live.login.claudeAiOauth, oauthAccount: live.oauthAccount });
+          onBackup?.(backup);
         }
 
         const previous = live.matchedCredentialId;
@@ -192,6 +194,21 @@ export const createClaudeSwapper = ({ files, store, now = Date.now }: {
       return outcome;
     });
   };
+
+  const restoreBackup = (name: string, { onlyIfLiveCredentialId }: { onlyIfLiveCredentialId: string }): Promise<void> => serial(async () => {
+    const backup = store.readBackup(name);
+    if (!backup) return;
+    await files.withRefreshLock(async () => {
+      const live = await readLive(store.readIndex());
+      if (live.matchedCredentialId !== onlyIfLiveCredentialId) return;
+      if (backup.oauthAccount) {
+        const oauthAccount = backup.oauthAccount;
+        await files.withConfigLock(() => files.writeOauthAccount(oauthAccount));
+      }
+      await files.writeLiveLogin(backup.claudeAiOauth);
+      store.setLive(null, null);
+    });
+  });
 
   const syncLiveToStore = ({ waitMs, deadline }: { waitMs?: number | undefined; deadline?: number | undefined } = {}): Promise<SyncOutcome> => serial(async () => {
     assertBeforeDeadline(deadline);
@@ -265,7 +282,7 @@ export const createClaudeSwapper = ({ files, store, now = Date.now }: {
 
   const forget = (credentialId: string) => serial(async () => { store.removeAccount(credentialId); });
 
-  return { peekLive, peekLiveAccess, switchTo, syncLiveToStore, findDuplicate, adoptLive, saveCaptured, forget };
+  return { peekLive, peekLiveAccess, switchTo, restoreBackup, syncLiveToStore, findDuplicate, adoptLive, saveCaptured, forget };
 };
 
 export type ClaudeSwapper = ReturnType<typeof createClaudeSwapper>;

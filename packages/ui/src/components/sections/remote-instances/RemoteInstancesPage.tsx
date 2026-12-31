@@ -44,7 +44,7 @@ import { useI18n, type I18nKey } from '@/lib/i18n';
 import { useDeviceClientAuth } from './useDeviceClientAuth';
 import type { PendingPairingRecord, RemoteClientRecord } from '@/lib/api/types';
 import { parsePairingConnectionPayload, type PairingEndpointCandidate } from '@/lib/connectionPayload';
-import { computerConnectLinkRefusalKey, confirmConnectLinkHeaders, invalidConnectLinkKey } from '@/lib/connectLinkHeadersConfirm';
+import { computerConnectLinkRefusalKey, confirmConnectLink, confirmUnidentifiedLink, invalidConnectLinkKey } from '@/lib/connectLinkHeadersConfirm';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { RelayConflictNotice } from './RelayConflictNotice';
 import { ConnectComputerDialog } from './ConnectComputerDialog';
@@ -70,7 +70,6 @@ import {
   redactSensitiveUrl,
   resolveDesktopHostUrl,
   type DesktopHost,
-  type DesktopHostRelay,
 } from '@/lib/desktopHosts';
 import { editSavedDesktopHost } from '@/lib/savedHostProbe';
 import { getDesktopLanAddress, isDesktopLocalOriginActive, isDesktopShell } from '@/lib/desktop';
@@ -90,7 +89,7 @@ import { machineRequestErrorText } from '@/components/sections/machines/machine-
 import { addMachine as registerMachine } from '@/lib/locations/nodes-api';
 import { activateDesktopHost, connectDesktopAccountMachine } from '@/lib/desktopHostActions';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
-import { redeemPairingLink } from './redeemPairingLink';
+import { pairedRelayOf, redeemPairingLink } from './redeemPairingLink';
 const randomPort = (): number => {
   return Math.floor(20000 + Math.random() * 30000);
 };
@@ -580,8 +579,10 @@ export const RemoteInstancesPage: React.FC = () => {
         return;
       }
       const isCurrent = captureRuntimeInstance();
+      const confirmedAddresses = await confirmUnidentifiedLink(payload, headersConfirm.confirm, t);
+      if (!confirmedAddresses || !isCurrent()) return;
       try {
-        const { node, updated } = await registerMachine({ method: 'pairing', link: directConnectLink });
+        const { node, updated } = await registerMachine({ method: 'pairing', link: directConnectLink, confirmedAddresses });
         if (!isCurrent()) return;
         setMachinesRevision((revision) => revision + 1);
         if (updated) toast.success(t('settings.machines.renewed', { name: node.name }));
@@ -591,23 +592,17 @@ export const RemoteInstancesPage: React.FC = () => {
       }
       return;
     }
-    if (!await confirmConnectLinkHeaders(payload, headersConfirm.confirm, t)) return;
+    const confirmedAddresses = await confirmConnectLink(payload, headersConfirm.confirm, t);
+    if (!confirmedAddresses) return;
     const redeemInit = await desktopPairingRedeemRequest(payload);
-    const result = await redeemPairingLink(payload, redeemInit, t);
+    const result = await redeemPairingLink(payload, redeemInit, t, confirmedAddresses);
     if ('error' in result) {
       setDirectError(result.error);
       return;
     }
     const { redeemed } = result;
 
-    const linkRelayCandidate = payload.candidates.find(
-      (candidate): candidate is Extract<PairingEndpointCandidate, { type: 'relay' }> => candidate.type === 'relay',
-    );
-    const relay: DesktopHostRelay | undefined = redeemed.kind === 'relay'
-      ? redeemed.relay
-      : linkRelayCandidate
-        ? { relayUrl: linkRelayCandidate.relayUrl, serverId: linkRelayCandidate.serverId, hostEncPubJwk: linkRelayCandidate.hostEncPubJwk }
-        : undefined;
+    const relay = pairedRelayOf(payload, redeemed);
     const firstDirectUrl = payload.candidates
       .filter((candidate): candidate is Extract<PairingEndpointCandidate, { type: 'lan' | 'tunnel' }> => candidate.type !== 'relay')
       .map((candidate) => normalizeHostUrl(candidate.url))
