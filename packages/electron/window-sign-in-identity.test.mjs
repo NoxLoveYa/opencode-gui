@@ -18,6 +18,12 @@ if (!scenario) {
     ['reopening does not sign in to another computer at the saved address and opens this one', 'reopen-other'],
     ['a host link does not sign in to another computer at the saved address', 'link-other'],
     ['a saved address refused at startup gets no sign-in from the running window or its reload', 'startup-other'],
+    ['a paired computer reopens to choose its transport in the page, and its notifications sign in to the confirmed address', 'paired-reopen-same'],
+    ['a paired computer reopens on itself without sending its sign-in to another computer at its direct address', 'paired-reopen-other'],
+    ['the notifications of a paired computer send nothing to another computer at its direct address', 'paired-stream-other'],
+    ['a new window for a paired default computer leaves the direct address to the page', 'paired-new-window'],
+    ['a proxy that lost its server is an unreachable computer, not another one', 'gateway-window'],
+    ['notifications send no sign-in to a proxy that lost its server', 'gateway-stream'],
   ]) {
     test(name, () => {
       const directory = mkdtempSync(path.join(os.tmpdir(), 'oc-sign-in-identity-'));
@@ -49,6 +55,7 @@ if (!scenario) {
   // A launch on the saved computer needs no local server. The other scenarios start
   // on a stand-in dev server and move to the bundled UI once the app is up.
   const startsOnSaved = scenario === 'startup-other';
+  const paired = scenario.startsWith('paired');
   process.env.OPENCHAMBER_SKIP_LOCAL_SERVER = startsOnSaved ? '1' : '0';
   process.env.OPENCHAMBER_SERVER_URL = '';
   process.env.OPENCHAMBER_ELECTRON_DEV = '1';
@@ -63,15 +70,20 @@ if (!scenario) {
     // Close releases the window on every platform: the tray does it off macOS.
     desktopMinimizeToTrayEnabled: true,
     desktopLocalClientToken: 'local-token',
-    desktopDefaultHostId: scenario === 'startup-other' ? 'saved' : 'local',
+    desktopDefaultHostId: ['startup-other', 'paired-new-window'].includes(scenario) ? 'saved' : 'local',
     desktopHosts: [{
-      id: 'saved', label: 'Saved', url: SAVED, apiUrl: SAVED, serverId: 'server-saved',
+      id: 'saved', label: 'Saved', url: SAVED, apiUrl: SAVED,
       clientToken: 'saved-token', requestHeaders: { 'X-Saved': 'saved-secret' },
+      ...(paired
+        ? { relay: { relayUrl: 'wss://relay.example.test', serverId: 'server-saved', hostEncPubJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' } } }
+        : { serverId: 'server-saved' }),
     }],
   }));
 
   // Which computer answers at the saved address. It can change while the app runs.
-  let answering = scenario === 'startup-other' ? 'server-other' : 'server-saved';
+  let answering = ['startup-other', 'paired-new-window'].includes(scenario) ? 'server-other' : 'server-saved';
+  // The status a reverse proxy there answers with while its server is down.
+  let gatewayError = 0;
   const sent = [];
   const record = (url, options) => sent.push({ url: String(url), headers: new Headers(options?.headers) });
   const signInsSent = () => sent.filter(({ url, headers }) => url.startsWith(SAVED) && (headers.has('authorization') || headers.has('x-saved')));
@@ -86,6 +98,7 @@ if (!scenario) {
     },
     fetch: async (url, options) => {
       record(url, options);
+      if (gatewayError && String(url).startsWith(SAVED)) return new Response('Bad Gateway', { status: gatewayError });
       if (String(url).endsWith('/api/version')) {
         return Response.json({
           status: 'ok',
@@ -124,8 +137,22 @@ if (!scenario) {
     return event.returnValue;
   };
   // What the preload of a new window exposes.
-  const launchToken = (window) => window.options.webPreferences.additionalArguments
-    .find((argument) => argument.startsWith('--openchamber-client-token='))?.split('=')[1] ?? '';
+  const launchArgument = (window, name) => window.options.webPreferences.additionalArguments
+    .find((argument) => argument.startsWith(`--openchamber-${name}=`))?.split('=')[1] ?? '';
+  const launchToken = (window) => launchArgument(window, 'client-token');
+  const streamRequests = () => sent.filter(({ url }) => url === `${SAVED}/api/notifications/stream`);
+  // The page switched itself to the direct address of the saved computer.
+  const reportDirect = (window) => invoke(window, 'desktop_set_window_runtime_key', { runtimeKey: 'host:saved', privateRelay: false });
+  // The window loads the local page, which reaches the computer only after its own identity probe.
+  const assertPageChoosesTransport = (window) => {
+    assert.equal(launchArgument(window, 'relay-host-id'), 'saved');
+    assert.equal(launchArgument(window, 'api-base-url'), '');
+    const runtime = readRuntime(window);
+    assert.equal(runtime.relayHostId, 'saved');
+    assert.equal(runtime.apiBaseUrl, '');
+    assert.equal(runtime.clientToken, '');
+    assert.deepEqual(runtime.requestHeaders, {});
+  };
   const close = async (window) => {
     const closed = new Promise((resolve) => window.once('closed', resolve));
     window.emit('close', { preventDefault() {} });
@@ -202,6 +229,62 @@ if (!scenario) {
     assertOnThisComputer(first);
     assert.deepEqual(signInsSent(), []);
     assert.deepEqual(await invoke(first, 'desktop_take_pending_host_actions'), [{ type: 'other-machine' }]);
+  } else if (scenario === 'paired-reopen-same') {
+    await reportDirect(first);
+    first.url = `${PAGE}?session=ses_1`;
+    await close(first);
+    assert.equal(streamRequests()[0]?.headers.get('authorization'), 'Bearer saved-token');
+    await activate();
+    const reopened = windows[1];
+    assert.equal(reopened.url, `${PAGE}?session=ses_1`);
+    assertPageChoosesTransport(reopened);
+    assert.equal(readRuntime(reopened).runtimeKey, 'host:saved');
+    assert.deepEqual(await invoke(reopened, 'desktop_take_pending_host_actions'), []);
+  } else if (scenario === 'paired-reopen-other') {
+    await reportDirect(first);
+    // A page the computer's own server served: the session moves to the local page.
+    first.url = `${SAVED}/?session=ses_1`;
+    await close(first);
+    answering = 'server-other';
+    sent.length = 0;
+    await activate();
+    const reopened = windows[1];
+    assert.equal(reopened.url, `${PAGE}?session=ses_1`);
+    assertPageChoosesTransport(reopened);
+    assert.equal(readRuntime(reopened).runtimeKey, 'host:saved');
+    assert.deepEqual(signInsSent(), []);
+    // A reload after the page switched to the direct address chooses again.
+    await reportDirect(reopened);
+    assert.equal(readRuntime(reopened).relayHostId, 'saved');
+    assert.equal(readRuntime(reopened).clientToken, '');
+  } else if (scenario === 'paired-stream-other') {
+    answering = 'server-other';
+    await reportDirect(first);
+    // Closing waits for the notification stream to have decided.
+    await close(first);
+    assert.deepEqual(streamRequests(), []);
+    assert.deepEqual(signInsSent(), []);
+  } else if (scenario === 'paired-new-window') {
+    await invoke(first, 'desktop_new_window');
+    assert.equal(windows.length, 2);
+    assertPageChoosesTransport(windows[1]);
+    assert.deepEqual(signInsSent(), []);
+  } else if (scenario === 'gateway-window') {
+    await switchToSaved();
+    await close(first);
+    gatewayError = 502;
+    await activate();
+    assert.equal(launchToken(windows[1]), 'saved-token');
+    assert.equal(readRuntime(windows[1]).apiBaseUrl.replace(/\/$/, ''), SAVED);
+    assert.equal(await invoke(windows[1], 'desktop_new_window_for_host', { hostId: 'saved' }), null);
+    assert.equal(launchToken(windows[2]), 'saved-token');
+    assert.deepEqual(await invoke(windows[1], 'desktop_take_pending_host_actions'), []);
+  } else if (scenario === 'gateway-stream') {
+    gatewayError = 503;
+    await reportDirect(first);
+    await close(first);
+    assert.deepEqual(streamRequests(), []);
+    assert.deepEqual(signInsSent(), []);
   } else {
     assert.equal(readRuntime(first).apiBaseUrl.replace(/\/$/, ''), SAVED);
     assert.equal(readRuntime(first).clientToken, '');

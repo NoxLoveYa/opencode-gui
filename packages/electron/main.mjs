@@ -1993,7 +1993,7 @@ const restoreNormalWindowFromQuake = () => {
 
 const backgroundWindowNotifications = createBackgroundWindowNotifications({
   isLocal: isLocalRuntimeUrl, notify: maybeShowNativeNotification,
-  refuses: (runtime, runtimeKey) => refuseSignIn.forRuntime(runtime, runtimeKey, hostRoutingContext(), { notify: false }),
+  refuses: (runtime, runtimeKey) => refuseSignIn.forRuntime(runtime, runtimeKey, hostRoutingContext(), { notify: false, confirmedOnly: true }),
 });
 const backgroundWindowClose = createBackgroundWindowClose({
   flushTimeoutMs: RENDERER_STORAGE_FLUSH_TIMEOUT_MS, persistGeometry: debounceWindowStatePersist, onBackgroundClose: backgroundWindowNotifications.start,
@@ -4010,6 +4010,10 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
       };
       if (config.defaultHostId && config.defaultHostId !== LOCAL_HOST_ID) {
         const host = config.hosts.find((entry) => entry.id === config.defaultHostId);
+        if (host?.relay) {
+          await openHostWindow(host);
+          return null;
+        }
         const apiUrl = host?.apiUrl || host?.url;
         if (host?.url && apiUrl && !state.unreachableHosts.has(apiUrl)
           && state.bootOutcome?.sshStartupFallbackHostId !== host.id && !await refuseSignIn(host)) {
