@@ -21,7 +21,7 @@ test('the first frame after a jump does not draw the old pose on the new anchor'
 
   now.pos[0] = 1;
   now.pos[3] = 1.2;
-  solver.step(1 / 120);
+  solver.step(1 / 240);
 
   expect(out[3]).toBeCloseTo(1, 6);
 });

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { MascotLayout, MascotView, MascotViewOptions } from '../../index';
 import { createPlaceLight } from '../character/materials';
 import { createWorld } from '../world/world';
-import { largestBuffer, sizeBuffer } from './buffer';
+import { createBuffer } from './buffer';
 import { createCameraRig, type Shot } from './camera';
 import { createCast } from './cast';
 import { createPace } from './pace';
@@ -30,9 +30,9 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
   let clock = 0;
   let stale = true;
   const sharpness = createSharpness();
+  const buffer = createBuffer(renderer);
   let heard = SILENT;
   let shot: Shot | null = null;
-  let size = '';
   let running = false;
   let covered = false;
   let lost = false;
@@ -51,7 +51,9 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
     moves,
     layout: () => layout,
     shot: () => shot ?? project(0),
-    onStatus,
+    onStatus: (status) => {
+      if (!buffer.empty()) onStatus(status);
+    },
     onChange: () => {
       stale = true;
       sync();
@@ -60,6 +62,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
 
   function paint(p: Shot, dt: number) {
     fit();
+    if (buffer.empty()) return;
     stale = false;
     world.backdrop.visible = layout.kind !== 'bust';
     if (world.backdrop.visible) {
@@ -67,7 +70,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
       world.draw(renderer, {
         width: layout.width,
         height: layout.height,
-        ratio: Math.min(window.devicePixelRatio || 1, renderer.getPixelRatio()),
+        ratio: Math.min(window.devicePixelRatio || 1, buffer.ratio()),
         scale: p.scale,
         x: p.ax + (at ?? p.x) * p.scale,
         home: layout.home ?? layout.x,
@@ -78,7 +81,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
         hint: layout.kind === 'companion' ? Math.max(LEAST_HINT, layout.hint ?? HINT) : 0,
       }, moves() ? dt : Infinity);
     }
-    cast.draw();
+    cast.draw(buffer.held());
   }
 
   function render(dt: number, animate: boolean) {
@@ -126,7 +129,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
 
   const pace = createPace(frame);
 
-  const visible = () => !disposed && !lost && !covered && layout.kind !== 'off' && !document.hidden;
+  const visible = () => !disposed && !lost && !buffer.empty() && !covered && layout.kind !== 'off' && !document.hidden;
 
   function sync() {
     if (disposed) return;
@@ -144,18 +147,13 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
   }
 
   function fit() {
-    const gl = renderer.getContext();
-    if (layout.kind === 'off' || gl.isContextLost()) return false;
-    const { width, height } = layout;
-    const ratio = sharpness.ratio(window.devicePixelRatio || 1, width, height);
-    const next = `${width} ${height} ${ratio}`;
-    if (next === size) return false;
-    size = next;
-    sizeBuffer(layout, ratio, largestBuffer(gl), (tried) => {
-      renderer.setDrawingBufferSize(width, height, tried);
-      return Math.min(gl.drawingBufferWidth / canvas.width, gl.drawingBufferHeight / canvas.height);
-    });
-    return true;
+    if (layout.kind === 'off') return false;
+    const fitted = buffer.fit(layout, sharpness.ratio(window.devicePixelRatio || 1, layout.width, layout.height));
+    if (fitted === 'empty') {
+      sync();
+      onStatus({ state: 'failed', error: new Error('The graphics context gave an empty drawing buffer') });
+    }
+    return fitted === 'sized';
   }
 
   function onRatio() {
@@ -178,7 +176,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
 
   function onRestored() {
     lost = false;
-    size = '';
+    buffer.reset();
     fit();
     cast.report();
     sync();
@@ -192,9 +190,14 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
   return {
     want(id) {
       if (disposed) return;
+      const retry = buffer.empty();
+      if (retry) buffer.reset();
       cast.want(id);
       pace.lively(AFTER_CHANGE);
       sync();
+      if (!retry) return;
+      fit();
+      cast.report();
     },
     prepare(id) {
       if (!disposed) cast.prepare(id);

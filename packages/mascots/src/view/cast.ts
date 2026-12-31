@@ -7,6 +7,7 @@ import type { PlaceLight } from '../character/materials';
 import { createStock } from '../baked/load';
 import { LIGHT, lightPlace } from '../world/moods';
 import type { createWorld } from '../world/world';
+import type { Size } from './buffer';
 import type { Shot } from './camera';
 import { createGlow, createLine } from './effects';
 
@@ -292,7 +293,7 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       const motions = [actor?.update(dt, frame), leaving?.actor?.update(dt, frame)];
       return STRONGEST.find((motion) => motions.includes(motion)) ?? 'resting';
     },
-    draw() {
+    draw(held: Size) {
       if (!leaving) {
         renderer.render(scene, camera);
         return;
@@ -308,10 +309,10 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       };
       renderer.setScissorTest(true);
       show(true);
-      renderer.setScissor(0, 0, width, y);
+      renderer.setScissor(0, 0, width * held.width, y * held.height);
       if (y > 0) renderer.render(scene, camera);
       show(false);
-      renderer.setScissor(0, y, width, height - y);
+      renderer.setScissor(0, y * held.height, width * held.width, (height - y) * held.height);
       if (y < height) renderer.render(scene, camera);
       if (actor) actor.root.visible = true;
       renderer.setScissorTest(false);

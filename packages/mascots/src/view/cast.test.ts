@@ -39,9 +39,18 @@ function stage() {
     rise() {},
     async ready() {},
   };
-  const renderer = { initTexture() {}, async compileAsync() {}, render() {} };
+  const scissors: number[][] = [];
+  const renderer = {
+    initTexture() {},
+    async compileAsync() {},
+    render() {},
+    setScissorTest() {},
+    setScissor(...box: number[]) {
+      scissors.push(box);
+    },
+  };
   const cast = createCast({
-    // SAFETY: a swap without movement only uploads textures and compiles; these tests draw no frame.
+    // SAFETY: a swap without movement only uploads textures and compiles, and a drawn frame sets the two halves and renders.
     renderer: renderer as THREE.WebGLRenderer,
     camera: new THREE.PerspectiveCamera(),
     place: createPlaceLight(),
@@ -71,8 +80,24 @@ function stage() {
     await Promise.resolve();
   };
   const bodies = () => cast.scene.children.length - 3;
-  return { cast, next, show, bodies };
+  return { cast, next, show, bodies, scissors };
 }
+
+test('the two halves of a swap stay inside a buffer smaller than asked', async () => {
+  const { cast, next, show, scissors } = stage();
+  await show('claude');
+  cast.want('astra');
+  expect(await next()).toBe('loading astra');
+  expect(await next()).toBe('shown astra');
+
+  cast.draw({ width: 0.5, height: 0.8 });
+
+  const [under, over] = scissors;
+  expect([under[2], over[2]]).toEqual([400, 400]);
+  expect(over[1]).toBe(under[3]);
+  expect(under[3] + over[3]).toBeCloseTo(480, 6);
+  cast.dispose();
+});
 
 describe('a swap whose file does not load', () => {
   test('stops drawing, lets the first mascot go and can bring it back', async () => {
