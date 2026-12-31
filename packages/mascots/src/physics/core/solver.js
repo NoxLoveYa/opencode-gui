@@ -160,6 +160,8 @@ function teleport(state) {
   updateVirtualAnchors(state, state.sub);
   updateColliders(state);
   updateColliders(state);
+  toLocal(state, state.tick, state.local);
+  state.localPrev.set(state.local);
 }
 
 function jumped(state) {

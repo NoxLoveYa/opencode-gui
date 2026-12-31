@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { MascotLayout, MascotView, MascotViewOptions } from '../../index';
 import { createPlaceLight } from '../character/materials';
 import { createWorld } from '../world/world';
+import { largestBuffer, sizeBuffer } from './buffer';
 import { createCameraRig, type Shot } from './camera';
 import { createCast } from './cast';
 import { createPace } from './pace';
@@ -58,6 +59,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
   });
 
   function paint(p: Shot, dt: number) {
+    fit();
     stale = false;
     world.backdrop.visible = layout.kind !== 'bust';
     if (world.backdrop.visible) {
@@ -117,9 +119,9 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
       stale = true;
       move(dt);
     } else hold(dt);
-    const spare = sharpness.spare({ seconds: real, late, behind }, window.devicePixelRatio || 1, layout.width, layout.height);
+    const spare = sharpness.spare({ seconds: real, late, behind, swapping: cast.swapping() }, window.devicePixelRatio || 1, layout.width, layout.height);
     if (spare === 'world') world.ease();
-    else if (spare === 'sharpness' && fit()) render(0, false);
+    else if (spare === 'sharpness') stale = true;
   }
 
   const pace = createPace(frame);
@@ -132,6 +134,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
     if (should === running) return;
     running = should;
     stale = true;
+    sharpness.rest();
     pace.lively(AFTER_CHANGE);
     pace.run(should);
     if (!should && !lost && !cast.busy()) {
@@ -141,13 +144,17 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
   }
 
   function fit() {
-    if (layout.kind === 'off') return false;
+    const gl = renderer.getContext();
+    if (layout.kind === 'off' || gl.isContextLost()) return false;
     const { width, height } = layout;
     const ratio = sharpness.ratio(window.devicePixelRatio || 1, width, height);
     const next = `${width} ${height} ${ratio}`;
     if (next === size) return false;
     size = next;
-    renderer.setDrawingBufferSize(width, height, ratio);
+    sizeBuffer(layout, ratio, largestBuffer(gl), (tried) => {
+      renderer.setDrawingBufferSize(width, height, tried);
+      return Math.min(gl.drawingBufferWidth / canvas.width, gl.drawingBufferHeight / canvas.height);
+    });
     return true;
   }
 
@@ -171,6 +178,8 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
 
   function onRestored() {
     lost = false;
+    size = '';
+    fit();
     cast.report();
     sync();
   }
