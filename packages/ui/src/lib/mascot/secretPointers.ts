@@ -1,5 +1,5 @@
 import {
-    BARE_NOUN, CJK_POINTING, DETERMINER, FILLER, HEAD_NOUN, OWNED, POINTING, POINTING_AFTER, POINTING_BEFORE_COPULA,
+    BARE_NOUN, CJK_POINTING, DETERMINER, FILLER, HEAD_NOUN, OWNED, POINTING_AFTER, pointsAhead,
     PREDICATE, STAND_IN, STARTER, VALUE_CUE, VALUE_CUE_AFTER,
 } from './secretWords';
 
@@ -18,7 +18,7 @@ const BARE = new RegExp(BARE_NOUN, 'giu');
 const pointsAt = (text: string, noun: Named): boolean => {
     const before = text.slice(Math.max(0, noun.start - BEFORE), noun.start);
     if (HEAD_NOUN.test(text.slice(noun.end, noun.end + 24))) return false;
-    return POINTING.test(before) || POINTING_BEFORE_COPULA.test(before) || CJK_POINTING.test(before)
+    return pointsAhead(before) || CJK_POINTING.test(before)
         || POINTING_AFTER.test(text.slice(noun.end, noun.end + 40));
 };
 

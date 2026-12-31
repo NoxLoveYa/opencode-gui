@@ -1,7 +1,7 @@
 import { namableValues, pointingOf, type Pointing } from './secretPointers';
 import {
     ABOUT_PASSWORD, ABOUT_SECRET, ADVERB, AFTER_PREDICATE, BEFORE_A_VERB, CHANGED_PART, CHANGES, DETERMINER, FILLER, GIVES_IT, HEAD_NOUN, KEY_OWNER, LINKERS,
-    ORDINARY_AFTER_NAME, PASSWORD_NAME, PLACE, PLACE_NOUN, PLAIN_ANSWER, POLISH_NAME, PREDICATE, PROBLEM_NOUN, PURPOSE, REFERS_BACK, SECRET_NAMES, SECRET_PART,
+    MODIFIER, ORDINARY_AFTER_NAME, PASSWORD_NAME, PLACE, PLACE_NOUN, PLAIN_ANSWER, POLISH_NAME, PREDICATE, PROBLEM_NOUN, PURPOSE, REFERS_BACK, SECRET_NAMES, SECRET_PART,
     SPANISH_NAME, STAND_IN, TECH_WORD, TURKISH_NAME, TYPING_CUE, USER_NAMED, VALUE_FOLLOWS, VERB_FORM, VERB_PART, WIDE_PREDICATE,
 } from './secretWords';
 
@@ -363,12 +363,13 @@ const besideName = (text: string, name: Name, end: number): Range[] => {
     const before = text.slice(Math.max(0, name.start - 40), name.start);
     const value = trimEndOf(next?.[1] ?? '', STOPS);
     const alone = next !== null && /^[.!?\u3002]*\s*$/.test(rest.slice(next[0].length)) && onlyFiller(before);
-    if (next && PASSWORD_NAME.test(name.word) && (alone || TYPING_CUE.test(before) || USER_NAMED.test(before))
+    const otherScript = Array.from(name.word).some((letter) => (letter.codePointAt(0) ?? 0) > 0x24f) || TURKISH_NAME.test(name.word);
+    if (!otherScript && MODIFIER.test(value)) return [];
+    if (next && PASSWORD_NAME.test(name.word) && (alone || TYPING_CUE.test(before) || USER_NAMED.test(before.split(STOPS).at(-1) ?? ''))
         && !ABOUT_PASSWORD.test(value) && !PREDICATE.test(value)) {
         const start = name.end + next[0].length - next[1].length;
         return [[start, start + value.length]];
     }
-    const otherScript = Array.from(name.word).some((letter) => (letter.codePointAt(0) ?? 0) > 0x24f) || TURKISH_NAME.test(name.word);
     if (otherScript && AFTER_NAME_LATIN.test(rest) && LATIN_VALUE.test(rest)) return [[name.end, end]];
     if (!otherScript) {
         if (!next || !LETTER.test(value) || standsForNothing(value) || ABOUT_PASSWORD.test(value) || ORDINARY_AFTER_NAME.test(value) || HEAD_NOUN.test(value)) return [];
