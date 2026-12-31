@@ -7,7 +7,7 @@ import type { StageBoardState } from '@/hooks/useStagePieces';
 import { useI18n } from '@/lib/i18n';
 import { openWorkflowRunInPanel, workflowPanelAvailable } from '@/lib/workflows/panel';
 import { useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests';
-import { revealRequest } from '@/sync/request-reveal';
+import { revealRequest, revealWaitingPage } from '@/sync/request-reveal';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useScopedBlockingForms, useScopedBlockingPermissions } from '@/sync/sync-context';
 import { showStageDock } from '../column/stageDock';
@@ -49,7 +49,8 @@ export const StageWaiting: React.FC<{
         }
         const item = board.items.find((entry) => entry.id === `page:${pageId}`);
         if (item) board.pick(item.id);
-        else showTranscript();
+        // The list can know a request before its card has reached the chat: the board takes it when it does.
+        else if (sessionId) revealWaitingPage(sessionId, pageId);
     };
     const waiting: Waiting[] = [
         ...permissions.map((permission) => ({

@@ -222,6 +222,8 @@ test('on Stage what is being typed into a secret card survives a new request, an
         for (let round = 0; round < 20; round += 1) await act(async () => { await Promise.resolve(); });
     };
     const ignore = () => undefined;
+    let transcriptAsked = 0;
+    const showTranscript = () => { transcriptAsked += 1; };
     const ref = { current: null };
     const asked = (callID: string, label: string): LatestReplyRecord['parts'][number] => ({
         id: callID, sessionID, messageID: 'msg_2', type: 'tool', callID, tool: 'openchamber_secret',
@@ -245,7 +247,7 @@ test('on Stage what is being typed into a secret card survives a new request, an
                         visible sessionId={shown.session} directory={directory} ready records={shown.records} streamingMessageId={null}
                         status={{ type: 'busy' }} working draft={shown.draft} expanded={false} onScreen forms={[]}
                         permissions={shown.permission ? [{ id: 'per_1', sessionID, action: 'shell', resources: ['ls'] }] : []}
-                        transcript={{ open: false, show: ignore }} onStage={ignore}
+                        transcript={{ open: false, show: showTranscript }} onStage={ignore}
                         gestures={{ rootRef: ref, scrollRef: ref, active: false, open: false, show: ignore, hide: ignore, previousTurn: ignore }}
                     />
                 </div>
@@ -315,6 +317,16 @@ test('on Stage what is being typed into a secret card survives a new request, an
         expect(fields()).not.toContain(typing);
         expect(onScreen().length).toBe(1);
         expect(onScreen()[0].value).toBe('');
+
+        // A request can be listed before its card has reached the chat. Picked then, the board takes it when it does.
+        await waiting('openchamber.page-waiting', 'call_3');
+        await act(async () => host.querySelector<HTMLElement>('[data-stage-waiting]')?.click());
+        await settle();
+        await act(async () => document.querySelector<HTMLElement>('[data-stage-waiting-item="call_3"]')?.click());
+        await settle();
+        await show({ records: turnOf(asked('call_2', 'Signing key'), asked('call_3', 'Release key')) });
+        expect(onScreen()[0].closest('[data-secret-request-status]')?.textContent).toContain('Release key');
+        expect(transcriptAsked).toBe(0);
     } finally {
         await act(async () => root.unmount());
         resetGlobalBlockingRequests();
