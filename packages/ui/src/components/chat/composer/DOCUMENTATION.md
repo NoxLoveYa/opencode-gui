@@ -241,7 +241,9 @@ Alt+Enter, Alt+Shift+Enter and Alt+Backspace answer the current request.
 Always allow and its shortcut exist only when the request carries `save`
 patterns: OpenCode remembers nothing from an "always" without them, so the
 question tool's request offers Deny and Allow once. A
-pending permission hides the form dock and the suggestion.
+pending permission hides the form dock and the suggestion. On Stage
+(`StageDocksContext`) both request docks stay mounted and one is shown, chosen by
+request ID in `column/stageDock.ts`, so a draft in one survives the other.
 The BTW sheet keeps the inline `PermissionCard` for its child session's
 requests; both render the request through `PermissionRequestContent` and
 `PermissionActions`.
@@ -632,10 +634,11 @@ the whole transcript). The floating status row and
 grows by it and the transcript's tail spacer by its reserve twin
 `--chat-floating-panel-reserve` (equal to it except while a panel holds its
 room, see the question dock above; so the frame never covers the last rows).
-Only the newest mounted frame publishes the offset and reserve: an older
-frame still fading out may resize, but keeps its measurement without
-overwriting the replacement, and unmounting the newest republishes the newest
-remaining frame. Unmounting the last clears the offset and the marker;
+Only the newest mounted frame that takes room publishes the offset and reserve:
+an older frame still fading out may resize, but keeps its measurement without
+overwriting the replacement, a frame kept mounted out of sight (Stage's other
+dock) measures nothing and is passed over, and unmounting the newest
+republishes the newest remaining frame. Unmounting the last clears the offset and the marker;
 resizing or collapsing the active frame updates it.
 
 ### Why the newest floating panel owns the clearance and reserve
@@ -647,7 +650,7 @@ could not tell that resize was stale, so the exiting sheet published its
 large height after the strip's small height and the final unmount left the
 large value behind: the status pill and scroll button floated above the strip
 and the tail spacer kept a blank gap. Keeping the mounted panels in mount
-order makes the newest one the only publisher; older entries keep their last
+order makes the newest one that takes room the only publisher; older entries keep their last
 measured values so removing the newest can restore the remaining panel, and
 the last removal withdraws the offset and marker.
 
