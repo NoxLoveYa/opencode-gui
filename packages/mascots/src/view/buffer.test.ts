@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import type * as THREE from 'three';
 import { createBuffer } from './buffer';
 
 const WIDE = { width: 3440, height: 950 };
@@ -34,8 +33,7 @@ function context({ largest = 16384, given = (width: number) => width } = {}) {
       seen.viewport = [width * ratio, height * ratio];
     },
   };
-  // SAFETY: the buffer asks the renderer for its context and canvas, sizes it and sets the viewport; the fake has all of that.
-  return { buffer: createBuffer(renderer as unknown as THREE.WebGLRenderer), asked, gl, seen };
+  return { buffer: createBuffer(renderer), asked, gl, seen };
 }
 
 describe('a drawing buffer the context can hold', () => {

@@ -1,5 +1,3 @@
-import type * as THREE from 'three';
-
 const MOST_TRIES = 4;
 
 export interface Size {
@@ -7,7 +5,18 @@ export interface Size {
   height: number;
 }
 
-export function createBuffer(renderer: THREE.WebGLRenderer) {
+type Context = Pick<WebGL2RenderingContext, 'getParameter' | 'isContextLost' | 'drawingBufferWidth' | 'drawingBufferHeight'>
+  & Record<'MAX_TEXTURE_SIZE' | 'MAX_RENDERBUFFER_SIZE' | 'MAX_VIEWPORT_DIMS', number>;
+
+interface Renderer {
+  domElement: Size;
+  getContext(): Context;
+  getPixelRatio(): number;
+  setDrawingBufferSize(width: number, height: number, ratio: number): void;
+  setViewport(x: number, y: number, width: number, height: number): void;
+}
+
+export function createBuffer(renderer: Renderer) {
   let fitted = '';
   let held: Size = { width: 1, height: 1 };
   let empty = false;
