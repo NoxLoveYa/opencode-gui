@@ -113,7 +113,10 @@ mock.module("@/stores/utils/safeStorage", () => ({
   }),
 }))
 
+// Spread like runtime-switch below: a new named import from the client keeps linking.
+const clientModule = await import("@/lib/opencode/client")
 mock.module("@/lib/opencode/client", () => ({
+  ...clientModule,
   OpencodeApiError: Error,
   opencodeClient: {
     getDirectory: () => null,
@@ -168,7 +171,9 @@ mock.module("@/stores/useProjectsStore", () => ({
   },
 }))
 
+const directoryStoreModule = await import("@/stores/useDirectoryStore")
 mock.module("@/stores/useDirectoryStore", () => ({
+  ...directoryStoreModule,
   isDirectoryUnknown: () => false,
   useDirectoryStore: {
     getState: () => ({
@@ -319,7 +324,11 @@ mock.module("../input-store", () => ({
   },
 }))
 
+// The real module answers empty while no child stores are set; spreading it
+// covers lookups the store starts importing later.
+const syncRefsModule = await import("../sync-refs")
 mock.module("../sync-refs", () => ({
+  ...syncRefsModule,
   getDirectoryState: () => null,
   getSyncSessions: () => [],
   getSyncMessages: () => [],
