@@ -31,7 +31,7 @@ interface Reading {
     expects: boolean;
     named: boolean;
     values: Range[];
-    shaped: Range[];
+    generated: Range[];
     points: Pointing;
 }
 
@@ -400,7 +400,6 @@ const pointed = (text: string, names: readonly Name[]): Range[] => {
         const rest = text.slice(name.end);
         const password = PASSWORD_NAME.test(name.word);
         const match = APPOSED.exec(rest) ?? (password ? BEFORE_VERB.exec(rest) : null);
-        // "the token, cache, and logs" is a list: beside other names only a capitalised word is a value.
         if (match && (password || CAPITAL.test(match[1]))) found.push({ value: match[1], at: name.end + match[0].indexOf(match[1]) });
     }
     return found.flatMap(({ value, at }): Range[] => {
@@ -463,8 +462,8 @@ const readSentence = (text: string, quoted: readonly Range[], afterNamed: boolea
         soft.push([clean.indexOf(lone[1]), clean.indexOf(lone[1]) + lone[1].length]);
     }
     if (names.length > 0 && !expects && !valued && onlyFiller(withoutNames(clean, names))) expects = true;
-    const shaped = looksGenerated(clean);
-    return { hidden, quoted: soft, expects, named: names.length > 0, values: namableValues(clean, names), shaped, points: pointingOf(clean, names) };
+    const generated = looksGenerated(clean);
+    return { hidden, quoted: soft, expects, named: names.length > 0, values: namableValues(clean, names), generated, points: pointingOf(clean, names) };
 };
 
 const covered = (text: string, ranges: Range[]): string => {
@@ -505,7 +504,6 @@ interface Scan {
 interface ScanOptions {
     sealed: boolean;
     memo?: ScanMemo;
-    // What the sentence after this block points at, or null while it is still being written. Asked only when it matters.
     follows?: () => Pointing | null;
 }
 
@@ -520,7 +518,6 @@ export const openingPointing = (block: string, sealed: boolean): Pointing | null
     return pointingFrom(text.slice(first.start, first.end));
 };
 
-// The ranges that no hidden one covers, in one pass over both.
 const uncovered = (ranges: readonly Range[], hidden: readonly Range[]): Range[] => {
     const covers = [...hidden].sort((left, right) => left[0] - right[0]);
     let next = 0;
@@ -567,7 +564,7 @@ export const scanBlock = (state: ScanState, block: string, { sealed, memo, follo
                 break;
             }
             if (points === 2) hidden.push(...atRisk);
-            else if (points === 1) hidden.push(...reading.shaped);
+            else if (points === 1) hidden.push(...reading.generated);
         }
         const out = oneLine(covered(own, hidden));
         if (LETTER.test(out)) said.push(out);

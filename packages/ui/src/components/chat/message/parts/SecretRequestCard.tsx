@@ -89,13 +89,7 @@ function useWaitingIntoView(waiting: boolean) {
     return blockRef;
 }
 
-// A call that ended without this window hearing its wait settle takes its draft with it.
-function useDraftEndsWithCall(part: ToolPart, listed: boolean, clear: () => void) {
-    const ended = !listed && (part.state.status === 'completed' || part.state.status === 'error');
-    React.useEffect(() => {
-        if (ended) clear();
-    }, [ended, clear]);
-}
+const hasEnded = (part: ToolPart) => part.state.status === 'completed' || part.state.status === 'error';
 
 function SecretCallRow({ part }: { part: ToolPart }) {
     const isMobile = useUIStore((state) => state.isMobile);
@@ -136,7 +130,6 @@ function MachineOnlyNote({ machine, needsUpdate }: { machine: string | null; nee
 const SECRET_FIELDS_RETRY_MS = 2_000;
 const SECRET_FIELDS_RETRY_MAX_MS = 30_000;
 
-// A secret request has one field; a run request names each of its own.
 const ONLY_FIELD = '';
 
 const idleLoad = async () => undefined;
@@ -202,10 +195,10 @@ export function SecretRequestCard({ part, request }: { part: ToolPart; request: 
     const offline = useChatActionUnavailable();
     const directory = useSessionDirectory(part.sessionID);
     const machine = useMachineNameOf(directory ?? '');
-    const { values, action, setValue, claim, release, clear } = useSecretDraft(part.sessionID, part.callID);
+    const listed = useIsCallWaiting(part.sessionID, part.callID);
+    const { values, action, setValue, claim, release, clear } = useSecretDraft(part.sessionID, part.callID, !listed && hasEnded(part));
     const value = values[ONLY_FIELD] ?? '';
     const [sent, setSent] = React.useState(false);
-    const listed = useIsCallWaiting(part.sessionID, part.callID);
     const awaitsRef = useAwaitsAnswer(listed);
     const { read, refresh } = useSecretCardRead(part, directory, { enabled: machine !== null && !sent, listed, untilCard: false });
     const { connection, refreshConnection } = useSecretConnection(!sent);
@@ -230,7 +223,6 @@ export function SecretRequestCard({ part, request }: { part: ToolPart; request: 
 
     const answerable = machine === null || read?.kind === 'open';
     const busy = action !== null;
-    useDraftEndsWithCall(part, listed, clear);
     const blockRef = useWaitingIntoView(!sent && (answerable || listed));
     if (sent) return <SecretCallRow part={part} />;
     if (read?.kind === 'machine-only') return <MachineOnlyNote machine={machine} needsUpdate={read.needsUpdate} />;
@@ -285,11 +277,11 @@ export function SecretRunCard({ part, run }: { part: ToolPart; run: RequestedSec
     const { t } = useI18n();
     const offline = useChatActionUnavailable();
     const directory = useSessionDirectory(part.sessionID);
-    const { values, keep, action, setValue, setKeep, claim, release, clear } = useSecretDraft(part.sessionID, part.callID);
     const [sent, setSent] = React.useState<SentRun | null>(null);
+    const listed = useIsCallWaiting(part.sessionID, part.callID);
+    const { values, keep, action, setValue, setKeep, claim, release, clear } = useSecretDraft(part.sessionID, part.callID, !listed && hasEnded(part));
     const valueOf = (env: string) => (Object.hasOwn(values, env) ? values[env] : undefined) ?? '';
     const keepOf = (env: string): SecretKeep => (Object.hasOwn(keep, env) ? keep[env] : undefined) ?? 'once';
-    const listed = useIsCallWaiting(part.sessionID, part.callID);
     const awaitsRef = useAwaitsAnswer(listed);
     const waiting = listed && sent === null;
     const machine = useMachineNameOf(directory ?? '');
@@ -300,7 +292,6 @@ export function SecretRunCard({ part, run }: { part: ToolPart; run: RequestedSec
     const asking = waiting && card !== null && (card.fields.length > 0 || card.saved.length > 0);
     const pending = waiting && card === null;
     const acting = action !== null;
-    useDraftEndsWithCall(part, listed, clear);
     const blockRef = useWaitingIntoView(asking || pending);
     const asked = React.useMemo(
         () => (asking && card ? run.fields.filter((field) => card.fields.includes(field.env) && !card.saved.includes(field.env)) : []),

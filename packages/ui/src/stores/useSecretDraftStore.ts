@@ -1,5 +1,3 @@
-// What is typed into a waiting secret card, and the answer it is sending, shared by every copy of the card
-// in this window. Memory only: a draft may hold a secret, so nothing here is persisted, synced or logged.
 import React from 'react';
 import { create } from 'zustand';
 
@@ -8,12 +6,11 @@ import { subscribeSettledPages } from '@/sync/global-blocking-requests';
 
 export type SecretKeep = 'once' | 'chat' | 'project' | 'global';
 
-export interface SecretDraft {
+interface SecretDraft {
     sessionId: string;
     callId: string;
     values: Readonly<Record<string, string>>;
     keep: Readonly<Record<string, SecretKeep>>;
-    // The one answer in flight for this request, or null.
     action: string | null;
 }
 
@@ -47,7 +44,7 @@ subscribeRuntimeEndpointChanged(({ runtimeKey, previousRuntimeKey }) => {
 
 const EMPTY = { values: {}, keep: {}, action: null } satisfies Partial<SecretDraft>;
 
-export const useSecretDraft = (sessionId: string, callId: string) => {
+export const useSecretDraft = (sessionId: string, callId: string, ended = false) => {
     const key = keyOf(sessionId, callId);
     const draft = useSecretDraftStore((state) => state.drafts.get(key));
     const actions = React.useMemo(() => {
@@ -55,7 +52,6 @@ export const useSecretDraft = (sessionId: string, callId: string) => {
         return {
             setValue: (field: string, value: string) => write(key, { ...read(), values: { ...read().values, [field]: value } }),
             setKeep: (field: string, keep: SecretKeep) => write(key, { ...read(), keep: { ...read().keep, [field]: keep } }),
-            // False while another answer for this request is in flight, from this copy or another.
             claim: (action: string): boolean => {
                 if (read().action !== null) return false;
                 write(key, { ...read(), action });
@@ -68,6 +64,10 @@ export const useSecretDraft = (sessionId: string, callId: string) => {
             clear: (): void => write(key, null),
         };
     }, [key, sessionId, callId]);
+    const { clear } = actions;
+    React.useEffect(() => {
+        if (ended) clear();
+    }, [ended, clear]);
     const values: Readonly<Record<string, string>> = draft?.values ?? EMPTY.values;
     const keep: Readonly<Record<string, SecretKeep>> = draft?.keep ?? EMPTY.keep;
     return { values, keep, action: draft?.action ?? null, ...actions };

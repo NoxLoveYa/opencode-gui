@@ -1,12 +1,11 @@
 import React from 'react';
 import type { Message, Part } from '@/lib/opencode/model';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { usePlayMessageTTS, type PlayMessageTTSOptions } from '@/hooks/useMessageTTS';
+import { useAutomaticReading } from '@/hooks/useAutomaticReading';
 import { useAutoReadAloud } from '@/hooks/useAutoReadAloud';
 import { useWindowShown } from '@/hooks/useWindowShown';
 import { findLatestCompletedReply } from '@/lib/messages/latestReply';
 import { useMascotVoiceOwner } from '@/lib/mascot/voiceOwner';
-import { isCurrentReading, stopActiveReading } from '@/lib/voice/activeReading';
 import type { Conversation } from '@/lib/voice/conversation';
 
 export const useColumnAutoReadAloud = ({
@@ -35,20 +34,10 @@ export const useColumnAutoReadAloud = ({
         [sessionMessages],
     );
     const autoReadAloudEnabled = useConfigStore((state) => state.autoReadAloudEnabled);
-    const playReading = usePlayMessageTTS();
-    // The reading this hook started, to tell it from one the user started under the same message.
-    const automaticReading = React.useRef<symbol | null>(null);
-    const playAutoReadAloud = React.useCallback((text: string, options?: PlayMessageTTSOptions) => (
-        playReading(latestCompletedReply?.messageId ?? '', text, options, (token) => {
-            automaticReading.current = token;
-        })
-    ), [latestCompletedReply?.messageId, playReading]);
     const mascotReadsReplies = useMascotVoiceOwner((state) => currentSessionId !== null && state.readsSession === currentSessionId);
     const characterShown = useMascotVoiceOwner((state) => currentSessionId !== null && state.characterSession === currentSessionId);
     const hiddenCharacter = !useWindowShown(characterShown);
-    React.useEffect(() => {
-        if (hiddenCharacter && automaticReading.current && isCurrentReading(automaticReading.current)) stopActiveReading();
-    }, [hiddenCharacter]);
+    const playAutoReadAloud = useAutomaticReading(latestCompletedReply?.messageId, hiddenCharacter);
     const sessionIsActive = sessionIsWorking
         || sessionStatusType === 'busy'
         || sessionStatusType === 'retry';

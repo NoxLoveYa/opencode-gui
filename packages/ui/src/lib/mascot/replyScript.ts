@@ -79,7 +79,6 @@ interface Reading extends ReplyScript {
     heading: string;
     section: string;
     scan: ScanState;
-    // The first block whose last sentence waits for the one after it. Nothing is said past it.
     heldAt?: number;
 }
 
@@ -93,11 +92,9 @@ const openingOf = (node: RootContent): string | undefined => {
     return undefined;
 };
 
-// What the first sentence of a block points at. A block without words yet ("-", ">") may still get some, unless it is final.
 const pointingOfBlock = (node: RootContent, sealed: boolean, final: boolean): Pointing | null => {
     if (node.type === 'code') return 0;
     const opening = openingOf(node);
-    // A table is shown, not said, from its first bar on.
     if (opening?.startsWith('|')) return 0;
     if (opening === undefined) return final ? 0 : null;
     return openingPointing(opening, sealed);
@@ -107,7 +104,6 @@ const leafOf = (node: RootContent): RootContent => (
     (node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote') && node.children[0] ? leafOf(node.children[0]) : node
 );
 
-// A line after a block's opening, blank or with something new on it: the opening will not grow, though the block may.
 const OPENING_ENDED = /\n[ \t>]*[\n\S]/;
 
 const readBlocks = (
@@ -144,7 +140,6 @@ const readBlocks = (
     const readProse = (text: string, sealed: boolean, follows: Follows): string[] => {
         const read = scanBlock(scan, text, { sealed, memo, follows });
         scan = read.state;
-        // An unsealed block ends the reply: nothing comes after it to say too early.
         if (read.held && sealed) heldAt ??= block;
         return read.sentences;
     };
@@ -153,13 +148,11 @@ const readBlocks = (
         if (!script.more && heldAt === undefined) readProse(text, sealed, follows).forEach(say);
     };
 
-    // What the first sentence after block `at` points at.
     const followsBlock = (at: number): Follows => () => {
         for (let next = at + 1; next < children.length; next += 1) {
             const node = children[next];
             if (node.type === 'thematicBreak' || node.type === 'html' || node.type === 'definition') continue;
             const final = complete || next < children.length - 1;
-            // Never taken back once true: a settled block is not read again.
             const after = markdown.slice(leafOf(node).position?.end.offset ?? markdown.length);
             const sealed = final || (node.type === 'heading' ? after.includes('\n') : OPENING_ENDED.test(after));
             return pointingOfBlock(node, sealed, final);
@@ -269,7 +262,6 @@ export const createReplyReader = () => {
         const read = { ...options, memo };
         const end = Math.max(0, last);
         const reading = readBlocks(settled.reading, open, children, [0, end], read);
-        // A block that still waits for what follows it is read again with it.
         const stable = reading.heldAt ?? end;
         const stableAt = children[stable]?.position?.start.offset ?? 0;
         const kept = stable === end ? reading : readBlocks(settled.reading, open, children, [0, stable], read);

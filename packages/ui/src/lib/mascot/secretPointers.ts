@@ -1,12 +1,10 @@
-// What a later sentence can turn into a secret: "Use Zyxomma to sign in. This is your password."
 import {
     BARE_NOUN, CJK_POINTING, DETERMINER, FILLER, HEAD_NOUN, OWNED, POINTING, POINTING_AFTER, POINTING_BEFORE_COPULA,
     PREDICATE, STAND_IN, STARTER, VALUE_CUE, VALUE_CUE_AFTER,
 } from './secretWords';
 
-export type Range = [number, number];
+type Range = [number, number];
 
-// 0 points at nothing, 1 only at what is shaped like a value ("that is the code"), 2 at every possible value.
 export type Pointing = 0 | 1 | 2;
 
 interface Named {

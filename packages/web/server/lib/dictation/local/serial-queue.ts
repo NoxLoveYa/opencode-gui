@@ -1,4 +1,3 @@
-// One job at a time, in the order asked. A job given up while it waits leaves the queue at once.
 export function createSerialQueue() {
   const waiting: Array<() => void> = [];
   let running = false;

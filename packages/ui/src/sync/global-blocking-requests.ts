@@ -41,7 +41,6 @@ const pageSnapshotObservers = new Set<(event: WaitingPageEvent) => void>();
 const settledPageListeners = new Set<(keys: readonly string[]) => void>();
 let hostPendingSnapshotObserved = false;
 
-// Waits that were answered or withdrawn, as `session:page`. A reset for another route or server is not one.
 export const subscribeSettledPages = (listener: (keys: readonly string[]) => void): (() => void) => {
   settledPageListeners.add(listener);
   return () => settledPageListeners.delete(listener);

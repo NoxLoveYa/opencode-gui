@@ -80,6 +80,7 @@ Every caption and every spoken line goes through `secretScanner.ts`. It reads a 
 - Hidden when a password, key or token is named: what the name is given (after "is", ":", "=", a flag, a line break or in the next sentence), a capitalised or typed word right after any of the names, and in that block quoted words, code and anything shaped like a value.
 - Hidden when the next sentence points back ("This is your password", "Enter it as the key"): every word of the sentence before that could be the value. After a bare "that is the code", only what is shaped like one.
 - A sentence is released only once nothing written later can change what of it is hidden. One with a possible value therefore waits for the sentence after it, until that one is complete, the text ends, a code block or a table follows, or a tool call follows. A streamed reply can be said a little late.
+- Beside names that are not a password, only a capitalised word set off by commas is a value: "the token, cache, and logs" is a list.
 - When in doubt it hides. An ordinary sentence may lose a word, and a quote or code span that is never closed hides what follows it. The transcript keeps the full text.
 - Work stays linear in the length of the text. `secretLeaks.test.ts` holds the cases and the hostile inputs.
 
