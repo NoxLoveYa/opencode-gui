@@ -1,7 +1,8 @@
 import React from 'react';
 
 import { Toaster } from '@/components/ui/sonner';
-import { useClaudeAccountMismatchNotices } from '@/hooks/useClaudeAccountMismatchNotices';
+import { useClaudeUsageGuardNotices } from '@/hooks/useClaudeUsageGuardNotices';
+import { useLimitFailoverNotices } from '@/hooks/useLimitFailoverNotices';
 
 const TOP_OFFSET = 'calc(var(--oc-safe-area-top, 0px) + var(--oc-visual-viewport-offset-top, 0px) + 16px)';
 const MOBILE_OFFSET = {
@@ -36,7 +37,8 @@ function useVisualViewportOffsetTop(wrapperRef: React.RefObject<HTMLDivElement |
 export function MobileToaster() {
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   useVisualViewportOffsetTop(wrapperRef);
-  useClaudeAccountMismatchNotices();
+  useLimitFailoverNotices();
+  useClaudeUsageGuardNotices();
   return (
     <div ref={wrapperRef} className="contents">
       <Toaster position="top-center" layout="banner" offset={TOP_OFFSET} mobileOffset={MOBILE_OFFSET} />

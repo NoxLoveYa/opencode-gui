@@ -338,7 +338,7 @@ export const ProviderAccounts: React.FC<ProviderAccountsProps> = ({
                     </Button>
                   )
                 ) : null}
-                {canSwitch && (!active || claude?.mismatchedId === connection.id) && !unused ? (
+                {canSwitch && !claude?.useBlocked && (!active || claude?.mismatchedId === connection.id) && !unused ? (
                   <Button
                     variant="outline"
                     size="sm"

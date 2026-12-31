@@ -94,7 +94,7 @@ const createOpenCode = () => {
   return { rows, client, state };
 };
 
-const createHarness = ({ enterprise = false, managed = true, openCode = createOpenCode(), hostPlatform = platform } = {}) => {
+const createHarness = ({ enterprise = false, managed = true, openCode = createOpenCode(), hostPlatform = platform, directory } = {}) => {
   const children = [createChild(), createChild()];
   const queue = [...children];
   const spawn = vi.fn(() => queue.shift());
@@ -107,6 +107,7 @@ const createHarness = ({ enterprise = false, managed = true, openCode = createOp
     isManagedOpenCode: () => managed,
     getLaunchEnv: () => ({}),
     getOpenCodeClient: () => openCode.client,
+    getDefaultDirectory: () => directory,
     isEnterpriseMode: () => enterprise,
     logger,
     cli,
@@ -784,5 +785,43 @@ describe('the active row right after a switch (the live test: a warning that wen
     const state = await harness.runtime.getState();
 
     expect(state).toMatchObject({ available: true, activeCredentialId: null, liveCredentialId: 'crd_a' });
+  });
+});
+
+describe('a Claude folder of its own, set in OpenCode', () => {
+  const work = () => path.join(root, 'work');
+  const globalFile = () => path.join(homeDir, '.config', 'opencode', 'opencode.json');
+  const sets = (file, configDir) => ({ type: 'document', path: file, info: { providers: { 'claude-agent': { settings: { configDir } } } } });
+  const withConfig = (entries) => {
+    const openCode = createOpenCode();
+    openCode.client.config = { get: async () => entries };
+    openCode.client.session = { get: async () => ({ location: { directory: work() } }) };
+    const harness = createHarness({ openCode, directory: work() });
+    seedSaved(harness.store, 'crd_a', 'a', 1_000);
+    seedSaved(harness.store, 'crd_b', 'b', 5_000);
+    writeLive(configDir, login('a', 1_000), account('a'));
+    return harness;
+  };
+
+  it('refuses Use and Replace and says so when the provider uses it everywhere', async () => {
+    const { runtime, openCode } = withConfig([sets(globalFile(), path.join(root, 'elsewhere'))]);
+
+    await expect(runtime.switchForUser('crd_b')).rejects.toMatchObject({ code: 'own-folder', status: 409 });
+    await expect(runtime.replaceLive('crd_b')).rejects.toMatchObject({ code: 'own-folder' });
+
+    expect(openCode.client.credential.activate).not.toHaveBeenCalled();
+    expect(readLiveToken()).toBe(login('a', 1_000).accessToken);
+    expect(await runtime.getState()).toMatchObject({ ownFolder: 'all' });
+  });
+
+  it('keeps switching when only a project sets one, and names the sessions that run on it', async () => {
+    // The global setting names the folder that is switched anyway.
+    const { runtime } = withConfig([sets(globalFile(), '~/.claude'), sets(path.join(work(), '.opencode', 'opencode.json'), path.join(root, 'elsewhere'))]);
+
+    await runtime.switchForUser('crd_b');
+
+    expect(readLiveToken()).toBe(login('b', 5_000).accessToken);
+    expect(await runtime.getState()).toMatchObject({ ownFolder: 'some' });
+    expect(await runtime.failover.usesOwnFolder('ses_1', 'opus', 3_000)).toBe(true);
   });
 });

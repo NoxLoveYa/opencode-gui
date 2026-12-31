@@ -33,6 +33,7 @@ const validState = {
   liveIdentity: identity,
   activeCredentialId: 'crd_a',
   unsavedLive: false,
+  ownFolder: null,
   usageGuard: { enabled: false, fiveHour: 100, weekly: 100, allOver: false, unprotected: null },
   warnings: [{ code: 'active-mismatch', credentialId: 'crd_b', liveCredentialId: 'crd_a' }],
   canAdd: true,

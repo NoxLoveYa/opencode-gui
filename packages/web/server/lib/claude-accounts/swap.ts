@@ -193,15 +193,22 @@ export const createClaudeSwapper = ({ files, store, now = Date.now }: {
         if (wroteOauthAccount) {
           await files.withConfigLock(() => files.writeOauthAccount(targetOauthAccount), { deadline });
         }
+        const left = new Error('the client left before the login was written');
+        const assertStillWanted = (): void => {
+          if (options.cancelled?.aborted) throw left;
+          assertBeforeDeadline(deadline);
+        };
         try {
-          await files.writeLiveLogin(target.claudeAiOauth);
+          await files.writeLiveLogin(target.claudeAiOauth, assertStillWanted);
         } catch (error) {
           if (wroteOauthAccount) {
             try {
               await files.withConfigLock(() => files.writeOauthAccount(previousOauthAccount));
             } catch { void 0; }
           }
-          throw error;
+          if (error !== left) throw error;
+          outcome.skipped = true;
+          return;
         }
         outcome.writtenFingerprint = fingerprintOf(target.claudeAiOauth);
         try {

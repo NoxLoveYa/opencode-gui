@@ -4,6 +4,8 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { toast } from 'sonner';
 
+import { I18nProvider } from '@/lib/i18n';
+import { dispatchToolViewEvent } from '@/lib/openchamberEvents';
 import { MobileToaster } from './MobileToaster';
 
 describe('MobileToaster', () => {
@@ -49,7 +51,7 @@ describe('MobileToaster', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root.render(<MobileToaster />));
+    await act(async () => root.render(<I18nProvider><MobileToaster /></I18nProvider>));
     await act(async () => {
       toast.info('Large paste');
       jest.advanceTimersByTime(0);
@@ -64,6 +66,17 @@ describe('MobileToaster', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  test('says on the phone when limit failover or the usage guard switched the account', async () => {
+    await act(async () => {
+      dispatchToolViewEvent({ type: 'openchamber:limit-failover', properties: { kind: 'account', sessionId: 'ses_1', providerId: 'claude-agent', fromAccount: 'Perso', toAccount: 'Work' } });
+      dispatchToolViewEvent({ type: 'openchamber:claude-usage-guard', properties: { kind: 'switched', fromAccount: 'Work', toAccount: 'Spare', window: '5h', percent: 96 } });
+      jest.advanceTimersByTime(0);
+    });
+
+    expect(document.body.textContent).toContain('Perso hit its usage limit, switched to Work');
+    expect(document.body.textContent).toContain('Switched Claude account to Spare');
   });
 
   test('anchors phone toasts to the visible area below the notch', () => {

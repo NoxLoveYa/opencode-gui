@@ -263,6 +263,23 @@ describe('the reported failures', () => {
     expect(world.events.filter((event) => event.type === MISMATCH).at(-1)?.properties).toMatchObject({ liveAccount: 'A' });
   });
 
+  it('moves no login to a row removed just before it is selected, which OpenCode answers like a success', async () => {
+    world = await createWorld(plugin);
+    const { openCode } = world;
+    const activate = openCode.api.activate;
+    openCode.api.activate = (id) => {
+      openCode.rows.splice(openCode.rows.findIndex((row) => row.id === id), 1);
+      return activate(id);
+    };
+
+    const done = world.operations.useB();
+    await runUntil(done);
+
+    expect(world.writes).toEqual([]);
+    expect(world.liveName()).toBe('a');
+    expect(openCode.activeId()).toBe(rowOf('a'));
+  });
+
   it('selects and signs in the first account ever added', async () => {
     world = await createWorld(plugin, { saved: [], live: null });
     world.openCode.rows.splice(0);

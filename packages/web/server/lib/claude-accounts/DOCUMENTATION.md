@@ -22,6 +22,7 @@ This module attaches a saved login to a row id.
 | `usage-scheduler.ts` | When the guard looks: once as a Claude Agent session goes idle → busy, then every 60 s while one stays busy (a round that has nothing to read does nothing), and not at all otherwise. |
 | `exhaustion.ts` | What the guard and limit failover tell each other: which accounts are out until when, and which one was just switched to. |
 | `account-switch.ts` | The only account switch: OpenCode's selected row, then the login (*The invariant*). |
+| `claude-folder.ts` | Whether OpenCode's configuration gives Claude a folder of its own (*A Claude folder set in OpenCode*). |
 | `mismatch-notice.ts` | Warns when the selected row and the live login are not the same account. |
 | `runtime.ts` | The state the page reads, sign-in flows, adopting or saving the live login, and the interface limit failover uses. |
 | `routes.ts` | `/api/openchamber/claude-accounts/*`, plus the handlers in front of OpenCode's `POST /api/credential/:id/activate` (selects the row itself, then moves the login) and `DELETE /api/credential/:id` (drops the saved login). Registered before the generic OpenCode proxy (`../opencode/feature-routes-runtime.js`). |
@@ -60,8 +61,14 @@ login**, which is what Claude runs and bills on. Three rules hold:
    and told again whenever a Claude Agent session starts working.
 
 There is one writer, `account-switch.ts`, inside one queue. It selects the row,
-confirms it by reading it, and only then writes the login. So an answer that is
-late, lost or missing can move the row but never the login. Nothing is stored
+confirms it by reading it (also after a success: OpenCode answers 204 for a row
+that was just removed), and only then writes the login. So an answer that is
+late, lost or missing can move the row but never the login.
+
+The login's write is the commit point. Right before it, after every lock wait
+and before each retried rename, a switch whose client has left or whose budget
+is over is abandoned: `oauthAccount` is put back and the previous row selected
+again. Once the login is written the switch counts as done. Nothing is stored
 about a switch in progress: there is no journal, no recovery and nothing to
 resume after a restart. When a write cannot be completed, the previous row is
 selected again, once; if that fails too, the two disagree and the user is told.
@@ -93,8 +100,8 @@ Claude Agent session goes from idle to busy. It repairs nothing by itself. A
 | --- | --- | --- | --- | --- | --- |
 | 1. Check the saved login and the live one | Nothing written | — | Past the deadline: nothing written | (A, A) | No effect |
 | 2. Read the selected row | Nothing written | — | Deadline, nothing written | (A, A) | As refused |
-| 3. Select B | Row read: not B, so refused, (A, A) | Row read: B, so it goes on | Deadline, row read: not B, refused (A, A). If it lands later: (B, A), warned on `credential.switched` | (A, A) or (B, A), warned when Claude next works | As refused or lost |
-| 4. Write the login (Claude's lock, `oauthAccount`, token) | Select A again: (A, A). If that fails: (B, A), warned | — | Lock held: as refused | Between the two files the token still says A: (B, A), warned | Not involved |
+| 3. Select B and read the row | Row read: not B, so refused, (A, A). Success answered but the row cannot be read: A selected again | Row read: B, so it goes on | Deadline, row read: not B, refused (A, A). If it lands later: (B, A), warned on `credential.switched` | (A, A) or (B, A), warned when Claude next works | As refused or lost |
+| 4. Write the login (Claude's lock, `oauthAccount`, token) | Select A again: (A, A). If that fails: (B, A), warned | — | Lock held, or the client gone or the budget over after the wait: as refused | Between the two files the token still says A: (B, A), warned | Not involved |
 | 5. Select A again (only after 4 failed) | (B, A), warned | (A, A) | (B, A) until it lands, warned | (A, A) or (B, A), warned | (A, A) or (B, A), warned |
 | 6. Read the row once more | Read fails: success, step 3 confirmed it. Another row: failure, (X, B), warned | — | As failed | (B, B) | (B, B) |
 | After: a request given up on earlier lands | (X, B), warned on `credential.switched` | | | | |
@@ -123,6 +130,24 @@ switch or in a warned disagreement.
 sequences against a fake OpenCode whose every call can be refused, lost, hung or
 late, and checks the three rules. After changing how an account is switched, run
 it with `CLAUDE_ACCOUNT_MODEL=full`.
+
+### A Claude folder set in OpenCode
+
+OpenCode's `settings.configDir` on the `claude-agent` provider or a model runs
+Claude on that folder, whose login no switch here reaches. `claude-folder.ts`
+reads OpenCode's `config.get` with a 3-second deadline and keeps it for 5
+seconds. A read that fails counts as nothing set. A `configDir` that names the
+folder OpenChamber switches anyway does not count; a list counts when any entry
+is another folder.
+
+| What is set | Read from | What happens |
+| --- | --- | --- |
+| The provider, in a global file | OpenCode's default directory | `ownFolder: 'all'`. Use, Replace, an extension's switch and failover refuse (409 `own-folder`), the usage guard does nothing, no disagreement is reported, and the page says why instead of offering Use. |
+| A model, or a file of the default directory's project | The same | `ownFolder: 'some'`. Switching works, and the page says those keep their own login. |
+| Anything, for a session that reports a limit | The session's directory | Failover switches no account for it and marks none exhausted; the fallback model still applies. |
+
+Only the default directory is read for the page, since reading another project
+would start it in OpenCode: a setting of some other project is not named there.
 
 ## Invariants
 
@@ -162,8 +187,8 @@ it with `CLAUDE_ACCOUNT_MODEL=full`.
   in place. The write always moves the mtime, because Claude Code notices a new
   login only through it.
 - A switch started by failover has one budget (5 seconds) for the queue, the
-  sync, OpenCode and every lock wait together. Past it no login is written and
-  the answer is `none`.
+  sync, OpenCode, the configuration read and every lock wait together. Past it
+  no login is written and the answer is `none`.
 - The usage guard (off by default) never switches on its own authority: it uses
   the same switch as Use, behind the same queue, lock and unsaved-live refusal.
   It passes `onlyIfLiveCredentialId`, so a switch another caller made in between
@@ -582,8 +607,9 @@ are scoped to a directory and start every MCP server configured for it
 and the active flag are in the credential list, so the interception, the page and
 the duplicate check read it. Creating a row has no global route: it uses
 global `credential.create` too, with an id chosen here, so a row whose reply
-was lost is found again in the list. No directory is resolved, so a stalled
-filesystem cannot hold the account queue.
+was lost is found again in the list. No row operation resolves a directory. The
+one that does, the configuration read (*A Claude folder set in OpenCode*), has a
+deadline, so a stalled filesystem delays the account queue but cannot hold it.
 
 ### Why "Use" is intercepted at the proxy
 
@@ -640,7 +666,9 @@ unchanged.
 ## Unverified in a live runtime
 
 That OpenCode honours `activate: false` and publishes `credential.switched` was
-read in the 2.2.4 and 2.6.7 sources, and the model test fakes both.
+read in the 2.2.4 and 2.6.7 sources, and the model test fakes both. How it
+applies `configDir`, and that `config.get` lists files from the lowest to the
+highest priority, was read in the 2.6.7 sources and is not observed live.
 
 Written against the Claude Code 2.1.318 binary's strings and OpenCode's
 documented routes, and covered by tests with temporary folders and mocked

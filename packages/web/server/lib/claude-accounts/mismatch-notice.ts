@@ -9,6 +9,7 @@ export interface ClaudeAccountMismatch {
 export interface MismatchNoticeDependencies {
   accountQueue: AccountQueue;
   unavailable: () => boolean;
+  ownFolder: () => Promise<boolean>;
   readRows: (options: { fresh: boolean }) => Promise<Array<{ id: string; label: string; active: boolean }>>;
   peekLive: () => Promise<{ hasLiveLogin: boolean; matchedCredentialId: string | null }>;
   hasSavedLogin: (credentialId: string) => boolean;
@@ -16,7 +17,7 @@ export interface MismatchNoticeDependencies {
   logger: Pick<Console, 'warn'>;
 }
 
-export const createMismatchNotice = ({ accountQueue, unavailable, readRows, peekLive, hasSavedLogin, announce, logger }: MismatchNoticeDependencies) => {
+export const createMismatchNotice = ({ accountQueue, unavailable, ownFolder, readRows, peekLive, hasSavedLogin, announce, logger }: MismatchNoticeDependencies) => {
   let told: string | null = null;
 
   const look = async (again: boolean): Promise<void> => {
@@ -30,6 +31,7 @@ export const createMismatchNotice = ({ accountQueue, unavailable, readRows, peek
     }
     const key = `${selected.id} ${matchedCredentialId}`;
     if (told === key && !again) return;
+    if (await ownFolder()) return;
     told = key;
     announce({ selectedAccount: selected.label, liveAccount: rows.find((row) => row.id === matchedCredentialId)?.label ?? null });
   };

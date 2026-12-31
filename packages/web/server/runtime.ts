@@ -1743,7 +1743,7 @@ const claudeAccountsRuntime = createClaudeAccountsRuntime({
   dataDir: OPENCHAMBER_DATA_DIR,
   isManagedOpenCode: () => !isExternalOpenCode && !ENV_SKIP_OPENCODE_START,
   getLaunchEnv: () => openCodeLifecycleRuntime.getManagedOpenCodeProcessEnv(),
-  getOpenCodeClient: () => openCodeSessionClient(),
+  getOpenCodeClient: () => openCodeSessionClient(), getDefaultDirectory: () => openCodeLifecycleRuntime.getDefaultOpenCodeDirectory(),
   isEnterpriseMode: () => isEnterpriseMode(),
   readSettings: () => readSettingsFromDiskMigrated(),
   broadcastUiEvent: (event) => broadcastOpenChamberUiEvent(event),

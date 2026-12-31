@@ -18,6 +18,7 @@ export interface AccountSwitchDependencies {
   readRows: (options: { fresh: boolean; budgetMs?: number | undefined }) => Promise<Array<{ id: string; active: boolean }>>;
   activate: (credentialId: string, budgetMs?: number) => Promise<void>;
   requireAvailable: () => void;
+  requireSharedFolder: (budgetMs?: number) => Promise<void>;
   now: () => number;
   logger: Pick<Console, 'warn'>;
   changed: () => void;
@@ -32,7 +33,7 @@ export interface AccountChange {
 
 const unconfirmed = (message: string) => new ClaudeAccountError('activate-failed', message, { status: 502 });
 
-export const createAccountSwitch = ({ getServices, readRows, activate, requireAvailable, now, logger, changed }: AccountSwitchDependencies) => {
+export const createAccountSwitch = ({ getServices, readRows, activate, requireAvailable, requireSharedFolder, now, logger, changed }: AccountSwitchDependencies) => {
   const remaining = (deadline: number | undefined): number | undefined => (deadline === undefined ? undefined : Math.max(0, deadline - now()));
 
   const activeRowId = async (budgetMs?: number): Promise<string | null> => (
@@ -47,15 +48,14 @@ export const createAccountSwitch = ({ getServices, readRows, activate, requireAv
     }
   };
 
-  const select = async (target: string, deadline: number | undefined): Promise<void> => {
+  const select = async (target: string, deadline: number | undefined, giveBack: () => Promise<void>): Promise<void> => {
     const refused = () => unconfirmed('OpenCode did not confirm the account switch. Claude keeps the login it had.');
     if (remaining(deadline) === 0) throw refused();
-    try {
-      await activate(target, remaining(deadline));
-      return;
-    } catch {
-      if (await activeRowId(remaining(deadline)).catch(() => null) !== target) throw refused();
-    }
+    const answered = await activate(target, remaining(deadline)).then(() => true, () => false);
+    const active = await activeRowId(remaining(deadline)).catch(() => undefined);
+    if (active === target) return;
+    if (answered && active === undefined) await giveBack();
+    throw refused();
   };
 
   const move = async (target: string, { replaceUnsaved, expectLiveCredentialId, cancelled, deadline }: AccountChange): Promise<{ skipped: boolean }> => {
@@ -67,10 +67,10 @@ export const createAccountSwitch = ({ getServices, readRows, activate, requireAv
     const previous = await activeRowId(remaining(deadline));
     if (cancelled?.aborted) return { skipped: true };
     const selects = previous !== target;
-    if (selects) await select(target, deadline);
     const giveBack = async (): Promise<void> => {
       if (selects && previous !== null) await selectAgain(previous);
     };
+    if (selects) await select(target, deadline, giveBack);
 
     let skipped: boolean;
     try {
@@ -91,6 +91,7 @@ export const createAccountSwitch = ({ getServices, readRows, activate, requireAv
   const changeAccount = async (target: string, change: AccountChange = {}): Promise<{ skipped: boolean }> => {
     requireAvailable();
     if (change.cancelled?.aborted) return { skipped: true };
+    await requireSharedFolder(remaining(change.deadline));
     try {
       return await move(target, change);
     } finally {

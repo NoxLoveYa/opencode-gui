@@ -442,7 +442,7 @@ export const ProvidersPage: React.FC = () => {
   // login's account unknown): the refusal carries no body here, so the state says it.
   const recoverClaudeActivateFailure = async (account: CredentialConnection) => {
     if (selectedProviderId !== CLAUDE_AGENT_PROVIDER_ID || !claudeLocal) return false;
-    const reason = await explainClaudeActivateFailure();
+    const reason = await explainClaudeActivateFailure(t);
     if (!reason) return false;
     if (reason === 'unsaved-login') setUnsavedPrompt(account);
     refreshClaude();

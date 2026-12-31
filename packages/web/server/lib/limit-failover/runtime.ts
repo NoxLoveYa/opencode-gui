@@ -35,6 +35,7 @@ export interface ClaudeAccountsFailover {
   switchTo: (credentialId: string, options?: { from?: string | undefined; budgetMs?: number | undefined }) => Promise<'switched' | 'moved' | 'stayed'>;
   accountQueue?: AccountQueue;
   switchInQueue?: (credentialId: string, options?: { cancelled?: AbortSignal }) => Promise<boolean>;
+  usesOwnFolder?: (sessionID: string, modelID: string, budgetMs: number) => Promise<boolean>;
   isExhausted?: (credentialId: string) => boolean;
   markExhausted?: (credentialId: string, until: number) => void;
   recentSwitchAt?: (credentialId: string) => number | undefined;
@@ -439,21 +440,22 @@ export const createLimitFailoverRuntime = ({
     if (!failure) return { action: 'none' };
 
     forgetOldSettlements(at);
+    const ownFolder = await claudeLoginsFor(report)?.usesOwnFolder?.(report.sessionID, report.modelID, CLAUDE_SWITCH_BUDGET_MS) ?? false;
+    const claude = ownFolder ? null : claudeLoginsFor(report);
     const active = report.activeCredentialID;
-    if (active) {
+    if (active && !ownFolder) {
       const key = `${report.sessionID}:${active}`;
-      const switched = switchedAt.get(active) ?? claudeLoginsFor(report)?.recentSwitchAt?.(active);
+      const switched = switchedAt.get(active) ?? claude?.recentSwitchAt?.(active);
       if (switched !== undefined && !((settledAt.get(key) ?? -Infinity) >= switched)) {
         settledAt.set(key, at);
         return { action: 'retry' };
       }
       exhaustedUntil.set(active, failure.resetAt);
-      claudeLoginsFor(report)?.markExhausted?.(active, failure.resetAt);
+      claude?.markExhausted?.(active, failure.resetAt);
     }
 
     const settings = await Promise.resolve(readSettings()).catch(() => null);
     const switchProviders = Array.isArray(settings?.accountSwitchProviders) ? settings.accountSwitchProviders : [];
-    const claude = claudeLoginsFor(report);
     if (switchProviders.includes(report.providerID) && (claude || report.providerID !== CLAUDE_PROVIDER_ID)) {
       if (claude) await claude.syncLiveToStore({ budgetMs: Math.max(0, CLAUDE_SWITCH_BUDGET_MS - (now() - at)) });
       const next = nextCredential(report, at, claude ? (candidate) => claude.hasSavedLogin(candidate.id) && !claude.isExhausted?.(candidate.id) : undefined);

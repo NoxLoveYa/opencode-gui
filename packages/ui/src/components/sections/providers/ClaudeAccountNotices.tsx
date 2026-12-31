@@ -79,6 +79,9 @@ export const ClaudeAccountNotices: React.FC<ClaudeAccountNoticesProps> = ({ view
   if (state.usageGuard.allOver) warnings.push({ code: 'usage-all-over', message: t('settings.providers.claude.usageGuard.allOver') });
   if (state.usageGuard.unprotected) warnings.push({ code: 'usage-unprotected', message: t('settings.providers.claude.usageGuard.unprotected') });
 
+  if (state.ownFolder === 'all') warnings.push({ code: 'own-folder', message: t('settings.providers.claude.ownFolder') });
+  if (state.ownFolder === 'some') warnings.push({ code: 'own-folder-some', message: t('settings.providers.claude.ownFolder.some') });
+
   return (
     <div className="space-y-1.5">
       {warnings.map((warning) => (
@@ -91,7 +94,7 @@ export const ClaudeAccountNotices: React.FC<ClaudeAccountNoticesProps> = ({ view
           ) : null}
         </div>
       ))}
-      <p className="typography-meta text-muted-foreground">{t('settings.providers.claude.switchingNote')}</p>
+      {state.ownFolder === 'all' ? null : <p className="typography-meta text-muted-foreground">{t('settings.providers.claude.switchingNote')}</p>}
     </div>
   );
 };
