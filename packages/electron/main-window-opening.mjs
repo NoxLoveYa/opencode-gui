@@ -33,12 +33,20 @@ export const createMainWindowOpening = ({
       return activateMainWindow(initialUrl, localOrigin, bootOutcome, { apiBaseUrl, clientToken, requestHeaders });
     }
 
-    const localUiUrl = packagedPageUrl() ?? (state.localOrigin || state.sidecarUrl);
-    const openThisComputer = () => activateMainWindow(localUiUrl, state.localOrigin, state.bootOutcome, {
-      apiBaseUrl: state.sidecarUrl || state.localOrigin || '',
-      clientToken: readLocalClientToken(),
-      requestHeaders: {},
-    });
+    const localUiUrl = packagedPageUrl() ?? (state.localUiUrl || state.localOrigin || state.sidecarUrl);
+    const openThisComputer = () => {
+      const localAvailable = Boolean(state.sidecarUrl);
+      const sshStartupFallbackHostId = state.bootOutcome?.sshStartupFallbackHostId;
+      return activateMainWindow(localUiUrl, state.localOrigin, {
+        target: 'local', status: localAvailable ? 'ok' : 'unreachable', localAvailable, ...(sshStartupFallbackHostId && { sshStartupFallbackHostId }),
+      }, {
+        apiBaseUrl: state.sidecarUrl || state.localOrigin || '',
+        clientToken: readLocalClientToken(),
+        requestHeaders: {},
+        runtimeKey: 'local',
+        explicitRuntime: true,
+      });
+    };
 
     const previous = previousMain();
     if (previous?.url) {

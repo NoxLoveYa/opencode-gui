@@ -2419,7 +2419,7 @@ const openHostWindow = async (host, route = null, { reuseOpenWindow = false, not
 
   if (await refuseSignIn(host, { notify })) return false;
 
-  const { windowUrl, runtimeConfig } = hostWindowTarget(host, { packagedUiUrl: shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : '', localUiUrl: state.sidecarUrl || state.localOrigin });
+  const { windowUrl, runtimeConfig } = hostWindowTarget(host, { packagedUiUrl: shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : '', localUiUrl: state.localUiUrl || state.sidecarUrl || state.localOrigin });
   const browserWindow = await createAdditionalWindow(withWindowRoute(windowUrl, route), { ...runtimeConfig, explicitRuntime: true, runtimeKey: runtimeKeyForDeepLinkHost(host.id) });
   if (browserWindow) {
     browserWindow.__ocHostWindowId = host.id;

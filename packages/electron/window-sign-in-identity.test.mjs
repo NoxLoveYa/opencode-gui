@@ -212,6 +212,11 @@ if (!scenario) {
     assert.equal(reopened.url, PAGE);
     assert.equal(launchToken(reopened), 'local-token');
     assertOnThisComputer(reopened);
+    // The page may not move on to a paired default computer, nor show how the refused one started.
+    assert.equal(launchArgument(reopened, 'explicit-runtime'), '1');
+    assert.equal(readRuntime(reopened).explicitRuntime, true);
+    assert.equal(readRuntime(reopened).runtimeKey, 'local');
+    assert.deepEqual(JSON.parse(launchArgument(reopened, 'boot-outcome')), { target: 'local', status: 'ok', localAvailable: true });
     assert.deepEqual(signInsSent(), []);
     assert.deepEqual(await invoke(reopened, 'desktop_take_pending_host_actions'), [{ type: 'other-machine' }]);
     // The refused computer is not asked again: the next reopen is simply this one.
