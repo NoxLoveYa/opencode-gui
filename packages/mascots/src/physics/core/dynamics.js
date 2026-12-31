@@ -1,5 +1,5 @@
 import { across, roll } from './bone-rotations.js';
-import { CLOSING_DRAG, GRAVITY_REST, H, MAX_SPEED, SHEET } from './constants.js';
+import { CLOSING_DRAG, GRAVITY_REST, H, MAX_SPEED, SHEET, SNAP } from './constants.js';
 import { quatBetween, quatDivide, quatLerp, quatMultiply, rotate } from './math.js';
 import { holdPose, reel, formedRest } from './shaping.js';
 
@@ -149,6 +149,18 @@ export function integrate(state, time) {
   }
 }
 
+function stopAt(state, k, dx, dy, dz, far, limit) {
+  const { x, xp, goal } = state;
+  const nx = dx / far, ny = dy / far, nz = dz / far;
+  const vx = x[k] - xp[k], vy = x[k + 1] - xp[k + 1], vz = x[k + 2] - xp[k + 2];
+  const out = Math.max(0, vx * nx + vy * ny + vz * nz);
+  reel(state, k, goal[k] + nx * limit, goal[k + 1] + ny * limit, goal[k + 2] + nz * limit);
+  if (far - limit > SNAP) return;
+  xp[k] = x[k] - (vx - nx * out);
+  xp[k + 1] = x[k + 1] - (vy - ny * out);
+  xp[k + 2] = x[k + 2] - (vz - nz * out);
+}
+
 export function holdForm(state) {
   const { model, x, xp, goal, sub } = state;
   for (let c = 0; c < model.chains.length; c++) {
@@ -179,8 +191,7 @@ export function holdForm(state) {
       const far = dx * dx + dy * dy + dz * dz;
       const limit = state.maxDist[i];
       if (far > limit * limit) {
-        const s = limit / Math.sqrt(far);
-        reel(state, k, goal[k] + dx * s, goal[k + 1] + dy * s, goal[k + 2] + dz * s);
+        stopAt(state, k, dx, dy, dz, Math.sqrt(far), limit);
       }
       holdPose(state, sub, i);
     }

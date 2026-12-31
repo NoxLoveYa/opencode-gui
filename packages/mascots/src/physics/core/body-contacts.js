@@ -1,5 +1,5 @@
 import { HIT, PAIR, segmentSegment, segmentTriangle } from './closest.js';
-import { CLOTH_FLOOR } from './constants.js';
+import { CLOTH_FLOOR, MAX_CONTACT } from './constants.js';
 import { rotate } from './math.js';
 
 const V = new Float64Array(3);
@@ -251,7 +251,7 @@ export function collideStrands(state) {
     let denom = w0 * (1 - u) * (1 - u) + w1 * u * u + t0 * (1 - t) * (1 - t) + t1 * t * t;
     denom = Math.max(denom, 0.3 * Math.max(w0, w1));
     if (denom <= 0) continue;
-    push = Math.min(push, 0.05);
+    push = Math.min(push, MAX_CONTACT);
     const lambda = push / denom;
     const vx = (colA[k] - colAp[k]) * (1 - t) + (colB[k] - colBp[k]) * t;
     const vy = (colA[k + 1] - colAp[k + 1]) * (1 - t) + (colB[k + 1] - colBp[k + 1]) * t;

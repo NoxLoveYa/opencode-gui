@@ -8,6 +8,7 @@ export const SPRING = 3600;
 export const MAX_SPEED = 5;
 export const SNAP = 0.15;
 export const MAX_REEL = 0.0125;
+export const MAX_CONTACT = 0.004;
 
 export const TELEPORT_DISTANCE = 0.5;
 export const TELEPORT_ANGLE = 1.6;

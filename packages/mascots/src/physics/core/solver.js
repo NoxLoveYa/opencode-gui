@@ -180,9 +180,9 @@ function present(state) {
     const k = i * 3;
     rotate(
       V, 0, now.quat, a * 4,
-      local[k] + (local[k] - localPrev[k]) * t,
-      local[k + 1] + (local[k + 1] - localPrev[k + 1]) * t,
-      local[k + 2] + (local[k + 2] - localPrev[k + 2]) * t,
+      localPrev[k] + (local[k] - localPrev[k]) * t,
+      localPrev[k + 1] + (local[k + 1] - localPrev[k + 1]) * t,
+      localPrev[k + 2] + (local[k + 2] - localPrev[k + 2]) * t,
     );
     out[k] = now.pos[a * 3] + V[0];
     out[k + 1] = now.pos[a * 3 + 1] + V[1];

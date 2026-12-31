@@ -19,7 +19,7 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 
 ## Frame rate
 
-`src/view/pace.ts` decides which display frames are drawn. While she speaks, a swap runs, a gesture is under way, or the pointer, layout or mood changed in the last moments, it is about 60 a second (50 to 90, whatever divides the display's rate). When she only waits it is about 30. A call that changes something brings the full rate back on the next display frame. The solver keeps its own fixed step at any rate.
+`src/view/pace.ts` decides which display frames are drawn. While she speaks, a swap runs, a gesture is under way, or the pointer, layout or mood changed in the last moments, it is about 60 a second (50 to 90, whatever divides the display's rate). When she only waits it is about 30. A call that changes something brings the full rate back on the next display frame. The solver keeps its own fixed step at any rate, and hanging parts are drawn between its last two steps.
 
 ## Layout of the package
 
@@ -50,6 +50,14 @@ Raise `FORMAT_VERSION` in `src/baked/format.ts` when the file layout changes.
 
 If the source changes the solver, copy the change into `src/physics`. The data and the solver must match. `core/wing-guard.js` only runs for a rig with `behind`, which is Astra's hair behind her wings. `core/search.js` is ours: it looks for possible contacts again only after something moved 6 mm, because the search was half of the solver's time while she stands still. The contacts themselves are still solved in every step. Keep it, and its calls in `solver.js`, `body-contacts.js` and `layer-contacts.js`, when copying.
 
+These are ours too and keep her hair and ribbons from flickering. Keep them when copying, and run `src/actor/hanging.test.ts` after:
+
+- `solver.js` draws between the last two ticks, never past the last one. A display frame is rarely a whole number of ticks, and carrying a contact's correction on showed it twice on some frames and not on others.
+- One contact moves a ribbon, a lock or a layer of cloth at most `MAX_CONTACT` in a substep (`layer-contacts.js`, `body-contacts.js`), and `MAX_PUSH` in `surface-contacts.js` is 3 mm.
+- The limit round the pose (`stopAt` in `dynamics.js`) stops a particle without giving it speed on the way back. With that speed, Astra's bell cuffs, which rest against her skirt, shook even while she stood.
+
+Cloth that does cross cloth takes a few ticks longer to come out, mostly Astra's overskirt over her skirt.
+
 Collision points and skin weights are stored as 64-bit floats. Some skirt and apron contacts turn on very small differences: with 32-bit floats the whale's apron swung out sideways while presenting. The distance fields are 8-bit, about 0.14 mm per step.
 
 ## Credits and terms
@@ -76,7 +84,7 @@ bun run measure   # load, swap and frame times, frame rates, leaks and view beha
 bun run test      # the baked files decode and drive the solver
 ```
 
-`compare` takes the model source from `MASCOT_SOURCE`, or as `node dev/run.mjs compare <output folder> <source folder>`. Standing still, model and faces match it to within a few hundredths of 255. In motion, hair and cloth are 1 to 3 mm off on average and up to 11 cm for a moment, about as much as the source differs from itself when she starts a hundredth of a millimetre further on.
+`compare` takes the model source from `MASCOT_SOURCE`, or as `node dev/run.mjs compare <output folder> <source folder>`. Standing still, model and faces match it to within a few hundredths of 255. In motion, hair and cloth were 1 to 3 mm off on average and up to 11 cm for a moment, about as much as the source differs from itself when she starts a hundredth of a millimetre further on. That was measured before the changes against flicker above, which leave the source on purpose.
 
 `acts` needs the mockup the poses were approved on (`mascot-chat-mockup` next to this repository, or a third argument). It shows the earlier models, so use it for poses and places, not for faces or materials.
 
