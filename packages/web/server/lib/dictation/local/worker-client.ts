@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
 import { fileURLToPath } from 'url';
 
+import { createSerialQueue } from './serial-queue.js';
 import { applySherpaLoaderEnv } from './sherpa-loader.js';
 import {
   committedPayloadSchema,
@@ -74,6 +75,9 @@ export class DictationWorkerClient {
   stderrTail: string;
   inFlightRequests: number;
   idleTimer: ReturnType<typeof setTimeout> | null;
+  // The worker synthesizes one request at a time; the rest wait here, where they can still be dropped.
+  speechTurn = createSerialQueue();
+  shutdowns = 0;
 
   constructor(options: { requestTimeoutMs?: number; idleTtlMs?: number } = {}) {
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
@@ -86,14 +90,24 @@ export class DictationWorkerClient {
     this.idleTimer = null;
   }
 
-  async pronounceEnglish(text: string) {
-    return pronunciationSchema.parse(await this.sendRequest({ type: 'tts.english', text }));
+  // Work that was still waiting at a shutdown must not start a worker again.
+  speak(input: WorkerInput, options: { timeoutMs?: number }, signal?: AbortSignal) {
+    const askedAfter = this.shutdowns;
+    return this.speechTurn(async () => {
+      if (askedAfter !== this.shutdowns) throw new Error('Dictation worker shut down');
+      return this.sendRequest(input, options);
+    }, signal);
   }
 
-  async synthesizeSpeech(params: Omit<Extract<WorkerInput, { type: 'tts.synthesize' }>, 'type'>) {
-    const parsed = synthesizeResultSchema.safeParse(await this.sendRequest(
+  async pronounceEnglish(text: string, signal?: AbortSignal) {
+    return pronunciationSchema.parse(await this.speak({ type: 'tts.english', text }, {}, signal));
+  }
+
+  async synthesizeSpeech(params: Omit<Extract<WorkerInput, { type: 'tts.synthesize' }>, 'type'>, signal?: AbortSignal) {
+    const parsed = synthesizeResultSchema.safeParse(await this.speak(
       { type: 'tts.synthesize', ...params },
       { timeoutMs: 120000 },
+      signal,
     ));
     if (!parsed.success) {
       throw malformedResult('tts.synthesize');
@@ -156,6 +170,7 @@ export class DictationWorkerClient {
   }
 
   shutdown() {
+    this.shutdowns += 1;
     this.clearIdleTimer();
     this.rejectAllPending(new Error('Dictation worker shut down'));
     this.sessionEmitters.clear();

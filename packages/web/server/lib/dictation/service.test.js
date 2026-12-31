@@ -17,6 +17,45 @@ async function installModel(modelsDir, modelId, dirName = getLocalSttModelSpec(m
   }
 }
 
+describe('speech nobody waits for', () => {
+  it('is never handed to the worker', async () => {
+    const modelsDir = await mkdtemp(path.join(os.tmpdir(), 'oc-dictation-'));
+    for (const file of getLocalSttModelSpec('kokoro-v1_0').requiredFiles) {
+      await mkdir(path.dirname(path.join(modelsDir, 'kokoro-v1_0', file)), { recursive: true });
+      await writeFile(path.join(modelsDir, 'kokoro-v1_0', file), 'x');
+    }
+    const service = createDictationService({ modelsDir });
+    const sent = [];
+    const answers = [];
+    const send = vi.spyOn(DictationWorkerClient.prototype, 'sendRequest').mockImplementation((input) => {
+      sent.push(input.text);
+      return new Promise((resolve) => answers.push(() => resolve({ audio: Buffer.alloc(64), format: 'audio/wav' })));
+    });
+    try {
+      const left = new AbortController();
+      const first = service.synthesizeSpeech({ text: 'first' });
+      const dropped = expect(service.synthesizeSpeech({ text: 'dropped', signal: left.signal })).rejects.toThrow();
+      const second = service.synthesizeSpeech({ text: 'second' });
+      const afterShutdown = expect(service.synthesizeSpeech({ text: 'late' })).rejects.toThrow('shut down');
+      await vi.waitFor(() => expect(sent).toEqual(['first']));
+      left.abort();
+      answers[0]();
+      await first;
+      await dropped;
+      await vi.waitFor(() => expect(sent).toEqual(['first', 'second']));
+      service.shutdown();
+      answers[1]();
+      await second;
+      await afterShutdown;
+      expect(sent).toEqual(['first', 'second']);
+    } finally {
+      send.mockRestore();
+      service.shutdown();
+      await rm(modelsDir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('dictation model choice', () => {
   let modelsDir;
   let service;
@@ -48,11 +87,11 @@ describe('dictation model choice', () => {
     try {
       const request = { text: '¿Quieres que abra el archivo?', model, speakerId: 3, languageVoices };
       await service.synthesizeSpeech({ ...request, language: 'auto' });
-      expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: model, speakerId: 53 }));
+      expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: model, speakerId: 53 }), undefined);
       await service.synthesizeSpeech(request);
-      expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: model, speakerId: 3 }));
+      expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: model, speakerId: 3 }), undefined);
       await service.synthesizeSpeech({ ...request, language: 'auto', languageSample: 'The file is ready.' });
-      expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: model, speakerId: 3 }));
+      expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: model, speakerId: 3 }), undefined);
     } finally {
       speak.mockRestore();
     }

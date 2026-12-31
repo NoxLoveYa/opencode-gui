@@ -121,6 +121,7 @@ export function createDictationRuntime({
   });
 
   app.post('/api/dictation/tts/speak', express.json({ limit: '1mb' }), async (req, res) => {
+    const left = new AbortController();
     try {
       const body = hasSpeechFields(req.body) ? req.body : {};
       const text = isString(body.text) ? body.text.trim() : '';
@@ -128,7 +129,12 @@ export function createDictationRuntime({
         res.status(400).json({ error: 'Text is required' });
         return;
       }
+      // Closed before the audio was written: the listener stopped or went away.
+      res.once('close', () => {
+        if (!res.writableEnded) left.abort();
+      });
       const result = await service.synthesizeSpeech({
+        signal: left.signal,
         text,
         model: isString(body.model) ? body.model : undefined,
         speakerId: isInteger(body.speakerId) ? body.speakerId : undefined,
@@ -152,6 +158,7 @@ export function createDictationRuntime({
       if (result.language) res.setHeader('X-Speech-Language', result.language);
       res.send(result.audio);
     } catch (error) {
+      if (left.signal.aborted) return;
       res.status(500).json({ error: (hasMessage(error) && error.message) || 'Failed to synthesize speech' });
     }
   });

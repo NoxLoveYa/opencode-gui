@@ -48,6 +48,7 @@ function response() {
     json: vi.fn().mockReturnThis(),
     setHeader: vi.fn(),
     send: vi.fn(),
+    once: vi.fn(),
   };
 }
 
@@ -309,6 +310,53 @@ describe('dictation runtime', () => {
 
     expect(session.closed).toBe(true);
     socket.close();
+  });
+});
+
+describe('speech of a listener who left', () => {
+  it('is cancelled, and speech that was delivered is not', async () => {
+    const app = express();
+    const server = http.createServer(app);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const asked = [];
+    const runtime = createDictationRuntime({
+      app,
+      server,
+      express,
+      uiAuthController: null,
+      isRequestOriginAllowed: async () => true,
+      rejectWebSocketUpgrade: () => {},
+      modelsDir,
+      service: {
+        synthesizeSpeech: (options) => new Promise((resolve) => asked.push({
+          signal: options.signal,
+          deliver: () => resolve({ audio: Buffer.from('wav'), format: 'audio/wav', modelId: 'kokoro-v1_0' }),
+        })),
+        shutdown: () => {},
+      },
+    });
+    const speak = (signal) => fetch(`http://127.0.0.1:${server.address().port}/api/dictation/tts/speak`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'hello' }), signal,
+    });
+    try {
+      const heard = speak();
+      await vi.waitFor(() => expect(asked).toHaveLength(1));
+      asked[0].deliver();
+      expect(await (await heard).text()).toBe('wav');
+
+      const listener = new AbortController();
+      const left = expect(speak(listener.signal)).rejects.toThrow();
+      await vi.waitFor(() => expect(asked).toHaveLength(2));
+      expect(asked[1].signal.aborted).toBe(false);
+      listener.abort();
+      await left;
+      await vi.waitFor(() => expect(asked[1].signal.aborted).toBe(true));
+      expect(asked[0].signal.aborted).toBe(false);
+    } finally {
+      runtime.stop();
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });
 

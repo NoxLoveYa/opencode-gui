@@ -31,6 +31,10 @@ catalog/downloader as STT models (`local/model-catalog.js`
 `LOCAL_TTS_MODEL_CATALOG`) and are managed by the same status/download/delete
 routes.
 
+A listener who closes the request before the audio is written aborts its signal. Each engine is handed one request
+at a time (`local/serial-queue.ts`), so an aborted one that is still waiting is never synthesized. The one already in
+the engine finishes: no backend can stop it.
+
 Each TTS catalog entry declares the `languages` it speaks. With
 `language: 'auto'` the service detects the language of `languageSample` — the
 whole message the chunk belongs to, sent by the client with every chunk — or

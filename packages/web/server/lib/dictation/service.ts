@@ -53,6 +53,8 @@ export interface SynthesizeSpeechOptions {
   pitch?: number | undefined;
   language?: string | undefined;
   languageSample?: string | undefined;
+  /** Aborted when nobody waits for the audio any more: work not yet started is dropped. */
+  signal?: AbortSignal | undefined;
   languageVoices?: z.infer<typeof languageVoicesSchema> | undefined;
 }
 
@@ -343,7 +345,7 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
     };
   };
 
-  const synthesizeSpeech = async ({ text, model, speakerId, speed, pitch, language, languageSample, languageVoices }: SynthesizeSpeechOptions) => {
+  const synthesizeSpeech = async ({ text, model, speakerId, speed, pitch, language, languageSample, languageVoices, signal }: SynthesizeSpeechOptions) => {
     const requestedModelId = isLocalTtsModelId(model) ? model : DEFAULT_LOCAL_TTS_MODEL;
     let modelId = requestedModelId;
     let resolvedLanguage = null;
@@ -400,7 +402,7 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
     const backend = 'backend' in spec ? spec.backend : 'bundle' in spec ? spec.bundle : undefined;
     if (backend && backend !== 'kokoro') {
       if (!spec.files.python) throw new Error('Missing speech runtime');
-      const spoken = 'backend' in spec && /[a-z]/i.test(text) ? await workerClient.pronounceEnglish(text) : text;
+      const spoken = 'backend' in spec && /[a-z]/i.test(text) ? await workerClient.pronounceEnglish(text, signal) : text;
       let engine = engines.get(modelId);
       if (!engine || engine.closed) {
         engine = createSpeechEngine(path.join(modelsDir, spec.extractedDir), spec.files.python, backend);
@@ -410,7 +412,7 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
       const target = spec.languages?.includes(detected) ? detected : 'na';
       const voice = spec.speakers?.[speakerId ?? 0] ?? spec.speakers?.[0];
       const languageName = spec.type === 'qwen' ? qwenLanguages.get(target) ?? 'auto' : target;
-      const audio = await engine.synthesize(spoken, speakerId, speed, pitch, voice ? { voice, language: languageName } : undefined);
+      const audio = await engine.synthesize(spoken, speakerId, speed, pitch, voice ? { voice, language: languageName } : undefined, signal);
       return { audio, format: 'audio/wav', modelId, language: resolvedLanguage };
     }
     const result = await workerClient.synthesizeSpeech({
@@ -420,7 +422,7 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
       speakerId,
       speed,
       pitch,
-    });
+    }, signal);
     return { audio: result.audio, format: result.format, modelId, language: resolvedLanguage };
   };
 
