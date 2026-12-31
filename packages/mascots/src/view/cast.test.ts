@@ -44,7 +44,6 @@ function stage() {
   const scissors: number[][] = [];
   const seenBySwap = { viewport: [0, 0, 0, 0], share: { width: 1, height: 1 }, above: 500 };
   let ratio = 1;
-  // three multiplies what it is given by its own pixel ratio and rounds to whole pixels.
   const pixels = (box: number[]) => box.map((length) => Math.round(length * ratio));
   const gl = {
     MAX_TEXTURE_SIZE: 1,
@@ -126,7 +125,6 @@ test('the viewport is the whole buffer and the two halves of a swap meet and cov
       for (let extra = 0; extra < 40; extra++) {
         buffer.reset();
         expect(buffer.fit({ width: 800 + extra, height: 600 + extra }, wanted)).toBe('sized');
-        // From below the canvas to above it, so that the line also sits on its first and last row.
         swap.above = 440 + extra * 17.3;
         scissors.length = 0;
         cast.draw(buffer.held());
@@ -153,7 +151,6 @@ describe('a swap whose file does not load', () => {
     expect(await next()).toBe('loading astra');
     expect(await next()).toBe('failed');
     expect([cast.drawn(), cast.busy(), bodies()]).toEqual([false, false, 0]);
-    // A restored graphics context asks again: the host must still hear of the failure to offer a retry.
     cast.report();
     expect(await next()).toBe('failed');
 

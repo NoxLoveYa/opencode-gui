@@ -52,7 +52,6 @@ export function createBuffer(renderer: Renderer) {
       fitted = next;
       share = least;
       held = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
-      // three takes lengths in its own units and rounds them times its ratio, so these come back as the buffer's pixels.
       const unit = renderer.getPixelRatio();
       renderer.setViewport(0, 0, held.width / unit, held.height / unit);
       return 'sized';
