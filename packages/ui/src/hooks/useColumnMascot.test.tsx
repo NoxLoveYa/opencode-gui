@@ -94,7 +94,7 @@ beforeEach(() => {
         spyOn(browserVoiceService, 'cancelSpeech').mockImplementation(() => undefined),
         // As the real service does: it asks once more before the first sound.
         spyOn(browserVoiceService, 'speakText').mockImplementation(async (_text, _language, _onEnd, options) => {
-            await options?.beforePlayback?.();
+            await options?.beforePlayback?.({ pause: () => undefined, resume: () => undefined });
             readers.push(activeReadingKey() ?? '');
         }),
     ];
@@ -172,28 +172,30 @@ describe('her voice and auto read-aloud', () => {
         window.dispatchEvent(new CustomEvent('openchamber:window-visibility', { detail }));
     });
 
-    test.each([
-        ['companion', true], ['companion', false], ['stage', true],
-    ] as const)('reads nothing on its own beside her in a hidden window (%s, her voice %s)', async (chatPresence, mascotVoice) => {
-        useUIStore.setState({ chatPresence, mascotVoice });
-        await show([user], true);
-        await windowShown(false);
-        await show([user, reply], false);
-        expect(readers).toEqual([]);
+    const characterViews = [['companion', true], ['companion', false], ['stage', true]] as const;
+    for (const [chatPresence, mascotVoice] of characterViews) {
+        test(`reads nothing on its own beside her in a hidden window (${chatPresence}, her voice ${mascotVoice})`, async () => {
+            useUIStore.setState({ chatPresence, mascotVoice });
+            await show([user], true);
+            await windowShown(false);
+            await show([user, reply], false);
+            expect(readers).toEqual([]);
 
-        // It was not queued for the return either.
-        await windowShown(true);
-        expect(readers.filter((reader) => reader === 'msg_reply')).toEqual([]);
-    });
+            // It was not queued for the return either.
+            await windowShown(true);
+            expect(readers.filter((reader) => reader === 'msg_reply')).toEqual([]);
+        });
+    }
 
     test('drops a reading still waiting to start when the window hides beside her', async () => {
         useUIStore.setState({ chatPresence: 'companion', mascotVoice: false });
-        const voices = Promise.withResolvers<SpeechSynthesisVoice[]>();
-        spies.push(spyOn(browserVoiceService, 'waitForVoices').mockImplementation(() => voices.promise));
+        let voicesArrive: (voices: SpeechSynthesisVoice[]) => void = () => undefined;
+        const voices = new Promise<SpeechSynthesisVoice[]>((resolve) => { voicesArrive = resolve; });
+        spies.push(spyOn(browserVoiceService, 'waitForVoices').mockImplementation(() => voices));
         await finishOneReply();
         expect(readers).toEqual([]);
         await windowShown(false);
-        await act(async () => voices.resolve([]));
+        await act(async () => voicesArrive([]));
         expect(readers).toEqual([]);
     });
 

@@ -562,8 +562,8 @@ export const scanBlock = (state: ScanState, block: string, { sealed, memo }: Sca
         // Nothing from here on can be said yet, and a block still being written hands nothing on.
         if (!sealed && !complete) break;
         const own = text.slice(sentence.start, sentence.end);
-        const key = `${afterNamed ? 1 : 0}${asked ? 1 : 0}${sentence.quoted.join(';')}|${own}`;
-        let reading = memo?.get(key);
+        const key: string = `${afterNamed ? 1 : 0}${asked ? 1 : 0}${sentence.quoted.join(';')}|${own}`;
+        let reading: Reading | undefined = memo?.get(key);
         if (!reading) {
             reading = readSentence(own, sentence.quoted, afterNamed, asked);
             memo?.set(key, reading);
