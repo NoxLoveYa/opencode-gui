@@ -370,6 +370,18 @@ describe('limit failover for Claude Agent', () => {
   });
   const settings = { accountSwitchProviders: ['claude-agent'] };
 
+  it('switches no account for a session on its own Claude folder, and holds none against the selected one', async () => {
+    const { claudeAccounts } = createClaude();
+    Object.assign(claudeAccounts, { usesOwnFolder: async () => true, markExhausted: vi.fn() });
+    const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts });
+
+    await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'none', exhausted: true });
+
+    expect(claudeAccounts.switchTo).not.toHaveBeenCalled();
+    expect(claudeAccounts.markExhausted).not.toHaveBeenCalled();
+    expect(broadcastUiEvent).not.toHaveBeenCalled();
+  });
+
   describe('with the usage guard switching too', () => {
     let clock;
     const withRegistry = () => {

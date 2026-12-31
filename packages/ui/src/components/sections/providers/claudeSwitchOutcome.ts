@@ -4,9 +4,13 @@ import { fetchClaudeAccounts, hasUnsavedLiveLogin, replaceLiveClaudeLogin } from
 
 type Translate = I18nContextValue['t'];
 
-export const explainClaudeActivateFailure = async (): Promise<'unsaved-login' | null> => {
+export const explainClaudeActivateFailure = async (t: Translate): Promise<'own-folder' | 'unsaved-login' | null> => {
   try {
     const state = await fetchClaudeAccounts();
+    if (state.ownFolder === 'all') {
+      toast.error(t('settings.providers.claude.ownFolder'));
+      return 'own-folder';
+    }
     return hasUnsavedLiveLogin(state) ? 'unsaved-login' : null;
   } catch {
     return null;

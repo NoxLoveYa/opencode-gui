@@ -71,6 +71,7 @@ const render = async (input: {
           now: NOW,
           adoptTargetId: null,
           mismatchedId: null,
+          useBlocked: false,
           canSignIn: true,
           onSignIn: (account) => calls.push(`sign-in:${account.id}`),
           onAdopt: (account) => calls.push(`adopt:${account.id}`),
@@ -112,6 +113,13 @@ test('the active row offers Use while Claude is signed in with another login', a
 
   await view.click(view.button('Use'));
   expect(view.calls).toEqual(['use:crd_perso']);
+});
+
+test('offers no Use while the provider runs on its own Claude folder', async () => {
+  const accounts = { [perso.id]: saved(), [work.id]: saved({ email: 'work@example.com' }) };
+  const view = await render({ rows: [perso, work], claude: { accounts, useBlocked: true, mismatchedId: perso.id } });
+
+  expect(view.button('Use')).toBeUndefined();
 });
 
 test('a row shows the usage the server last saw under who it belongs to', async () => {

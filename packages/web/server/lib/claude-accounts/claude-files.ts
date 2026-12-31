@@ -127,7 +127,7 @@ export const createClaudeFiles = ({
     { path: `${globalConfigPath}.lock`, staleMs: CONFIG_LOCK_STALE_MS },
   ], options, fn);
 
-  const writeJsonFile = async (file: string, value: JsonRecord): Promise<void> => {
+  const writeJsonFile = async (file: string, value: JsonRecord, beforeReplace?: () => void): Promise<void> => {
     const target = fs.existsSync(file) ? fs.realpathSync(file) : file;
     const existing = fs.statSync(target, { throwIfNoEntry: false });
     const mode = existing ? existing.mode & 0o7777 : 0o600;
@@ -143,6 +143,7 @@ export const createClaudeFiles = ({
       }
       if (platform !== 'win32') fs.chmodSync(tmp, mode);
       for (let attempt = 0; ; attempt += 1) {
+        beforeReplace?.();
         try {
           rename(tmp, target);
           break;
@@ -170,12 +171,12 @@ export const createClaudeFiles = ({
     return { claudeAiOauth, mtimeMs: fs.statSync(credentialsPath).mtimeMs };
   };
 
-  const writeLiveLogin = async (claudeAiOauth: ClaudeAiOauth): Promise<void> => {
+  const writeLiveLogin = async (claudeAiOauth: ClaudeAiOauth, beforeReplace?: () => void): Promise<void> => {
     const file = readJsonObject(credentialsPath);
     if (file.state === 'invalid') {
       throw new ClaudeAccountError('live-login-unreadable', 'The Claude login file cannot be read, so it was left unchanged.', { status: 409 });
     }
-    await writeJsonFile(credentialsPath, Object.assign({}, file.state === 'ok' ? file.value : {}, { claudeAiOauth }));
+    await writeJsonFile(credentialsPath, Object.assign({}, file.state === 'ok' ? file.value : {}, { claudeAiOauth }), beforeReplace);
   };
 
   const readOauthAccount = (): JsonRecord | null => {

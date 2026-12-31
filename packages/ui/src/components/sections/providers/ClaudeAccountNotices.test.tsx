@@ -43,6 +43,7 @@ const view = (warnings: Array<{ code: string; credentialId?: string; liveCredent
     liveIdentity: identity,
     activeCredentialId: 'crd_new',
     unsavedLive: false,
+    ownFolder: null,
     usageGuard: { enabled: false, fiveHour: 100, weekly: 100, allOver: false, unprotected: null },
     warnings,
     canAdd: true,

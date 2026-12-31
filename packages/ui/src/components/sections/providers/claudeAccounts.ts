@@ -65,6 +65,7 @@ const stateSchema = z.object({
   activeCredentialId: nullableText.default(null),
   /** A live login exists that no row holds, whether or not its account is known. */
   unsavedLive: z.boolean(),
+  ownFolder: z.enum(['all', 'some']).nullable().default(null),
   usageGuard: usageGuardSchema.default({ enabled: false, fiveHour: 100, weekly: 100, allOver: false, unprotected: null }),
   warnings: z.array(warningSchema),
   canAdd: z.boolean(),
@@ -295,6 +296,7 @@ export interface ClaudeRowsInfo {
   /** The active row, when "Save current login" belongs on it (`findAdoptTarget`). */
   adoptTargetId: string | null;
   mismatchedId: string | null;
+  useBlocked: boolean;
   /** False in enterprise mode, where the server refuses sign-in and saving the live login. */
   canSignIn: boolean;
   onSignIn: (account: CredentialConnection) => void;
@@ -335,6 +337,7 @@ const findMismatchedRow = (state: ClaudeAccountsState, activeCredentialId: strin
 export const findRowTargets = (state: ClaudeAccountsState, activeCredentialId: string | null) => ({
   adoptTargetId: findAdoptTarget(state, activeCredentialId),
   mismatchedId: findMismatchedRow(state, activeCredentialId),
+  useBlocked: state.ownFolder === 'all',
 });
 
 /**

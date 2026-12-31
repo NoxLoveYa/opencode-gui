@@ -497,6 +497,44 @@ describe('the time a switch may take', () => {
     expect(liveToken()).toBe(login('b', 5_000).accessToken);
   });
 
+  it.each([
+    ['cancelled', 'the lock', { skipped: true }],
+    ['late', 'the lock', 'lock-timeout'],
+    ['cancelled', 'a busy login file', { skipped: true }],
+    ['late', 'a busy login file', 'lock-timeout'],
+  ])('writes no login once the switch is %s after waiting for %s', async (how, waitedFor, expected) => {
+    const gone = new AbortController();
+    const lock = `${globalConfigPath}.lock`;
+    let busy = waitedFor === 'a busy login file';
+    const { clock, store, swapper } = clockHarness({
+      // The wait is where the client leaves, or the budget runs out.
+      sleep: async () => {
+        if (how === 'cancelled') gone.abort();
+        else clock.advance(5_000);
+        fs.rmSync(lock, { recursive: true, force: true });
+      },
+      rename: (from, to) => {
+        if (busy && to.endsWith('.credentials.json')) {
+          busy = false;
+          throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+        }
+        fs.renameSync(from, to);
+      },
+    });
+    seedSaved(store, 'crd_a', 'a', 1_000);
+    seedSaved(store, 'crd_b', 'b', 5_000);
+    seedLive(login('a', 1_000), account('a'));
+    if (waitedFor === 'the lock') fs.mkdirSync(lock);
+
+    const attempt = swapper.switchTo('crd_b', { deadline: clock.now() + 2_500, cancelled: gone.signal });
+
+    if (expected === 'lock-timeout') await expect(attempt).rejects.toMatchObject({ code: expected });
+    else await expect(attempt).resolves.toMatchObject(expected);
+    expect(liveToken()).toBe(login('a', 1_000).accessToken);
+    expect(readGlobalConfig().oauthAccount).toEqual(account('a'));
+    expect(fs.readdirSync(configDir).filter((name) => name.includes('.tmp-'))).toEqual([]);
+  });
+
   it('shares one deadline between the refresh lock and the config lock', async () => {
     const { clock, store, swapper } = clockHarness();
     seedSaved(store, 'crd_a', 'a', 1_000);

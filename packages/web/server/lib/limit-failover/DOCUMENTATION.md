@@ -103,7 +103,9 @@ The rows of `claude-agent` hold no token: the login is Claude Code's own
 
 Without the Claude accounts (macOS, or an OpenCode OpenChamber did not start)
 no Claude account is switched: selecting a row would change nothing Claude signs
-in with. The fallback model still applies.
+in with. The fallback model still applies. The same holds for a session whose
+provider or model sets its own `configDir` (`usesOwnFolder`): no account is
+switched, and its limit is not held against the selected one.
 
 Failover only reacts to a rate-limit error. An account with extra usage is billed at 100% instead, which this never sees: the claude-accounts usage guard watches the percentages and switches before that. Both switch through the same queue; the guard's swap is refused when failover moved the login first, and it looks again. They share what they know (`../claude-accounts/exhaustion.ts`): an account either marked exhausted is skipped by the other, and a failure reported on the account the guard just switched to (for a minute) is a request that was in flight on the one it left, so it gets the same one retry as a switch of failover's own and does not mark the new account exhausted.
 

@@ -270,9 +270,9 @@ export const createWorld = async (plugin, { saved = ['a', 'b', 'c'], live = 'a',
             assertRunning();
             return files.writeOauthAccount(account);
           },
-          writeLiveLogin: async (blob) => {
+          writeLiveLogin: async (blob, beforeReplace) => {
             assertRunning();
-            await files.writeLiveLogin(blob);
+            await files.writeLiveLogin(blob, beforeReplace);
             world.writes.push(blob.accessToken.replace('sk-ant-oat01-', ''));
           },
         };

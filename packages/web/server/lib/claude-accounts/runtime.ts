@@ -11,6 +11,7 @@ import type { ProviderUsage } from '../quota/utils/contracts.js';
 import { ACTIVATE_TIMEOUT_MS, createAccountSwitch, bounded, LIST_TIMEOUT_MS } from './account-switch.js';
 import { createClaudeCli, STALE_AFTER_MS, type CapturedLogin, type LoginSession } from './claude-cli.js';
 import { createClaudeFiles } from './claude-files.js';
+import { createClaudeFolderCheck, type ClaudeFolderClient } from './claude-folder.js';
 import { ClaudeAccountError, hasErrorCode, redactSecrets, toClaudeAccountError } from './errors.js';
 import { createExhaustionRegistry } from './exhaustion.js';
 import { createMismatchNotice, type ClaudeAccountMismatch } from './mismatch-notice.js';
@@ -53,7 +54,7 @@ export interface OpenCodeCredentialEntry {
   active?: boolean;
 }
 
-export interface ClaudeOpenCodeClient {
+export interface ClaudeOpenCodeClient extends ClaudeFolderClient {
   credential: {
     list: (options?: { signal?: AbortSignal }) => Promise<OpenCodeCredentialEntry[]>;
     activate: (input: { credentialID: string }, options?: { signal?: AbortSignal }) => Promise<void>;
@@ -94,6 +95,7 @@ export interface ClaudeAccountsState {
   liveIdentity: AccountIdentity | null;
   activeCredentialId: string | null;
   unsavedLive: boolean;
+  ownFolder: 'all' | 'some' | null;
   usageGuard: GuardSettings & { allOver: boolean; unprotected: 'unreadable' | 'unsaved' | null };
   warnings: ClaudeAccountsWarning[];
   canAdd: boolean;
@@ -119,6 +121,7 @@ export interface ClaudeAccountsDependencies {
   isManagedOpenCode: () => boolean;
   getLaunchEnv: () => NodeJS.ProcessEnv | null | undefined;
   getOpenCodeClient: () => ClaudeOpenCodeClient;
+  getDefaultDirectory?: () => Promise<string | null | undefined> | string | null | undefined;
   isEnterpriseMode: () => boolean;
   homeDir?: string;
   platform?: NodeJS.Platform;
@@ -138,6 +141,7 @@ export const createClaudeAccountsRuntime = ({
   isManagedOpenCode,
   getLaunchEnv,
   getOpenCodeClient,
+  getDefaultDirectory = () => null,
   isEnterpriseMode,
   homeDir = os.homedir(),
   platform = process.platform,
@@ -186,6 +190,15 @@ export const createClaudeAccountsRuntime = ({
       throw new ClaudeAccountError('unavailable', 'OpenChamber is connected to an OpenCode server it did not start, so it cannot change that server\'s Claude login.', { status: 409 });
     }
   };
+
+  const folders = createClaudeFolderCheck({
+    getClient: getOpenCodeClient,
+    getDefaultDirectory,
+    switchedFolder: () => liveLocation().configDir,
+    homeDir,
+    platform,
+    now,
+  });
 
   const refuseInEnterpriseMode = () => {
     if (isEnterpriseMode()) throw new ClaudeAccountError('enterprise_mode', ENTERPRISE_MODE_ERROR, { status: 403 });
@@ -239,6 +252,7 @@ export const createClaudeAccountsRuntime = ({
     liveIdentity: null,
     activeCredentialId: null,
     unsavedLive: false,
+    ownFolder: null,
     usageGuard: { ...normalizeGuardSettings(null), allOver: false, unprotected: null },
     warnings: [],
     canAdd: false,
@@ -281,9 +295,10 @@ export const createClaudeAccountsRuntime = ({
     const unsavedLive = live.unsavedLive === true;
     if (unsavedLive) warnings.push({ code: 'live-unknown' });
     if (live.identityStale) warnings.push({ code: 'oauth-account-not-updated' });
-    const rows = await readRows({ fresh: true }).catch(() => null);
+    const [rows, ownFolder] = await Promise.all([readRows({ fresh: true }).catch(() => null), folders.scope()]);
     const activeRow = rows?.find((row) => row.active);
-    if (activeRow && matchedCredentialId && activeRow.id !== matchedCredentialId) {
+    const switches = ownFolder !== 'all';
+    if (switches && activeRow && matchedCredentialId && activeRow.id !== matchedCredentialId) {
       warnings.push({ code: 'active-mismatch', credentialId: activeRow.id, liveCredentialId: matchedCredentialId });
     }
     for (const [credentialId, account] of Object.entries(index.accounts)) {
@@ -305,10 +320,11 @@ export const createClaudeAccountsRuntime = ({
       liveIdentity,
       activeCredentialId: activeRow?.id ?? null,
       unsavedLive,
+      ownFolder,
       usageGuard: {
         ...guardSettings,
-        allOver: guardSettings.enabled && guardView.allOver,
-        unprotected: guardSettings.enabled ? guardView.unprotected : null,
+        allOver: switches && guardSettings.enabled && guardView.allOver,
+        unprotected: switches && guardSettings.enabled ? guardView.unprotected : null,
       },
       warnings,
       canAdd: !isEnterpriseMode(),
@@ -326,6 +342,7 @@ export const createClaudeAccountsRuntime = ({
   const tellMismatch = createMismatchNotice({
     accountQueue,
     unavailable: () => unavailableReason() !== null,
+    ownFolder: () => folders.usesOwnEverywhere(),
     readRows,
     peekLive: () => getServices().peekLive(),
     hasSavedLogin,
@@ -338,6 +355,7 @@ export const createClaudeAccountsRuntime = ({
     readRows,
     activate: activateRow,
     requireAvailable,
+    requireSharedFolder: folders.requireSharedFolder,
     now,
     logger,
     changed: () => { void tellMismatch(); },
@@ -689,9 +707,9 @@ export const createClaudeAccountsRuntime = ({
     now,
     getSettings: readGuardSettings,
     isAvailable: () => unavailableReason() === null,
-    listAccounts: async () => (await readRows({ fresh: true }))
+    listAccounts: async () => (await folders.usesOwnEverywhere() ? [] : (await readRows({ fresh: true }))
       .filter((row) => hasSavedLogin(row.id))
-      .map(({ id, label }) => ({ id, label })),
+      .map(({ id, label }) => ({ id, label }))),
     peekLive: async () => {
       const live = await getServices().peekLive();
       return { credentialId: live.matchedCredentialId, unsaved: live.unsavedLive };
@@ -742,6 +760,7 @@ export const createClaudeAccountsRuntime = ({
       const { skipped } = await changeAccount(credentialId, { deadline, expectLiveCredentialId: from ? [from, null] : undefined });
       return skipped ? 'stayed' : 'switched';
     },
+    usesOwnFolder: folders.sessionUsesOwn,
     isExhausted: exhaustion.isExhausted,
     markExhausted: exhaustion.markExhausted,
     recentSwitchAt: exhaustion.recentSwitchAt,
