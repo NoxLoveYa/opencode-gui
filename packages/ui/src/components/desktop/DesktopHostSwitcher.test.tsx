@@ -145,6 +145,27 @@ test('a failed switch check keeps its dialog open, and Retry switches once the h
   }
 });
 
+test('an address that now answers as another computer is named as such and gets no saved sign-in', async () => {
+  const container = document.body.appendChild(document.createElement('div'));
+  const mounted = createRoot(container);
+  const saved = { ...plainHost };
+  // `serverIdAt` answers with another server's id.
+  Object.assign(plainHost, { serverId: 'box', clientToken: 'plain-token' });
+  plainStatus = 'ok';
+  const before = switches.length;
+  try {
+    await act(async () => mounted.render(<I18nProvider><DesktopHostSwitcherDialog open embedded onOpenChange={() => undefined} /></I18nProvider>));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Switch to Plain server"]')!.click());
+    expect(switches).toHaveLength(before);
+    expect(document.body.textContent).toContain('your saved sign-in was not sent');
+  } finally {
+    await act(async () => mounted.unmount());
+    delete plainHost.serverId;
+    delete plainHost.clientToken;
+    Object.assign(plainHost, saved);
+  }
+});
+
 test('a hub-only machine can cancel sign-in, ignore a late answer and switch with a new desktop credential', async () => {
   const container = document.body.appendChild(document.createElement('div'));
   const mounted = createRoot(container);

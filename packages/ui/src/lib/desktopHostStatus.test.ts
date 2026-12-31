@@ -52,7 +52,7 @@ describe('desktop host statuses', () => {
     });
     try {
       await probeDesktopHosts([{ ...host('remote', server.url.toString()), serverId: 'box', clientToken: 'token' }]);
-      expect(getDesktopHostStatusSnapshot().byHostId.remote?.status).toBe('auth');
+      expect(getDesktopHostStatusSnapshot().byHostId.remote?.status).toBe('other-machine');
       expect(probeCalls).toEqual([]);
     } finally {
       server.close();

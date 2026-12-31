@@ -859,7 +859,9 @@ gh workflow disable canary.yml -R NoxLoveYa/opencode-gui
 
 Also set the two repository secrets the macOS workflow signs with (next section); it fails without them.
 
-To release, keep the release a draft until both builds are attached and checked, because apps see a failed check or no update while the newest release has no manifest for them. Both workflows refuse a release that is not a draft, before building and again before they change its files, so they never edit a published release; fix one with the next `-fork.N`. Each runs one build per tag at a time, and after uploading downloads its manifest and installer again: if size or hash do not match, it removes the manifest and fails.
+To release, keep the release a draft until both builds are attached and checked, because apps see a failed check or no update while the newest release has no manifest for them. Both build workflows refuse a release that is not a draft, before building and again before they change its files, so they never edit a published release; fix one with the next `-fork.N`. Each runs one build per tag at a time, and after uploading downloads its manifest and installer again: if size or hash do not match, it removes the manifest and fails.
+
+Publish only with `fork-publish-release.yml`. A workflow cannot check for a draft and replace a file in one step, so publishing by hand (`gh release edit`, the release page) while a build workflow attaches can change a release that is already live. The attach job of both build workflows and the publish job hold one lock per tag (`fork-release-<tag>`, `queue: max`), so they run one after the other while the two builds run side by side. The publish job refuses a release that is not a draft, one that lacks any of the six files and one whose `signed-mac.yml` or `latest.yml` does not match the attached files. It does not wait for a build that is still running: once published, that build's attach job fails. Each build also keeps its files as an artifact of its run for 3 days, so a failed attach job can be run again without building.
 
 In this order:
 
@@ -868,9 +870,9 @@ In this order:
 3. Run both workflows with the tag and wait for them to succeed (`gh run watch -R NoxLoveYa/opencode-gui`):
    - `gh workflow run fork-windows-release.yml -f tag=vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui`
    - `gh workflow run fork-macos-release.yml -f tag=vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui`
-4. Check that both runs succeeded and the draft holds all six files: `OpenChamber-X.Y.Z-fork.N-mac-arm64.zip`, its `.blockmap`, `signed-mac.yml`, `OpenChamber-X.Y.Z-fork.N-win-x64.exe`, its `.blockmap` and `latest.yml`:
-   `gh release view vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui --json isDraft,assets --jq ".isDraft, .assets[].name"`
-5. Publish: `gh release edit vX.Y.Z-fork.N --draft=false --latest -R NoxLoveYa/opencode-gui`
+4. Once both runs succeeded, publish it as the latest release and wait for the run to succeed:
+   `gh workflow run fork-publish-release.yml -f tag=vX.Y.Z-fork.N -R NoxLoveYa/opencode-gui`
+   It needs all six files: `OpenChamber-X.Y.Z-fork.N-mac-arm64.zip`, its `.blockmap`, `signed-mac.yml`, `OpenChamber-X.Y.Z-fork.N-win-x64.exe`, its `.blockmap` and `latest.yml`.
 
 ### macOS releases of this fork
 
@@ -905,7 +907,7 @@ CSC_IDENTITY_AUTO_DISCOVERY=false ELECTRON_BUILDER_ARCH=arm64 bun run package --
 node ./scripts/sign-mac-release.mjs --p12 <folder>/OpenChamber-Fork-Signing.p12 --password-file <folder>/password.txt
 ```
 
-`dist/` then holds the zip, its `.blockmap` and `signed-mac.yml`. The script signs in a temporary keychain that it adds to the keychain search list and removes again; the login keychain and the trust settings are not touched. To publish by hand, upload to a draft release, `signed-mac.yml` last, after the zip and the blockmap.
+`dist/` then holds the zip, its `.blockmap` and `signed-mac.yml`. The script signs in a temporary keychain that it adds to the keychain search list and removes again; the login keychain and the trust settings are not touched. To attach them by hand, upload to a draft release, `signed-mac.yml` last, after the zip and the blockmap, then publish with `fork-publish-release.yml` as above.
 
 The blockmap lets an app that still holds the previous zip download only the changed blocks. On the first feed (`releases/latest/download/`, the `generic` provider) electron-updater asks for many ranges at once, which GitHub answers with `501`, so it downloads the whole zip instead, as on Windows. The `github` fallback asks for one range at a time.
 

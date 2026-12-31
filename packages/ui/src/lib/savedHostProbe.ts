@@ -7,13 +7,19 @@ export const probeSavedDesktopHost = async (host: DesktopHost, url: string, clie
   if (host.serverId && !host.relay && (clientToken || host.requestHeaders)) {
     const startedAt = performance.now();
     const answering = await serverIdAt(url, {}, IDENTITY_TIMEOUT_MS);
-    if (answering && answering !== host.serverId) return { status: 'auth', latencyMs: performance.now() - startedAt };
+    if (answering && answering !== host.serverId) return { status: 'other-machine', latencyMs: performance.now() - startedAt };
   }
   return desktopHostProbe(url, {
     clientToken: clientToken || null,
     requestHeaders: host.requestHeaders || null,
     expectedServerId: savedIdentityOf(host) ?? null,
   }).catch((): HostProbeResult => ({ status: 'unreachable', latencyMs: 0 }));
+};
+
+export const mustWithholdSignIn = async (host: DesktopHost, url: string): Promise<boolean> => {
+  if (!host.serverId || host.relay || !(host.clientToken || host.requestHeaders)) return false;
+  const { status } = await probeSavedDesktopHost(host, url);
+  return status === 'other-machine' || status === 'wrong-service';
 };
 
 export const editSavedDesktopHost = async (host: DesktopHost, edit: Pick<DesktopHost, 'label' | 'url' | 'clientToken' | 'requestHeaders'>): Promise<DesktopHost> => {

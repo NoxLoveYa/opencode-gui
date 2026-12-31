@@ -12,6 +12,12 @@ const addressOf = (value: string): string | null => {
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 };
 
+export class OtherMachineError extends Error {
+  constructor() {
+    super('other-machine');
+  }
+}
+
 export const savedIdentityOf = (host: SavedHostIdentity): string | undefined => host.relay?.serverId || host.serverId || undefined;
 
 export const expectedServerIds = (

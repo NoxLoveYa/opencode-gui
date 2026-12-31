@@ -30,6 +30,8 @@ import {
   type HostProbeResult,
 } from '@/lib/desktopHosts';
 import { probeSavedDesktopHost } from '@/lib/savedHostProbe';
+import { OtherMachineError } from '@/lib/savedHostIdentity';
+import { isBlockedHostStatus, statusDotClass, statusLabelKey, statusTextClass, type HostDisplayStatus } from './desktopHostStatusLook';
 import {
   LOCAL_HOST_ID,
   getLocalDesktopOrigin,
@@ -75,8 +77,6 @@ import { finishSshWindowConnect, finishWindowOpen, hasPendingSshWindowConnect, i
 type HostStatus = DesktopHostStatus;
 
 
-type HostDisplayStatus = HostProbeResult['status'] | 'checking' | null;
-
 const toNavigationUrl = (rawUrl: string): string => {
   const normalized = normalizeHostUrl(rawUrl);
   if (!normalized) {
@@ -96,54 +96,6 @@ const toNavigationUrl = (rawUrl: string): string => {
 
 const getLocalClientToken = async (): Promise<string> => {
   return desktopLocalClientTokenGet().catch(() => '');
-};
-
-const statusDotClass = (status: HostDisplayStatus): string => {
-  if (status === 'ok') return 'bg-status-success';
-  if (status === 'auth') return 'bg-status-warning';
-  if (status === 'update-recommended') return 'bg-status-warning';
-  if (status === 'incompatible') return 'bg-status-error';
-  if (status === 'wrong-service') return 'bg-status-error';
-  if (status === 'unreachable') return 'bg-status-error';
-  if (status === 'relay-limit') return 'bg-status-error';
-  if (status === 'checking') return 'bg-status-info';
-  return 'bg-muted-foreground/40';
-};
-
-const statusTextClass = (status: HostDisplayStatus): string => {
-  if (status === 'ok') return 'text-[var(--success-text)]';
-  if (status === 'auth' || status === 'update-recommended') return 'text-[var(--warning-text)]';
-  if (status === 'incompatible' || status === 'wrong-service' || status === 'unreachable' || status === 'relay-limit') return 'text-[var(--error-text)]';
-  return 'text-muted-foreground';
-};
-
-const isBlockedHostStatus = (status: HostProbeResult['status'] | null): boolean => {
-  return status === 'unreachable' || status === 'wrong-service' || status === 'incompatible' || status === 'relay-limit';
-};
-
-const isBlockedDisplayStatus = (status: HostDisplayStatus): boolean => {
-  return status === 'unreachable' || status === 'wrong-service' || status === 'incompatible' || status === 'relay-limit';
-};
-
-const statusLabelKey = (status: HostDisplayStatus):
-  | 'desktopHostSwitcher.status.connected'
-  | 'desktopHostSwitcher.status.authRequired'
-  | 'desktopHostSwitcher.status.checking'
-  | 'desktopHostSwitcher.status.updateRecommended'
-  | 'desktopHostSwitcher.status.incompatible'
-  | 'desktopHostSwitcher.status.wrongService'
-  | 'desktopHostSwitcher.status.unreachable'
-  | 'desktopHostSwitcher.status.relayLimit'
-  | 'desktopHostSwitcher.status.unknown' => {
-  if (status === 'ok') return 'desktopHostSwitcher.status.connected';
-  if (status === 'auth') return 'desktopHostSwitcher.status.authRequired';
-  if (status === 'checking') return 'desktopHostSwitcher.status.checking';
-  if (status === 'update-recommended') return 'desktopHostSwitcher.status.updateRecommended';
-  if (status === 'incompatible') return 'desktopHostSwitcher.status.incompatible';
-  if (status === 'wrong-service') return 'desktopHostSwitcher.status.wrongService';
-  if (status === 'unreachable') return 'desktopHostSwitcher.status.unreachable';
-  if (status === 'relay-limit') return 'desktopHostSwitcher.status.relayLimit';
-  return 'desktopHostSwitcher.status.unknown';
 };
 
 type DesktopHostSwitcherDialogProps = {
@@ -405,7 +357,7 @@ export function DesktopHostSwitcherDialog({
     }
     setSwitchingHostId(null);
     if (!transport) {
-      const message = t(
+      const message = finalStatus.status === 'other-machine' ? t('connection.identity.switchBlocked') : t(
         finalStatus.status === 'relay-limit' ? 'desktopHostSwitcher.toast.relayLimit' : 'desktopHostSwitcher.toast.instanceUnreachable',
         { host: redactSensitiveUrl(host.label) },
       );
@@ -449,7 +401,10 @@ export function DesktopHostSwitcherDialog({
         finishSshWindowConnect(host);
       }
       if (host.id !== LOCAL_HOST_ID) {
-        await desktopOpenNewWindowForHost(host.id).catch(reportFailure);
+        await desktopOpenNewWindowForHost(host.id).catch((err) => {
+          if (err instanceof OtherMachineError) toast.error(t('connection.identity.switchBlocked'));
+          else reportFailure(err);
+        });
         return;
       }
       if (!localOrigin) return;
@@ -678,7 +633,7 @@ export function DesktopHostSwitcherDialog({
                             )}
                             onClick={() => void setDefault(host.id)}
                             aria-label={isDefault ? t('desktopHostSwitcher.actions.defaultInstanceAria') : t('desktopHostSwitcher.actions.setAsDefaultAria')}
-                            disabled={isSaving || sshWindowConnectPending || (!isDefault && isBlockedDisplayStatus(statusKind))}
+                            disabled={isSaving || sshWindowConnectPending || (!isDefault && isBlockedHostStatus(statusKind))}
                           >
                             {isDefault ? <Icon name="star-fill" className="h-4 w-4" /> : <Icon name="star" className="h-4 w-4" />}
                           </button>
@@ -695,7 +650,7 @@ export function DesktopHostSwitcherDialog({
                               className={cn(
                                 'h-8 w-8 rounded-md inline-flex items-center justify-center transition-colors',
                                 embedded && 'size-7',
-                                isBlockedDisplayStatus(statusKind)
+                                isBlockedHostStatus(statusKind)
                                   ? 'text-muted-foreground/30 cursor-not-allowed'
                                   : 'text-muted-foreground hover:text-foreground',
                               )}
@@ -703,14 +658,14 @@ export function DesktopHostSwitcherDialog({
                               e.stopPropagation();
                               void openInNewWindow(host);
                             }}
-                            disabled={isBlockedDisplayStatus(statusKind) || switchingHostId === host.id || openingHostIds.has(host.id)}
+                            disabled={isBlockedHostStatus(statusKind) || switchingHostId === host.id || openingHostIds.has(host.id)}
                             aria-label={t('desktopHostSwitcher.actions.openInNewWindowAria')}
                           >
                             {openingHostIds.has(host.id) ? <Spinner className="h-4 w-4" /> : <Icon name="window" className="h-4 w-4" />}
                           </button>
                         </TooltipTrigger>
                         <TooltipContent sideOffset={6}>
-                          {isBlockedDisplayStatus(statusKind)
+                          {statusKind === 'other-machine' ? statusLabel : isBlockedHostStatus(statusKind)
                             ? t('desktopHostSwitcher.state.instanceUnreachable')
                             : t('desktopHostSwitcher.actions.openInNewWindow')}
                         </TooltipContent>

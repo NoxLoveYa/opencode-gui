@@ -5,6 +5,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Send',
     'connectLink.identity.unconfirmed': 'This link does not say which computer made it, so nothing was sent. Update OpenChamber on that computer and make a new link there.',
     'connection.identity.mismatch': 'A different OpenChamber answers at this address than the one you saved, so your password was not sent. If you reinstalled that computer, remove it from your instances and add it again.',
+    'connection.identity.status': 'Different computer',
+    'connection.identity.switchBlocked': 'A different OpenChamber answers at this address than the one you saved, so you were not connected and your saved sign-in was not sent. If that computer has a new address, update it in your instances. If you reinstalled it, remove it from your instances and add it again.',
   },
   ar: {
     'connectLink.identity.confirmTitle': 'هل تريد إرسال سرّ الإقران إلى هذا العنوان؟',
@@ -12,6 +14,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'إرسال',
     'connectLink.identity.unconfirmed': 'لا يذكر هذا الرابط الحاسوب الذي أنشأه، لذا لم يُرسل أي شيء. حدّث OpenChamber على ذلك الحاسوب وأنشئ رابطًا جديدًا هناك.',
     'connection.identity.mismatch': 'يستجيب على هذا العنوان OpenChamber غير الذي حفظته، لذا لم تُرسل كلمة المرور. إذا أعدت تثبيت ذلك الحاسوب، فأزله من مثيلاتك ثم أضفه من جديد.',
+    'connection.identity.status': 'حاسوب مختلف',
+    'connection.identity.switchBlocked': 'يستجيب على هذا العنوان OpenChamber غير الذي حفظته، لذا لم يتم الاتصال ولم يُرسل تسجيل دخولك المحفوظ. إذا صار لذلك الحاسوب عنوان جديد، فحدّثه في مثيلاتك. وإذا أعدت تثبيته، فأزله من مثيلاتك ثم أضفه من جديد.',
   },
   de: {
     'connectLink.identity.confirmTitle': 'Kopplungsgeheimnis an diese Adresse senden?',
@@ -19,6 +23,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Senden',
     'connectLink.identity.unconfirmed': 'Dieser Link sagt nicht, welcher Computer ihn erstellt hat, deshalb wurde nichts gesendet. Aktualisiere OpenChamber auf diesem Computer und erstelle dort einen neuen Link.',
     'connection.identity.mismatch': 'Unter dieser Adresse antwortet ein anderes OpenChamber als das gespeicherte, deshalb wurde dein Passwort nicht gesendet. Falls du den Computer neu eingerichtet hast, entferne ihn aus deinen Instanzen und füge ihn erneut hinzu.',
+    'connection.identity.status': 'Anderer Computer',
+    'connection.identity.switchBlocked': 'Unter dieser Adresse antwortet ein anderes OpenChamber als das gespeicherte, deshalb wurdest du nicht verbunden und deine gespeicherte Anmeldung wurde nicht gesendet. Hat der Computer eine neue Adresse, ändere sie in deinen Instanzen. Hast du ihn neu eingerichtet, entferne ihn aus deinen Instanzen und füge ihn erneut hinzu.',
   },
   es: {
     'connectLink.identity.confirmTitle': '¿Enviar el secreto de emparejamiento a esta dirección?',
@@ -26,6 +32,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Enviar',
     'connectLink.identity.unconfirmed': 'Este enlace no dice qué equipo lo creó, así que no se ha enviado nada. Actualiza OpenChamber en ese equipo y crea allí un enlace nuevo.',
     'connection.identity.mismatch': 'En esta dirección responde un OpenChamber distinto del que guardaste, así que no se ha enviado tu contraseña. Si reinstalaste ese equipo, quítalo de tus instancias y vuelve a añadirlo.',
+    'connection.identity.status': 'Otro equipo',
+    'connection.identity.switchBlocked': 'En esta dirección responde un OpenChamber distinto del que guardaste, así que no se ha conectado ni se ha enviado tu inicio de sesión guardado. Si ese equipo tiene una dirección nueva, cámbiala en tus instancias. Si lo reinstalaste, quítalo de tus instancias y vuelve a añadirlo.',
   },
   fr: {
     'connectLink.identity.confirmTitle': 'Envoyer le secret d’appairage à cette adresse ?',
@@ -33,6 +41,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Envoyer',
     'connectLink.identity.unconfirmed': 'Ce lien ne dit pas quel ordinateur l’a créé, rien n’a donc été envoyé. Mettez OpenChamber à jour sur cet ordinateur et créez-y un nouveau lien.',
     'connection.identity.mismatch': 'Un autre OpenChamber que celui enregistré répond à cette adresse, votre mot de passe n’a donc pas été envoyé. Si vous avez réinstallé cet ordinateur, retirez-le de vos instances puis ajoutez-le de nouveau.',
+    'connection.identity.status': 'Autre ordinateur',
+    'connection.identity.switchBlocked': 'Un autre OpenChamber que celui enregistré répond à cette adresse : la connexion n’a pas été faite et votre identification enregistrée n’a pas été envoyée. Si cet ordinateur a une nouvelle adresse, modifiez-la dans vos instances. Si vous l’avez réinstallé, retirez-le de vos instances puis ajoutez-le de nouveau.',
   },
   gl: {
     'connectLink.identity.confirmTitle': 'Enviar o segredo de emparellamento a este enderezo?',
@@ -40,6 +50,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Enviar',
     'connectLink.identity.unconfirmed': 'Esta ligazón non di que equipo a creou, así que non se enviou nada. Actualiza OpenChamber nese equipo e crea alí unha ligazón nova.',
     'connection.identity.mismatch': 'Neste enderezo responde un OpenChamber distinto do que gardaches, así que non se enviou o teu contrasinal. Se reinstalaches ese equipo, quítao das túas instancias e engádeo de novo.',
+    'connection.identity.status': 'Outro equipo',
+    'connection.identity.switchBlocked': 'Neste enderezo responde un OpenChamber distinto do que gardaches, así que non se conectou nin se enviou o teu inicio de sesión gardado. Se ese equipo ten un enderezo novo, cámbiao nas túas instancias. Se o reinstalaches, quítao das túas instancias e engádeo de novo.',
   },
   he: {
     'connectLink.identity.confirmTitle': 'לשלוח את סוד הצימוד לכתובת הזו?',
@@ -47,6 +59,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'שליחה',
     'connectLink.identity.unconfirmed': 'הקישור הזה לא אומר איזה מחשב יצר אותו, ולכן שום דבר לא נשלח. עדכנו את OpenChamber במחשב ההוא וצרו שם קישור חדש.',
     'connection.identity.mismatch': 'בכתובת הזו עונה OpenChamber אחר מזה ששמרתם, ולכן הסיסמה לא נשלחה. אם התקנתם מחדש את המחשב ההוא, הסירו אותו מהמופעים והוסיפו אותו שוב.',
+    'connection.identity.status': 'מחשב אחר',
+    'connection.identity.switchBlocked': 'בכתובת הזו עונה OpenChamber אחר מזה ששמרתם, ולכן לא התחברתם והכניסה השמורה לא נשלחה. אם למחשב ההוא יש כתובת חדשה, עדכנו אותה במופעים. אם התקנתם אותו מחדש, הסירו אותו מהמופעים והוסיפו אותו שוב.',
   },
   it: {
     'connectLink.identity.confirmTitle': 'Inviare il segreto di associazione a questo indirizzo?',
@@ -54,6 +68,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Invia',
     'connectLink.identity.unconfirmed': 'Questo link non dice quale computer l’ha creato, quindi non è stato inviato nulla. Aggiorna OpenChamber su quel computer e crea lì un nuovo link.',
     'connection.identity.mismatch': 'A questo indirizzo risponde un OpenChamber diverso da quello salvato, quindi la password non è stata inviata. Se hai reinstallato quel computer, rimuovilo dalle istanze e aggiungilo di nuovo.',
+    'connection.identity.status': 'Computer diverso',
+    'connection.identity.switchBlocked': 'A questo indirizzo risponde un OpenChamber diverso da quello salvato, quindi non è stata stabilita la connessione e l’accesso salvato non è stato inviato. Se quel computer ha un nuovo indirizzo, aggiornalo nelle istanze. Se lo hai reinstallato, rimuovilo dalle istanze e aggiungilo di nuovo.',
   },
   ja: {
     'connectLink.identity.confirmTitle': 'このアドレスにペアリングシークレットを送信しますか？',
@@ -61,6 +77,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': '送信',
     'connectLink.identity.unconfirmed': 'このリンクには作成したコンピューターが記載されていないため、何も送信していません。そのコンピューターの OpenChamber を更新して、新しいリンクを作成してください。',
     'connection.identity.mismatch': 'このアドレスでは保存したものとは別の OpenChamber が応答しているため、パスワードは送信していません。そのコンピューターを再インストールした場合は、インスタンスから削除して追加し直してください。',
+    'connection.identity.status': '別のコンピューター',
+    'connection.identity.switchBlocked': 'このアドレスでは保存したものとは別の OpenChamber が応答しているため、接続せず、保存されたサインイン情報も送信していません。そのコンピューターのアドレスが変わった場合は、インスタンスでアドレスを変更してください。再インストールした場合は、インスタンスから削除して追加し直してください。',
   },
   ko: {
     'connectLink.identity.confirmTitle': '이 주소로 페어링 시크릿을 보낼까요?',
@@ -68,6 +86,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': '보내기',
     'connectLink.identity.unconfirmed': '이 링크에는 어떤 컴퓨터에서 만들었는지 적혀 있지 않아 아무것도 보내지 않았습니다. 해당 컴퓨터의 OpenChamber를 업데이트하고 그곳에서 새 링크를 만드세요.',
     'connection.identity.mismatch': '이 주소에서는 저장한 것과 다른 OpenChamber가 응답하여 비밀번호를 보내지 않았습니다. 해당 컴퓨터를 다시 설치했다면 인스턴스에서 삭제한 뒤 다시 추가하세요.',
+    'connection.identity.status': '다른 컴퓨터',
+    'connection.identity.switchBlocked': '이 주소에서는 저장한 것과 다른 OpenChamber가 응답하여 연결하지 않았고 저장된 로그인 정보도 보내지 않았습니다. 해당 컴퓨터의 주소가 바뀌었다면 인스턴스에서 주소를 변경하세요. 다시 설치했다면 인스턴스에서 삭제한 뒤 다시 추가하세요.',
   },
   nl: {
     'connectLink.identity.confirmTitle': 'Koppelgeheim naar dit adres sturen?',
@@ -75,6 +95,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Versturen',
     'connectLink.identity.unconfirmed': 'Deze link zegt niet welke computer hem heeft gemaakt, dus er is niets verstuurd. Werk OpenChamber op die computer bij en maak daar een nieuwe link.',
     'connection.identity.mismatch': 'Op dit adres antwoordt een andere OpenChamber dan die je hebt opgeslagen, dus je wachtwoord is niet verstuurd. Heb je die computer opnieuw ingericht, verwijder hem dan uit je instanties en voeg hem opnieuw toe.',
+    'connection.identity.status': 'Andere computer',
+    'connection.identity.switchBlocked': 'Op dit adres antwoordt een andere OpenChamber dan die je hebt opgeslagen, dus er is geen verbinding gemaakt en je opgeslagen aanmelding is niet verstuurd. Heeft die computer een nieuw adres, wijzig het dan in je instanties. Heb je hem opnieuw ingericht, verwijder hem dan uit je instanties en voeg hem opnieuw toe.',
   },
   pl: {
     'connectLink.identity.confirmTitle': 'Wysłać sekret parowania pod ten adres?',
@@ -82,6 +104,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Wyślij',
     'connectLink.identity.unconfirmed': 'Ten link nie mówi, który komputer go utworzył, więc nic nie zostało wysłane. Zaktualizuj OpenChamber na tamtym komputerze i utwórz tam nowy link.',
     'connection.identity.mismatch': 'Pod tym adresem odpowiada inny OpenChamber niż zapisany, więc hasło nie zostało wysłane. Jeśli przeinstalowano tamten komputer, usuń go z instancji i dodaj ponownie.',
+    'connection.identity.status': 'Inny komputer',
+    'connection.identity.switchBlocked': 'Pod tym adresem odpowiada inny OpenChamber niż zapisany, więc nie nawiązano połączenia i nie wysłano zapisanego logowania. Jeśli tamten komputer ma nowy adres, zmień go w instancjach. Jeśli został przeinstalowany, usuń go z instancji i dodaj ponownie.',
   },
   'pt-BR': {
     'connectLink.identity.confirmTitle': 'Enviar o segredo de pareamento para este endereço?',
@@ -89,6 +113,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Enviar',
     'connectLink.identity.unconfirmed': 'Este link não diz qual computador o criou, então nada foi enviado. Atualize o OpenChamber naquele computador e crie um novo link lá.',
     'connection.identity.mismatch': 'Quem responde neste endereço é um OpenChamber diferente do que você salvou, então sua senha não foi enviada. Se você reinstalou aquele computador, remova-o das suas instâncias e adicione-o de novo.',
+    'connection.identity.status': 'Outro computador',
+    'connection.identity.switchBlocked': 'Quem responde neste endereço é um OpenChamber diferente do que você salvou, então a conexão não foi feita e seu login salvo não foi enviado. Se aquele computador tem um novo endereço, altere-o nas suas instâncias. Se você o reinstalou, remova-o das suas instâncias e adicione-o de novo.',
   },
   tr: {
     'connectLink.identity.confirmTitle': 'Eşleştirme sırrı bu adrese gönderilsin mi?',
@@ -96,6 +122,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Gönder',
     'connectLink.identity.unconfirmed': 'Bu bağlantı hangi bilgisayarın oluşturduğunu söylemiyor, bu yüzden hiçbir şey gönderilmedi. O bilgisayarda OpenChamber’ı güncelleyip orada yeni bir bağlantı oluşturun.',
     'connection.identity.mismatch': 'Bu adreste kaydettiğinizden farklı bir OpenChamber yanıt veriyor, bu yüzden parolanız gönderilmedi. O bilgisayarı yeniden kurduysanız örneklerinizden kaldırıp yeniden ekleyin.',
+    'connection.identity.status': 'Farklı bilgisayar',
+    'connection.identity.switchBlocked': 'Bu adreste kaydettiğinizden farklı bir OpenChamber yanıt veriyor, bu yüzden bağlanılmadı ve kayıtlı oturum bilginiz gönderilmedi. O bilgisayarın adresi değiştiyse adresi örneklerinizden güncelleyin. Yeniden kurduysanız örneklerinizden kaldırıp yeniden ekleyin.',
   },
   uk: {
     'connectLink.identity.confirmTitle': 'Надіслати секрет сполучення на цю адресу?',
@@ -103,6 +131,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': 'Надіслати',
     'connectLink.identity.unconfirmed': 'Це посилання не каже, який комп’ютер його створив, тому нічого не надіслано. Оновіть OpenChamber на тому комп’ютері та створіть там нове посилання.',
     'connection.identity.mismatch': 'За цією адресою відповідає інший OpenChamber, ніж збережений, тому пароль не надіслано. Якщо ви перевстановили той комп’ютер, видаліть його з екземплярів і додайте знову.',
+    'connection.identity.status': 'Інший комп’ютер',
+    'connection.identity.switchBlocked': 'За цією адресою відповідає інший OpenChamber, ніж збережений, тому з’єднання не встановлено, а збережені дані входу не надіслано. Якщо в того комп’ютера нова адреса, змініть її в екземплярах. Якщо ви його перевстановили, видаліть його з екземплярів і додайте знову.',
   },
   'zh-CN': {
     'connectLink.identity.confirmTitle': '要将配对密钥发送到此地址吗？',
@@ -110,6 +140,8 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': '发送',
     'connectLink.identity.unconfirmed': '此链接未说明由哪台计算机创建，因此未发送任何内容。请更新那台计算机上的 OpenChamber，并在那里创建新链接。',
     'connection.identity.mismatch': '此地址上应答的 OpenChamber 与你保存的不是同一个，因此未发送你的密码。如果你重装过那台计算机，请从实例列表中移除后重新添加。',
+    'connection.identity.status': '另一台计算机',
+    'connection.identity.switchBlocked': '此地址上应答的 OpenChamber 与你保存的不是同一个，因此未建立连接，也未发送你保存的登录信息。如果那台计算机换了地址，请在实例列表中修改地址。如果你重装过它，请从实例列表中移除后重新添加。',
   },
   'zh-TW': {
     'connectLink.identity.confirmTitle': '要將配對密鑰傳送到此位址嗎？',
@@ -117,5 +149,7 @@ export const connectionIdentityI18n = {
     'connectLink.identity.confirmAction': '傳送',
     'connectLink.identity.unconfirmed': '此連結未說明由哪部電腦建立，因此沒有傳送任何內容。請更新那部電腦上的 OpenChamber，並在那裡建立新連結。',
     'connection.identity.mismatch': '此位址回應的 OpenChamber 與你儲存的不是同一個，因此未傳送你的密碼。如果你重新安裝過那部電腦，請從執行個體清單移除後再重新新增。',
+    'connection.identity.status': '另一部電腦',
+    'connection.identity.switchBlocked': '此位址回應的 OpenChamber 與你儲存的不是同一個，因此未建立連線，也未傳送你儲存的登入資訊。如果那部電腦換了位址，請在執行個體清單中修改位址。如果你重新安裝過它，請從執行個體清單移除後再重新新增。',
   },
 };
