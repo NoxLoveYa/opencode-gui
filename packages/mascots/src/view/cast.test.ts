@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { MascotId, MascotStatus } from '../../index';
 import { createPlaceLight } from '../character/materials';
 import type { createWorld } from '../world/world';
+import { createBuffer } from './buffer';
 import { createCast } from './cast';
 
 const ASSETS = join(import.meta.dir, '../../assets');
@@ -39,14 +40,41 @@ function stage() {
     rise() {},
     async ready() {},
   };
+  const canvas = { width: 0, height: 0 };
   const scissors: number[][] = [];
+  const seenBySwap = { viewport: [0, 0, 0, 0], share: { width: 1, height: 1 }, above: 500 };
+  let ratio = 1;
+  // three multiplies what it is given by its own pixel ratio and rounds to whole pixels.
+  const pixels = (box: number[]) => box.map((length) => Math.round(length * ratio));
+  const gl = {
+    MAX_TEXTURE_SIZE: 1,
+    MAX_RENDERBUFFER_SIZE: 2,
+    MAX_VIEWPORT_DIMS: 3,
+    drawingBufferWidth: 0,
+    drawingBufferHeight: 0,
+    isContextLost: () => false,
+    getParameter: (name: number) => (name === 3 ? [16384, 16384] : 16384),
+  };
   const renderer = {
+    domElement: canvas,
+    getContext: () => gl,
+    getPixelRatio: () => ratio,
+    setDrawingBufferSize(width: number, height: number, next: number) {
+      ratio = next;
+      canvas.width = Math.floor(width * next);
+      canvas.height = Math.floor(height * next);
+      gl.drawingBufferWidth = Math.floor(canvas.width * seenBySwap.share.width);
+      gl.drawingBufferHeight = Math.floor(canvas.height * seenBySwap.share.height);
+    },
+    setViewport(...box: number[]) {
+      seenBySwap.viewport = pixels(box);
+    },
     initTexture() {},
     async compileAsync() {},
     render() {},
     setScissorTest() {},
     setScissor(...box: number[]) {
-      scissors.push(box);
+      scissors.push(pixels(box));
     },
   };
   const cast = createCast({
@@ -58,7 +86,7 @@ function stage() {
     world: world as ReturnType<typeof createWorld>,
     moves: () => false,
     layout: () => ({ kind: 'companion', width: 800, height: 600, scale: 300, x: 400, crown: 50 }),
-    shot: () => ({ x: 0, ax: 400, ay: 500, eye: 1.4, d: 3, scale: 300, ox: 0, oy: 0 }),
+    shot: () => ({ x: 0, ax: 400, ay: seenBySwap.above, eye: 1.4, d: 3, scale: 300, ox: 0, oy: 0 }),
     onStatus: (status) => {
       seen.push(status);
       waiting?.();
@@ -80,22 +108,37 @@ function stage() {
     await Promise.resolve();
   };
   const bodies = () => cast.scene.children.length - 3;
-  return { cast, next, show, bodies, scissors };
+  return { cast, next, show, bodies, scissors, renderer, gl, swap: seenBySwap };
 }
 
-test('the two halves of a swap stay inside a buffer smaller than asked', async () => {
-  const { cast, next, show, scissors } = stage();
+test('the viewport is the whole buffer and the two halves of a swap meet and cover it, to the pixel', async () => {
+  const { cast, next, show, scissors, renderer, gl, swap } = stage();
   await show('claude');
   cast.want('astra');
   expect(await next()).toBe('loading astra');
   expect(await next()).toBe('shown astra');
 
-  cast.draw({ width: 0.5, height: 0.8 });
+  const buffer = createBuffer(renderer);
+  const wrong: unknown[] = [];
+  for (const wanted of [1, 1.2259136212624584, 1.25, 1.5, 2]) {
+    for (const share of [1, 0.85, 0.7321]) {
+      swap.share = { width: share, height: share };
+      for (let extra = 0; extra < 40; extra++) {
+        buffer.reset();
+        expect(buffer.fit({ width: 800 + extra, height: 600 + extra }, wanted)).toBe('sized');
+        // From below the canvas to above it, so that the line also sits on its first and last row.
+        swap.above = 440 + extra * 17.3;
+        scissors.length = 0;
+        cast.draw(buffer.held());
 
-  const [under, over] = scissors;
-  expect([under[2], over[2]]).toEqual([400, 400]);
-  expect(over[1]).toBe(under[3]);
-  expect(under[3] + over[3]).toBeCloseTo(480, 6);
+        const [under, over] = scissors;
+        const whole = [0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight];
+        const met = [[0, 0, whole[2], under[3]], [0, under[3], whole[2], whole[3] - under[3]]];
+        if (`${[swap.viewport, under, over]}` !== `${[whole, ...met]}`) wrong.push({ wanted, share, extra, whole, under, over, viewport: swap.viewport });
+      }
+    }
+  }
+  expect(wrong.slice(0, 3)).toEqual([]);
   cast.dispose();
 });
 
@@ -110,10 +153,15 @@ describe('a swap whose file does not load', () => {
     expect(await next()).toBe('loading astra');
     expect(await next()).toBe('failed');
     expect([cast.drawn(), cast.busy(), bodies()]).toEqual([false, false, 0]);
+    // A restored graphics context asks again: the host must still hear of the failure to offer a retry.
+    cast.report();
+    expect(await next()).toBe('failed');
 
     held.delete('astra');
     await show('claude');
     expect([cast.drawn(), bodies()]).toEqual([true, 1]);
+    cast.report();
+    expect(await next()).toBe('shown claude');
     cast.dispose();
   });
 

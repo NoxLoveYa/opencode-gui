@@ -257,6 +257,10 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       actor?.play(name);
     },
     report() {
+      if (failed && reported) {
+        onStatus(reported);
+        return;
+      }
       reported = null;
       if (changing && wanted !== null && wanted !== current()) {
         report({ state: 'loading', id: wanted });
@@ -299,21 +303,23 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
         return;
       }
       const p = shot();
-      const { width, height } = layout();
+      const { height } = layout();
       const anchor = actor ?? leaving.actor;
       line.mesh.position.set(anchor?.root.position.x ?? p.x, leaving.height, 0);
-      const y = Math.min(height, Math.max(0, Math.round(height - (p.ay + (p.eye - leaving.height) * p.scale))));
+      const y = Math.min(height, Math.max(0, height - (p.ay + (p.eye - leaving.height) * p.scale)));
+      const split = Math.round((y / height) * held.height);
+      const unit = renderer.getPixelRatio();
       const show = (incoming: boolean) => {
         if (actor) actor.root.visible = incoming;
         if (leaving?.actor) leaving.actor.root.visible = !incoming;
       };
       renderer.setScissorTest(true);
       show(true);
-      renderer.setScissor(0, 0, width * held.width, y * held.height);
-      if (y > 0) renderer.render(scene, camera);
+      renderer.setScissor(0, 0, held.width / unit, split / unit);
+      if (split > 0) renderer.render(scene, camera);
       show(false);
-      renderer.setScissor(0, y * held.height, width * held.width, (height - y) * held.height);
-      if (y < height) renderer.render(scene, camera);
+      renderer.setScissor(0, split / unit, held.width / unit, (held.height - split) / unit);
+      if (split < held.height) renderer.render(scene, camera);
       if (actor) actor.root.visible = true;
       renderer.setScissorTest(false);
     },

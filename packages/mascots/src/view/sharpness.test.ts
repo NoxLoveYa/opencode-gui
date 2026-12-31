@@ -109,10 +109,10 @@ describe('how densely she is drawn', () => {
 
   function drive() {
     const sharpness = createSharpness();
-    return (count: number, { slow = true, swapping = false } = {}) => {
+    return (count: number, { slow = true, swapping = false, seconds = 1 / 16 } = {}) => {
       const spared: string[] = [];
       for (let i = 0; i < count; i++) {
-        const spare = sharpness.spare({ seconds: 1 / 16, late: slow, behind: slow, swapping }, 1, ...COMPANION);
+        const spare = sharpness.spare({ seconds, late: slow, behind: slow, swapping }, 1, ...COMPANION);
         if (spare) spared.push(spare);
       }
       return spared;
@@ -144,6 +144,16 @@ describe('how densely she is drawn', () => {
     frames(20, { slow: false });
     expect(frames(45)).toEqual([]);
     expect(frames(20, { swapping: true })).toEqual([]);
+  });
+
+  test('a late frame longer than what was left of the 1.25 s leaves no debt', () => {
+    const frames = drive();
+    frames(12, { swapping: true, seconds: 0.1 });
+    frames(1, { swapping: true, seconds: 0.19 });
+    frames(20, { slow: false });
+    expect(frames(45)).toEqual([]);
+    expect(frames(20, { swapping: true })).toEqual([]);
+    expect(frames(1)).toEqual(['sharpness']);
   });
 
   test('frames that all take 200 ms or more count too', () => {
