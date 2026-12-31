@@ -60,6 +60,7 @@ function shaking(id: MascotId, acts: MascotAct[], seconds = 3) {
     });
   }
   actor.dispose();
+  expect(paths.flat().every((at) => Number.isFinite(at.x + at.y + at.z))).toBe(true);
 
   const bend = (path: THREE.Vector3[], n: number) => path[n - 1].clone().add(path[n + 1]).multiplyScalar(-0.5).add(path[n]);
   const groups = new Map<string, { shaken: number; all: number }>();
