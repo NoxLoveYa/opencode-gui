@@ -43,10 +43,9 @@ function watch(hertz: number, { display = 1, lively = true } = {}) {
   const sharpness = createSharpness();
   const spared: string[] = [];
   let cost = 2;
-  let swapping = false;
   const pace = createPace((seconds, late, behind) => {
     free = now + cost;
-    const spare = sharpness.spare({ seconds, late, behind, swapping }, display, ...COMPANION);
+    const spare = sharpness.spare({ seconds, late, behind }, display, ...COMPANION);
     if (spare) spared.push(spare);
   });
   pace.run(true);
@@ -55,9 +54,6 @@ function watch(hertz: number, { display = 1, lively = true } = {}) {
     restart() {
       pace.run(false);
       pace.run(true);
-    },
-    swap(on: boolean) {
-      swapping = on;
     },
     ratio: () => sharpness.ratio(display, ...COMPANION),
     run(seconds: number, frameCost: number) {
@@ -111,16 +107,43 @@ describe('how densely she is drawn', () => {
     }
   });
 
-  test('slow frames of a load or a swap leave the sharpness alone, slow frames after it do not', () => {
-    const slow = watch(60);
-    slow.run(2, 2);
-    slow.swap(true);
-    slow.run(5, 30);
-    slow.swap(false);
-    slow.run(1, 30);
-    expect(slow.spared).toEqual([]);
-    slow.run(5, 30);
-    expect(slow.spared[0]).toBe('sharpness');
+  function drive() {
+    const sharpness = createSharpness();
+    return (count: number, { slow = true, swapping = false } = {}) => {
+      const spared: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const spare = sharpness.spare({ seconds: 1 / 16, late: slow, behind: slow, swapping }, 1, ...COMPANION);
+        if (spare) spared.push(spare);
+      }
+      return spared;
+    };
+  }
+
+  test('1.25 s of slow frames from a load or a swap are not counted, and what was counted stays', () => {
+    const frames = drive();
+    expect(frames(45)).toEqual([]);
+    expect(frames(20, { swapping: true })).toEqual([]);
+    expect(frames(1)).toEqual(['sharpness']);
+  });
+
+  test('a load that stays slow is counted once that is used up', () => {
+    const frames = drive();
+    expect(frames(65, { swapping: true })).toEqual([]);
+    expect(frames(1, { swapping: true })).toEqual(['sharpness']);
+  });
+
+  test('swap after swap on a slow card does not put it off', () => {
+    const frames = drive();
+    const spared = Array.from({ length: 6 }, () => [...frames(10, { swapping: true }), ...frames(10)]).flat();
+    expect(spared[0]).toBe('sharpness');
+  });
+
+  test('frames on time give a later swap its 1.25 s again', () => {
+    const frames = drive();
+    frames(20, { swapping: true });
+    frames(20, { slow: false });
+    expect(frames(45)).toEqual([]);
+    expect(frames(20, { swapping: true })).toEqual([]);
   });
 
   test('frames that all take 200 ms or more count too', () => {
