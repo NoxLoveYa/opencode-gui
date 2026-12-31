@@ -16,6 +16,7 @@ type ProviderAccountsConnection = {
 type AccountWrites = {
   withAccountWrite: <Result>(run: () => Promise<Result>) => Promise<Result>;
   noteAccountSwitch: (accountId: string) => void;
+  switchClaudeAccount?: ((credentialId: string, options?: { cancelled?: AbortSignal }) => Promise<boolean>) | undefined;
 };
 
 const QUEUED_WRITE_GIVE_UP_MS = 15_000;
@@ -131,7 +132,7 @@ export const createProviderAccounts = ({ buildOpenCodeUrl, getOpenCodeAuthHeader
         return 'switched';
       }
       if (before.active) return 'unchanged';
-      await credential.activate({ credentialID: accountId }, { signal });
+      if (!await accountWrites.switchClaudeAccount?.(accountId, { cancelled })) await credential.activate({ credentialID: accountId }, { signal });
       const after = await read();
       check();
       if (!after?.active) throw new ProviderAccountsError('OpenCode did not confirm the account switch');
@@ -159,7 +160,7 @@ export const createProviderAccounts = ({ buildOpenCodeUrl, getOpenCodeAuthHeader
         return { status: 'stale', provider: before };
       }
       if (active === accountId) return { status: 'activated', provider: before };
-      await credential.activate({ credentialID: accountId }, { signal });
+      if (!await accountWrites.switchClaudeAccount?.(accountId)) await credential.activate({ credentialID: accountId }, { signal });
       const after = await read();
       check();
       if (!after?.accounts.some(({ id, active: selected }) => id === accountId && selected)) {

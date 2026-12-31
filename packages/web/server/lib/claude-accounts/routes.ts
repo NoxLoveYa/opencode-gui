@@ -93,8 +93,8 @@ export const registerClaudeAccountRoutes = (
   ), { mutates: true }));
 
   app.post(`${ROUTE}/replace-live`, json, handler(async (req, res) => {
-    await runtime.replaceLive(parseBody(credentialSchema, req).credentialId, { cancelled: clientGone(res) });
-    return res.json({ ok: true });
+    const { activated } = await runtime.replaceLive(parseBody(credentialSchema, req).credentialId, { cancelled: clientGone(res) });
+    return res.json({ ok: true, activated });
   }, { mutates: true }));
 
   app.post('/api/credential/:credentialId/activate', async (req: Request, res: Response, next: NextFunction) => {

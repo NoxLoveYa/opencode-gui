@@ -156,12 +156,12 @@ describe('adding an account', () => {
     await vi.waitFor(() => expect(runtime.getLogin(loginId).state).toBe('done'));
 
     // The row is named after the account that signed in.
-    expect(openCode.client.integration.connect.external).toHaveBeenCalledWith({ integrationID: 'claude-agent', methodID: 'claude-login', label: 'n@example.com' });
+    expect(openCode.client.integration.connect.external).toHaveBeenCalledWith({ integrationID: 'claude-agent', methodID: 'claude-login', label: 'n@example.com' }, expect.anything());
     const created = openCode.rows.find((row) => row.label === 'n@example.com');
     expect(runtime.getLogin(loginId)).toMatchObject({ state: 'done', credentialId: created.id });
     expect(store.readLogin(created.id).claudeAiOauth).toEqual(login('n', 9_000));
     // OpenCode made the new row active; adding must not switch, so the previous row is active again.
-    expect(openCode.client.credential.activate).toHaveBeenCalledWith({ credentialID: 'crd_a' });
+    expect(openCode.client.credential.activate).toHaveBeenCalledWith({ credentialID: 'crd_a' }, expect.anything());
     expect(openCode.rows.find((row) => row.active).id).toBe('crd_a');
     // The live login never moved.
     expect(readLiveToken()).toBe(login('a', 1_000).accessToken);
@@ -177,7 +177,7 @@ describe('adding an account', () => {
     await finishSignIn(harness, { blob: login('n', 9_000), oauthAccount: account('n') });
     await vi.waitFor(() => expect(harness.runtime.getLogin(loginId).state).toBe('done'));
 
-    expect(harness.openCode.client.integration.connect.external).toHaveBeenCalledWith(expect.objectContaining({ label: 'Side project' }));
+    expect(harness.openCode.client.integration.connect.external).toHaveBeenCalledWith(expect.objectContaining({ label: 'Side project' }), expect.anything());
     expect(harness.openCode.client.credential.activate).not.toHaveBeenCalled();
   });
 
@@ -474,7 +474,7 @@ describe('a live login nobody saved', () => {
     const { credentialId } = await harness.runtime.saveLiveAsNewAccount();
 
     expect(harness.spawn).not.toHaveBeenCalled();
-    expect(harness.openCode.client.integration.connect.external).toHaveBeenCalledWith(expect.objectContaining({ label: 'c@example.com' }));
+    expect(harness.openCode.client.integration.connect.external).toHaveBeenCalledWith(expect.objectContaining({ label: 'c@example.com' }), expect.anything());
     expect(harness.store.readLogin(credentialId).claudeAiOauth).toEqual(login('c', 9_000));
     expect(harness.openCode.rows.find((row) => row.active).id).toBe('crd_a');
     const state = await harness.runtime.getState();

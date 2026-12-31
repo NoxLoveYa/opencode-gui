@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { classifyLimitFailure, LIMIT_ERROR_TYPES, reportSchema, parseModelSetting } from './policy.js';
 import type { FailoverModel, LimitReport } from './policy.js';
+import { createAccountQueue, type AccountQueue } from '../shared/account-queue.js';
 import type { Application, ExpressFactory, Request } from '../shared/http-contracts.js';
 
 export type LimitFailoverAnnouncement = {
@@ -31,10 +32,11 @@ export interface ClaudeAccountsFailover {
   isAvailable: () => boolean;
   hasSavedLogin: (credentialId: string) => boolean;
   syncLiveToStore: (options?: { budgetMs?: number }) => Promise<object | null>;
-  switchTo: (
-    credentialId: string,
-    options?: { budgetMs?: number | undefined; onlyIfLiveFingerprint?: string | null | undefined },
-  ) => Promise<{ previousCredentialId: string | null; writtenFingerprint: string | null }>;
+  switchTo: (credentialId: string, options?: { budgetMs?: number | undefined }) => Promise<object>;
+  confirm: (credentialId: string) => void;
+  settle: () => Promise<void>;
+  accountQueue?: AccountQueue;
+  switchInQueue?: (credentialId: string, options?: { cancelled?: AbortSignal }) => Promise<boolean>;
   isExhausted?: (credentialId: string) => boolean;
   markExhausted?: (credentialId: string, until: number) => void;
   recentSwitchAt?: (credentialId: string) => number | undefined;
@@ -62,8 +64,7 @@ const isStoredModelSelection = (value: unknown): value is string => typeof value
 interface SwitchTicket {
   sessionID: string;
   credentialID: string | null;
-  swappedFromCredentialID?: string | null;
-  writtenFingerprint?: string | null;
+  movedLogin?: boolean;
   announcement: LimitFailoverAnnouncement | null;
   release: () => void;
 }
@@ -334,6 +335,7 @@ export const createLimitFailoverRuntime = ({
   now = Date.now,
   claudeAccounts = null,
 }: LimitFailoverDependencies) => {
+  const inAccountQueue = claudeAccounts?.accountQueue ?? createAccountQueue();
   const pluginDirectory = path.join(instanceDir, 'limit-failover', PLUGIN_ID);
 
   const exhaustedUntil = new Map<string, number>();
@@ -341,12 +343,6 @@ export const createLimitFailoverRuntime = ({
   const settledAt = new Map<string, number>();
   const tickets = new Map<string, SwitchTicket & { openedAt: number }>();
 
-  let accountQueue: Promise<unknown> = Promise.resolve();
-  const inAccountQueue = <Result>(run: () => Promise<Result>, holdAfter: (result: Result) => Promise<void> | undefined = () => undefined) => {
-    const result = accountQueue.then(run);
-    accountQueue = result.then(holdAfter).catch(() => {});
-    return result;
-  };
 
   const leases = new Map<string, Promise<void>>();
   const openTicket = (at: number, ticket: Omit<SwitchTicket, 'release'>) => {
@@ -358,7 +354,11 @@ export const createLimitFailoverRuntime = ({
         leases.delete(id);
         resolve();
       };
-      const timer = setTimeout(release, ACCOUNT_LEASE_MS);
+      const expire = () => {
+        if (ticket.movedLogin && claudeAccounts) void claudeAccounts.settle().catch(() => {}).finally(release);
+        else release();
+      };
+      const timer = setTimeout(expire, ACCOUNT_LEASE_MS);
       timer.unref?.();
     });
     leases.set(id, held);
@@ -373,14 +373,11 @@ export const createLimitFailoverRuntime = ({
     for (const [key, when] of settledAt) {
       if (when <= at - SWITCH_GRACE_MS) settledAt.delete(key);
     }
-    const expired: SwitchTicket[] = [];
     for (const [id, ticket] of tickets) {
       if (ticket.openedAt > at - SWITCH_GRACE_MS) continue;
       ticket.release();
       tickets.delete(id);
-      expired.push(ticket);
     }
-    return expired;
   };
 
   const materializePlugin = async (targetDir = instanceDir) => {
@@ -415,7 +412,7 @@ export const createLimitFailoverRuntime = ({
     const failure = classifyLimitFailure(report, at);
     if (!failure) return { action: 'none' };
 
-    const expiredTickets = forgetOldSettlements(at);
+    forgetOldSettlements(at);
     const active = report.activeCredentialID;
     if (active) {
       const key = `${report.sessionID}:${active}`;
@@ -433,27 +430,18 @@ export const createLimitFailoverRuntime = ({
     if (switchProviders.includes(report.providerID)) {
       const claude = claudeLoginsFor(report);
       const remainingBudget = () => CLAUDE_SWAP_BUDGET_MS - (now() - at);
-      if (claude) {
-        for (const ticket of expiredTickets) {
-          if (!ticket.swappedFromCredentialID || ticket.credentialID === active || remainingBudget() <= 0) continue;
-          await claude
-            .switchTo(ticket.swappedFromCredentialID, { budgetMs: remainingBudget(), onlyIfLiveFingerprint: ticket.writtenFingerprint })
-            .catch(() => {});
-        }
-        await claude.syncLiveToStore({ budgetMs: Math.max(0, remainingBudget()) });
-      }
+      if (claude) await claude.syncLiveToStore({ budgetMs: Math.max(0, remainingBudget()) });
       const next = nextCredential(report, at, claude ? (candidate) => claude.hasSavedLogin(candidate.id) && !claude.isExhausted?.(candidate.id) : undefined);
       if (next) {
-        if (switchedAt.has(next.id)) {
+        if (!claude && switchedAt.has(next.id)) {
           settledAt.set(`${report.sessionID}:${next.id}`, at);
           const ticket = openTicket(at, { sessionID: report.sessionID, credentialID: null, announcement: null });
           return { action: 'use-credential', credentialID: next.id, resetAt: failure.resetAt, ticket };
         }
-        let swap: Awaited<ReturnType<ClaudeAccountsFailover['switchTo']>> | null = null;
         if (claude) {
           try {
             if (remainingBudget() <= 0) throw new Error('out of time');
-            swap = await claude.switchTo(next.id, { budgetMs: remainingBudget() });
+            await claude.switchTo(next.id, { budgetMs: remainingBudget() });
           } catch {
             return { action: 'none' };
           }
@@ -463,8 +451,7 @@ export const createLimitFailoverRuntime = ({
         const ticket = openTicket(at, {
           sessionID: report.sessionID,
           credentialID: next.id,
-          swappedFromCredentialID: swap?.previousCredentialId ?? null,
-          writtenFingerprint: swap?.writtenFingerprint ?? null,
+          movedLogin: claude !== null,
           announcement: {
             kind: 'account',
             sessionId: report.sessionID,
@@ -504,7 +491,15 @@ export const createLimitFailoverRuntime = ({
     const ticket = tickets.get(ticketID);
     if (!ticket) return false;
     tickets.delete(ticketID);
-    ticket.release();
+    const holding = leases.has(ticketID);
+    if (ticket.movedLogin && ticket.credentialID && claudeAccounts) {
+      if (applied) claudeAccounts.confirm(ticket.credentialID);
+      else {
+        const putRight = () => claudeAccounts.settle();
+        void (holding ? putRight() : inAccountQueue(putRight)).catch(() => {}).finally(ticket.release);
+      }
+    }
+    if (applied || !ticket.movedLogin) ticket.release();
     if (applied) {
       if (ticket.announcement) {
         const announcement = ticket.announcement.kind === 'account' ? { ...ticket.announcement, borrowed } : ticket.announcement;
@@ -513,17 +508,12 @@ export const createLimitFailoverRuntime = ({
     } else if (ticket.credentialID && switchedAt.get(ticket.credentialID) === ticket.openedAt) {
       switchedAt.delete(ticket.credentialID);
       settledAt.delete(`${ticket.sessionID}:${ticket.credentialID}`);
-      if (ticket.swappedFromCredentialID) {
-        claudeAccounts
-          ?.switchTo(ticket.swappedFromCredentialID, { budgetMs: CLAUDE_SWAP_BUDGET_MS, onlyIfLiveFingerprint: ticket.writtenFingerprint })
-          .catch(() => {});
-      }
     }
     return true;
   };
 
-  const decide = (report: LimitReport) => inAccountQueue(
-    () => decideNow(report),
+  const decide = (report: LimitReport, gone: () => boolean = () => false) => inAccountQueue<LimitFailoverDecision>(
+    async () => (gone() ? { action: 'none' } : decideNow(report)),
     (decision) => ('ticket' in decision ? leases.get(decision.ticket) : undefined),
   );
 
@@ -540,7 +530,7 @@ export const createLimitFailoverRuntime = ({
       if (!authorizeRequest(req)) return res.status(401).json({ error: 'Unauthorized' });
       const report = reportSchema.safeParse(req.body);
       if (!report.success) return res.status(400).json({ error: 'Invalid limit report' });
-      const decision = await decide(report.data);
+      const decision = await decide(report.data, () => res.destroyed);
       if (res.destroyed) {
         if ('ticket' in decision) settle(decision.ticket, false);
         return;
@@ -555,5 +545,5 @@ export const createLimitFailoverRuntime = ({
     });
   };
 
-  return { pluginDirectory, materializePlugin, decide, settle, withAccountWrite, noteAccountSwitch, registerRoutes };
+  return { pluginDirectory, materializePlugin, decide, settle, withAccountWrite, noteAccountSwitch, switchClaudeAccount: claudeAccounts?.switchInQueue, registerRoutes };
 };

@@ -65,15 +65,14 @@ import {
   adoptClaudeLogin,
   CLAUDE_AGENT_PROVIDER_ID,
   countSavedClaudeLogins,
-  fetchClaudeAccounts,
   findAdoptTarget,
   hasUnsavedLiveLogin,
   isOverUsageThreshold,
-  replaceLiveClaudeLogin,
   saveLiveClaudeLoginAsNewAccount,
   useClaudeAccounts,
   type ClaudeRowsInfo,
 } from './claudeAccounts';
+import { explainClaudeActivateFailure, replaceUnsavedClaudeLogin } from './claudeSwitchOutcome';
 import { ClaudeUnsavedLoginDialog } from './ClaudeUnsavedLoginDialog';
 import { ClaudeUsageGuardSettings } from './ClaudeUsageGuardSettings';
 import { isVSCodeRuntime } from '@/lib/desktop';
@@ -443,12 +442,9 @@ export const ProvidersPage: React.FC = () => {
   // login's account unknown): the refusal carries no body here, so the state says it.
   const recoverClaudeActivateFailure = async (account: CredentialConnection) => {
     if (selectedProviderId !== CLAUDE_AGENT_PROVIDER_ID || !claudeLocal) return false;
-    try {
-      if (!hasUnsavedLiveLogin(await fetchClaudeAccounts())) return false;
-    } catch {
-      return false;
-    }
-    setUnsavedPrompt(account);
+    const reason = await explainClaudeActivateFailure(t);
+    if (!reason) return false;
+    if (reason === 'unsaved-login') setUnsavedPrompt(account);
     refreshClaude();
     return true;
   };
@@ -519,15 +515,15 @@ export const ProvidersPage: React.FC = () => {
       if (!(await saveLiveClaudeLogin())) return;
     } else {
       setClaudeBusy(true);
-      try {
-        await replaceLiveClaudeLogin(account.id);
-      } catch (error) {
-        console.error('Failed to replace the live Claude login:', error);
-        toast.error(t('settings.providers.accounts.toast.switchFailed'));
-        setClaudeBusy(false);
+      const outcome = await replaceUnsavedClaudeLogin(account, t);
+      setClaudeBusy(false);
+      if (outcome !== 'still-to-activate') {
+        refreshClaude();
+        if (outcome === 'failed') return;
+        setUnsavedPrompt(null);
+        refreshIntegrations();
         return;
       }
-      setClaudeBusy(false);
     }
     setUnsavedPrompt(null);
     await activateAccount(account);

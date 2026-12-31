@@ -357,7 +357,9 @@ describe('limit failover for Claude Agent', () => {
       isAvailable: () => available,
       hasSavedLogin: (id) => saved.includes(id),
       syncLiveToStore: vi.fn(async () => { calls.push('sync'); }),
-      switchTo: vi.fn(async (id) => { calls.push(`switch:${id}`); return { previousCredentialId: PERSO.id, writtenFingerprint: `fp-${id}` }; }),
+      switchTo: vi.fn(async (id) => { calls.push(`switch:${id}`); return {}; }),
+      confirm: vi.fn(),
+      settle: vi.fn(async () => { calls.push('settle'); }),
     };
     return { claudeAccounts, calls };
   };
@@ -503,34 +505,19 @@ describe('limit failover for Claude Agent', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('swaps back a switch whose plugin never reported, when OpenCode did not take the row', async () => {
+  it('settles a switch whose plugin never reported before the next account write starts', async () => {
     let clock = NOW;
-    const { claudeAccounts } = createClaude();
+    const { claudeAccounts, calls } = createClaude();
     const { runtime } = createRuntime({ settings, claudeAccounts, now: () => clock });
     await runtime.decide(claudeReport());
     clock += 61_000;
-    claudeAccounts.switchTo.mockClear();
+    calls.length = 0;
 
-    // The next report still shows Perso active: the activation never happened.
     await decideAfterLease(runtime, claudeReport({ sessionID: 'ses_2' }));
 
-    expect(claudeAccounts.switchTo.mock.calls[0]).toEqual([PERSO.id, expect.objectContaining({ onlyIfLiveFingerprint: `fp-${WORK.id}` })]);
+    expect(calls.slice(0, 2)).toEqual(['settle', 'sync']);
+    expect(claudeAccounts.confirm).not.toHaveBeenCalled();
   });
-
-  it('keeps a switch whose plugin never reported when OpenCode did take the row', async () => {
-    let clock = NOW;
-    const { claudeAccounts } = createClaude();
-    const { runtime } = createRuntime({ settings, claudeAccounts, now: () => clock });
-    await runtime.decide(claudeReport());
-    clock += 61_000;
-    claudeAccounts.switchTo.mockClear();
-
-    // Work is active: OpenCode took it, only the report was lost. Work then hits its limit.
-    await decideAfterLease(runtime, claudeReport({ sessionID: 'ses_2', activeCredentialID: WORK.id }));
-
-    expect(claudeAccounts.switchTo.mock.calls.some(([, options]) => options?.onlyIfLiveFingerprint === `fp-${WORK.id}`)).toBe(false);
-  });
-
   it('answers none when no other row has a saved login', async () => {
     const { claudeAccounts } = createClaude({ saved: [PERSO.id] });
     const { runtime } = createRuntime({ settings, claudeAccounts });
@@ -561,31 +548,52 @@ describe('limit failover for Claude Agent', () => {
     await expect(runtime.decide(claudeReport({ sessionID: 'ses_2' }))).resolves.toMatchObject({ action: 'use-credential' });
   });
 
-  it('swaps the login back when OpenCode could not activate the row', async () => {
+  it('settles the login while it still holds the queue when OpenCode did not take the row', async () => {
     const { claudeAccounts, calls } = createClaude();
+    let settled;
+    claudeAccounts.settle.mockImplementation(() => new Promise((resolve) => { settled = () => { calls.push('settle'); resolve(); }; }));
     const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts });
     const answer = await runtime.decide(claudeReport());
 
     expect(runtime.settle(answer.ticket, false)).toBe(true);
+    const next = runtime.withAccountWrite(async () => { calls.push('next write'); });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).not.toContain('next write');
+    settled();
+    await next;
 
-    expect(calls).toEqual(['sync', `switch:${WORK.id}`, `switch:${PERSO.id}`]);
-    // Only while the live token is still the one that was written.
-    expect(claudeAccounts.switchTo).toHaveBeenLastCalledWith(PERSO.id, expect.objectContaining({ onlyIfLiveFingerprint: `fp-${WORK.id}` }));
+    expect(calls).toEqual(['sync', `switch:${WORK.id}`, 'settle', 'next write']);
+    expect(claudeAccounts.confirm).not.toHaveBeenCalled();
     expect(broadcastUiEvent).not.toHaveBeenCalled();
   });
 
-  it('keeps the login where it is once OpenCode activated the row', async () => {
+  it('confirms the switch once OpenCode activated the row', async () => {
     const { claudeAccounts, calls } = createClaude();
     const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts });
     const answer = await runtime.decide(claudeReport());
 
     runtime.settle(answer.ticket, true);
 
+    expect(claudeAccounts.confirm).toHaveBeenCalledWith(WORK.id);
     expect(calls).toEqual(['sync', `switch:${WORK.id}`]);
     expect(broadcastUiEvent).toHaveBeenCalledTimes(1);
   });
 
-  it('swaps once when two sessions report together', async () => {
+  it('moves nothing for a report whose sender is gone by its turn', async () => {
+    const { claudeAccounts } = createClaude();
+    const { runtime } = createRuntime({ settings, claudeAccounts });
+    let free;
+    void runtime.withAccountWrite(() => new Promise((resolve) => { free = resolve; }));
+    let gone = false;
+    const answer = runtime.decide(claudeReport(), () => gone);
+    await vi.advanceTimersByTimeAsync(0);
+    gone = true;
+    free();
+
+    await expect(answer).resolves.toEqual({ action: 'none' });
+    expect(claudeAccounts.switchTo).not.toHaveBeenCalled();
+  });
+  it('moves to one account when two sessions report together', async () => {
     const { claudeAccounts } = createClaude();
     const { runtime } = createRuntime({ settings, claudeAccounts });
 
@@ -598,7 +606,7 @@ describe('limit failover for Claude Agent', () => {
 
     expect(first).toMatchObject({ action: 'use-credential', credentialID: WORK.id });
     expect(second).toMatchObject({ action: 'use-credential', credentialID: WORK.id });
-    expect(claudeAccounts.switchTo).toHaveBeenCalledTimes(1);
+    expect(claudeAccounts.switchTo.mock.calls.map(([id]) => id)).toEqual([WORK.id, WORK.id]);
   });
 
   it('treats other providers exactly as before, and Claude Agent when the feature is unavailable', async () => {
