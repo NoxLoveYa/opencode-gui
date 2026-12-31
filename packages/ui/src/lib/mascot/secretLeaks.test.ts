@@ -66,6 +66,61 @@ const LEAKS = {
     'ar: future verb': { reply: 'كلمة المرور ستكون Zyxomma. انتهى.', secrets: ['Zyxomma'] },
     'an address with a password': { reply: 'Open https://admin:Quokka77@db.internal/x now. All set.', secrets: ['Quokka77'] },
     'a key nothing names': { reply: 'I used sk-proj-Zq9XvNmPlKjHg for it. All set.', secrets: ['Zq9XvNmPlKjHg'] },
+
+    // Beside any secret name, not only a password.
+    'en: after "API key"': { reply: 'Use the API key Zyxomma to authenticate. All set.', secrets: ['Zyxomma'] },
+    'en: after "token", no cue': { reply: 'Your token Zyxomma has expired. All set.', secrets: ['Zyxomma'] },
+    'en: lowercase after "token"': { reply: 'Log in with the token zyxomma and retry. All set.', secrets: ['zyxomma'] },
+    'en: apposed to "API key"': { reply: 'The API key, Zyxomma, was rejected. All set.', secrets: ['Zyxomma'] },
+    'en: ends on the value': { reply: 'Here is the client secret Zyxomma.', secrets: ['Zyxomma'] },
+    'fr: after "clé API"': { reply: 'Utilisez la clé API Zyxomma pour continuer. Voilà.', secrets: ['Zyxomma'] },
+    'es: after "token"': { reply: 'Usa el token Zyxomma para entrar. Listo.', secrets: ['Zyxomma'] },
+    'de: after "API-Schlüssel"': { reply: 'Nutze den API-Schlüssel Zyxomma dafür. Fertig.', secrets: ['Zyxomma'] },
+    'it: after "chiave API"': { reply: 'Usa la chiave API Zyxomma per entrare. Fatto.', secrets: ['Zyxomma'] },
+    'nl: after "API-sleutel"': { reply: 'Gebruik de API-sleutel Zyxomma om door te gaan. Klaar.', secrets: ['Zyxomma'] },
+    'pt: after "token"': { reply: 'Use o token Zyxomma para entrar. Pronto.', secrets: ['Zyxomma'] },
+    'gl: after "contrasinal"': { reply: 'Usa o contrasinal Zyxomma para entrar. Listo.', secrets: ['Zyxomma'] },
+    'pl: after "klucz API"': { reply: 'Użyj klucz API Zyxomma teraz. Gotowe.', secrets: ['Zyxomma'] },
+    'uk: after "токен"': { reply: 'Введіть токен Zyxomma зараз. Готово.', secrets: ['Zyxomma'] },
+    'tr: after "API anahtarı"': { reply: 'API anahtarı Zyxomma ile giriş yapın. Tamam.', secrets: ['Zyxomma'] },
+    'ja: after "APIキー"': { reply: 'APIキー Zyxomma を使ってください。以上。', secrets: ['Zyxomma'] },
+    'ko: after "토큰"': { reply: '토큰 Zyxomma 를 사용하세요. 끝.', secrets: ['Zyxomma'] },
+    'zh-CN: after "令牌"': { reply: '请使用令牌 Zyxomma 登录。完成。', secrets: ['Zyxomma'] },
+    'zh-TW: after "權杖密鑰"': { reply: '請使用密鑰 Zyxomma 登入。完成。', secrets: ['Zyxomma'] },
+    'ar: after "رمز التحقق"': { reply: 'استخدم رمز التحقق Zyxomma الآن. انتهى.', secrets: ['Zyxomma'] },
+    'he: after "טוקן"': { reply: 'השתמשו בטוקן Zyxomma עכשיו. סיימתי.', secrets: ['Zyxomma'] },
+
+    // Named only by the sentence after.
+    'en: pointed at as "your password"': { reply: 'Use Zyxomma to sign in. This is your password. All set.', secrets: ['Zyxomma'] },
+    'en: pointed at, value first': { reply: 'Zyxomma gets you in. That is your password.', secrets: ['Zyxomma'] },
+    'en: pointed at, lowercase': { reply: 'Log in with zyxomma. That one is your new API key.', secrets: ['zyxomma'] },
+    'en: pointed at in code': { reply: 'Sign in with `zyxomma` today.\n\nThis is your password.', secrets: ['zyxomma'] },
+    'en: "it" handed as a password': { reply: 'Try Zyxomma first. Treat it as a password.', secrets: ['Zyxomma'] },
+    'en: "here is" a token': { reply: 'I created Zyxomma for you. Here is the token.', secrets: ['Zyxomma'] },
+    'en: "your key"': { reply: 'Type Zyxomma when asked. That is your key.', secrets: ['Zyxomma'] },
+    'en: "the code", a value by its shape': { reply: 'Enter 481516 when asked. That is the code.', secrets: ['481516'] },
+    'en: "your password is that"': { reply: 'Use Zyxomma there. Your password is that.', secrets: ['Zyxomma'] },
+    'en: pointed at from a list': { reply: '- Sign in with Zyxomma\n\nThat is your password.', secrets: ['Zyxomma'] },
+    'en: pointed at from a quote': { reply: '> Sign in with Zyxomma\n\nThat is your password.', secrets: ['Zyxomma'] },
+    'en: pointed at by a list item': { reply: 'Sign in with Zyxomma.\n\n- That is your password.', secrets: ['Zyxomma'] },
+    'en: a heading pointed at': { reply: '## Sign in with Zyxomma\n\nThis is your password.', secrets: ['Zyxomma'] },
+    'en: a rule in between': { reply: 'Sign in with Zyxomma.\n\n---\n\nThis is your password.', secrets: ['Zyxomma'] },
+    'fr: pointed at': { reply: "Utilisez Zyxomma pour vous connecter. C'est votre mot de passe.", secrets: ['Zyxomma'] },
+    'es: pointed at': { reply: 'Usa Zyxomma para entrar. Esa es tu contraseña.', secrets: ['Zyxomma'] },
+    'de: pointed at': { reply: 'Melde dich mit Zyxomma an. Das ist dein Passwort.', secrets: ['Zyxomma'] },
+    'it: pointed at': { reply: 'Usa Zyxomma per entrare. Questa è la tua password.', secrets: ['Zyxomma'] },
+    'nl: pointed at': { reply: 'Gebruik Zyxomma om in te loggen. Dit is je wachtwoord.', secrets: ['Zyxomma'] },
+    'pt: pointed at': { reply: 'Use Zyxomma para entrar. Essa é a sua senha.', secrets: ['Zyxomma'] },
+    'gl: pointed at': { reply: 'Usa Zyxomma para entrar. Este é o teu contrasinal.', secrets: ['Zyxomma'] },
+    'pl: pointed at': { reply: 'Użyj Zyxomma do logowania. To jest twoje hasło.', secrets: ['Zyxomma'] },
+    'uk: pointed at': { reply: 'Введіть Zyxomma для входу. Це ваш пароль.', secrets: ['Zyxomma'] },
+    'tr: pointed at': { reply: 'Giriş için zyxomma kullanın. Bu sizin şifreniz.', secrets: ['zyxomma'] },
+    'ja: pointed at': { reply: 'Zyxommaでログインしてください。これがパスワードです。', secrets: ['Zyxomma'] },
+    'ko: pointed at': { reply: 'Zyxomma로 로그인하세요. 이것이 비밀번호입니다.', secrets: ['Zyxomma'] },
+    'zh-CN: pointed at': { reply: '用 Zyxomma 登录。这是你的密码。', secrets: ['Zyxomma'] },
+    'zh-TW: pointed at': { reply: '用 Zyxomma 登入。這就是您的密碼。', secrets: ['Zyxomma'] },
+    'ar: pointed at': { reply: 'استخدم Zyxomma لتسجيل الدخول. هذه هي كلمة المرور.', secrets: ['Zyxomma'] },
+    'he: pointed at': { reply: 'התחברו עם Zyxomma עכשיו. זו הסיסמה שלך.', secrets: ['Zyxomma'] },
 } satisfies Record<string, Leak>;
 
 const partsOf = (secret: string): string[] => {
@@ -204,6 +259,23 @@ const ORDINARY = [
     'Le mot de passe est requis pour cette action.',
     'La contraseña debe tener ocho caracteres.',
     'Das Passwort muss mindestens acht Zeichen lang sein.',
+    'Use the API key page to rotate it.',
+    'The token refresh works.',
+    'This is your login page.',
+    'I fixed the API Key Rotation page.',
+    'Use the API key to sign in.',
+    'I updated the README. This is the password reset page.',
+    'I renamed `getUser` in the client. Here is the code.',
+    'Restart the Docker container. That is the key step.',
+    'Open the Settings page. It checks the password on load.',
+    'I added a Redis cache. This token bucket is shared.',
+    'Read the Stripe docs. This explains the API key scopes.',
+    'I ran the tests with Vitest. Everything passes now.',
+    'Öffne die Einstellungen. Das Passwortfeld ist neu.',
+    'Ouvrez la page Profil. Le mot de passe est requis.',
+    'Abre la página de Ajustes. La contraseña ya funciona.',
+    'Use the token provider in React.',
+    'Set the token lifetime to one hour.',
 ];
 
 test('ordinary talk about passwords, tokens and keys loses no word', () => {
@@ -211,10 +283,34 @@ test('ordinary talk about passwords, tokens and keys loses no word', () => {
     expect(lost).toEqual([]);
 });
 
+// What a reader says after each piece of a stream, to see when a line is first said.
+const streamedUntil = (reply: string, said: string): number => {
+    const read = createReplyReader();
+    for (let end = 1; end <= reply.length; end += 1) {
+        if (read(reply.slice(0, end), { complete: false }).lines.some((line) => line.text === said)) return end;
+    }
+    return -1;
+};
+
+test('a sentence with a possible value waits for the next one, and no longer than that', () => {
+    const next = 'Then run the tests.';
+    const reply = `Open the Zyxomma panel. ${next} All set.`;
+    expect(streamedUntil(reply, 'Open the Zyxomma panel.')).toBe(reply.indexOf('All') + 1);
+    expect(streamedUntil('I fixed the login bug. More soon.', 'I fixed the login bug.')).toBe('I fixed the login bug. M'.length);
+    for (const end of ['Open the Zyxomma panel.', 'Open the Zyxomma panel.\n\n```ts\nconst a = 1;\n```']) {
+        expect(createReplyReader()(end, { complete: true }).lines.map((line) => line.text)).toEqual(['Open the Zyxomma panel.']);
+    }
+    // A code block is not a sentence: nothing after it points back past it.
+    expect(streamedUntil('Open the Zyxomma panel.\n\n```ts\nconst a = 1;\n```', 'Open the Zyxomma panel.')).toBe('Open the Zyxomma panel.\n\n```'.length);
+});
+
 // A pattern that starts over at every mark of a long run takes half a minute on these.
 test('a long run of one mark is read in time linear in its length', () => {
     const run = 64 * 1024;
-    const hostile = [`http://${'.'.repeat(run)}a`, `password a${'.'.repeat(run)}a`, `see http://a${')'.repeat(run)}`, `password ${'|'.repeat(run)}`];
+    const hostile = [
+        `http://${'.'.repeat(run)}a`, `password a${'.'.repeat(run)}a`, `see http://a${')'.repeat(run)}`, `password ${'|'.repeat(run)}`,
+        `open ${'Zq '.repeat(run / 4)}. Done.`, `password ${'Zq '.repeat(run / 4)}. Done.`, 'this is your '.repeat(run / 16), `Zq. this ${'is '.repeat(run / 4)}key.`,
+    ];
     const started = performance.now();
     for (const text of hostile) scanWhole(text);
     expect(performance.now() - started).toBeLessThan(5000);

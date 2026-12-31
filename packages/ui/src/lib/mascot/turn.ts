@@ -53,7 +53,8 @@ export const latestText = ({ records }: Turn, published?: VoicePublications): Tu
             partId: texts[0].id,
             text: texts.map((part) => part.text).join('\n\n'),
             work: info.finish === 'tool-calls' || parts.slice(end + 1).some((part) => part.type === 'tool'),
-            complete: info.time.completed !== undefined || texts.at(-1)?.time?.end !== undefined,
+            // A tool call after the text ends it, and what she holds back for a next sentence is said at once.
+            complete: info.time.completed !== undefined || texts.at(-1)?.time?.end !== undefined || parts.slice(end + 1).some((part) => part.type === 'tool'),
             cardOnly: isLeadProjection(info) && published?.[info.id] !== true,
         };
     }

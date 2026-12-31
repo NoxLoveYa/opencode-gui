@@ -1,7 +1,8 @@
+import { namableValues, pointingOf, type Pointing } from './secretPointers';
 import {
-    ABOUT_PASSWORD, ABOUT_SECRET, ADVERB, AFTER_PREDICATE, CHANGED_PART, CHANGES, DETERMINER, FILLER, GIVES_IT, KEY_OWNER, LINKERS,
-    PASSWORD_NAME, PLACE, PLACE_NOUN, PLAIN_ANSWER, POLISH_NAME, PREDICATE, PROBLEM_NOUN, PURPOSE, REFERS_BACK, SECRET_NAMES, SECRET_PART, SPANISH_NAME,
-    STAND_IN, TECH_WORD, TURKISH_NAME, TYPING_CUE, USER_NAMED, VALUE_FOLLOWS, VERB_FORM, VERB_PART, WIDE_PREDICATE,
+    ABOUT_PASSWORD, ABOUT_SECRET, ADVERB, AFTER_PREDICATE, BEFORE_A_VERB, CHANGED_PART, CHANGES, DETERMINER, FILLER, GIVES_IT, HEAD_NOUN, KEY_OWNER, LINKERS,
+    ORDINARY_AFTER_NAME, PASSWORD_NAME, PLACE, PLACE_NOUN, PLAIN_ANSWER, POLISH_NAME, PREDICATE, PROBLEM_NOUN, PURPOSE, REFERS_BACK, SECRET_NAMES, SECRET_PART,
+    SPANISH_NAME, STAND_IN, TECH_WORD, TURKISH_NAME, TYPING_CUE, USER_NAMED, VALUE_FOLLOWS, VERB_FORM, VERB_PART, WIDE_PREDICATE,
 } from './secretWords';
 
 const HIDDEN = '\uE000';
@@ -29,6 +30,9 @@ interface Reading {
     quoted: Range[];
     expects: boolean;
     named: boolean;
+    values: Range[];
+    shaped: Range[];
+    points: Pointing;
 }
 
 export type ScanMemo = Map<string, Reading>;
@@ -366,7 +370,12 @@ const besideName = (text: string, name: Name, end: number): Range[] => {
     }
     const otherScript = Array.from(name.word).some((letter) => (letter.codePointAt(0) ?? 0) > 0x24f) || TURKISH_NAME.test(name.word);
     if (otherScript && AFTER_NAME_LATIN.test(rest) && LATIN_VALUE.test(rest)) return [[name.end, end]];
-    if (!otherScript) return [];
+    if (!otherScript) {
+        if (!next || !LETTER.test(value) || standsForNothing(value) || ABOUT_PASSWORD.test(value) || ORDINARY_AFTER_NAME.test(value) || HEAD_NOUN.test(value)) return [];
+        if (!(CAPITAL.test(value) || alone || TYPING_CUE.test(before) || BEFORE_A_VERB.test(rest))) return [];
+        const start = name.end + next[0].length - next[1].length;
+        return [[start, start + value.length]];
+    }
     const subject = /([A-Za-z0-9!@#$%^&*._-]+)\s*(?:\u304c|\u306f|\u662f)\s*$/.exec(text.slice(Math.max(0, name.start - 80), name.start));
     if (!subject) return [];
     const start = Math.max(0, name.start - 80) + subject.index;
@@ -377,6 +386,7 @@ const POINTED = [
     /(?<!\p{L})(?:use|using|try|enter|type|paste)\s+([^\s,;:()"'`]+)(?=\s*(?:$|[.,;!?)]|\s(?:instead|to|as|for|and|or|when|until|if|now|from)(?!\p{L})))/giu,
     /(?<!\p{L})(?:used?|using|set|chose|choose|picked|entered|typed)\s+([^\s,;:()"'`]+)\s+(?:as|for)(?!\p{L})/giu,
 ];
+const CAPITAL = /^\p{Lu}/u;
 const APPOSED = /^\s*,\s*([^\s,;:()"'`.!?]+)\s*(?:,|[.!?]*\s*$)/u;
 const ASIDE_WORD = /[(\uff08]\s*([^\s()\uff08\uff09"'`]+)\s*[)\uff09]/gu;
 const BEFORE_VERB = /^\s+([^\s,;:()"'`]+)\s+(?:has|is|was|will|should|does|did|expired|expires|still|no longer)(?!\p{L})/iu;
@@ -387,10 +397,11 @@ const pointed = (text: string, names: readonly Name[]): Range[] => {
         for (const match of text.matchAll(pattern)) found.push({ value: match[1], at: match.index + match[0].indexOf(match[1]) });
     }
     for (const name of names) {
-        if (!PASSWORD_NAME.test(name.word)) continue;
         const rest = text.slice(name.end);
-        const match = APPOSED.exec(rest) ?? BEFORE_VERB.exec(rest);
-        if (match) found.push({ value: match[1], at: name.end + match[0].indexOf(match[1]) });
+        const password = PASSWORD_NAME.test(name.word);
+        const match = APPOSED.exec(rest) ?? (password ? BEFORE_VERB.exec(rest) : null);
+        // "the token, cache, and logs" is a list: beside other names only a capitalised word is a value.
+        if (match && (password || CAPITAL.test(match[1]))) found.push({ value: match[1], at: name.end + match[0].indexOf(match[1]) });
     }
     return found.flatMap(({ value, at }): Range[] => {
         const bare = trimEndOf(value, STOPS);
@@ -452,7 +463,8 @@ const readSentence = (text: string, quoted: readonly Range[], afterNamed: boolea
         soft.push([clean.indexOf(lone[1]), clean.indexOf(lone[1]) + lone[1].length]);
     }
     if (names.length > 0 && !expects && !valued && onlyFiller(withoutNames(clean, names))) expects = true;
-    return { hidden, quoted: soft, expects, named: names.length > 0 };
+    const shaped = looksGenerated(clean);
+    return { hidden, quoted: soft, expects, named: names.length > 0, values: namableValues(clean, names), shaped, points: pointingOf(clean, names) };
 };
 
 const covered = (text: string, ranges: Range[]): string => {
@@ -487,15 +499,40 @@ const hasTable = (text: string): boolean => {
 interface Scan {
     sentences: string[];
     state: ScanState;
+    held: boolean;
 }
 
 interface ScanOptions {
     sealed: boolean;
     memo?: ScanMemo;
+    // What the sentence after this block points at, or null while it is still being written. Asked only when it matters.
+    follows?: () => Pointing | null;
 }
 
-export const scanBlock = (state: ScanState, block: string, { sealed, memo }: ScanOptions): Scan => {
-    const text = block.replace(INVISIBLE, '').replace(BLANK_RUN, (run) => (run.includes('\n') ? '\n' : ' '));
+const normalized = (block: string): string => block.replace(INVISIBLE, '').replace(BLANK_RUN, (run) => (run.includes('\n') ? '\n' : ' '));
+
+const pointingFrom = (sentence: string): Pointing => pointingOf(sentence, namesIn(sentence));
+
+export const openingPointing = (block: string, sealed: boolean): Pointing | null => {
+    const text = normalized(block);
+    const [first] = split(text, null, !sealed).sentences;
+    if (!first || !(sealed || first.complete)) return sealed ? 0 : null;
+    return pointingFrom(text.slice(first.start, first.end));
+};
+
+// The ranges that no hidden one covers, in one pass over both.
+const uncovered = (ranges: readonly Range[], hidden: readonly Range[]): Range[] => {
+    const covers = [...hidden].sort((left, right) => left[0] - right[0]);
+    let next = 0;
+    let reach = 0;
+    return [...ranges].sort((left, right) => left[0] - right[0]).filter(([from, to]) => {
+        for (; next < covers.length && covers[next][0] <= from; next += 1) reach = Math.max(reach, covers[next][1]);
+        return reach < to;
+    });
+};
+
+export const scanBlock = (state: ScanState, block: string, { sealed, memo, follows }: ScanOptions): Scan => {
+    const text = normalized(block);
     const named = namesIn(text).length > 0;
     const { sentences, open } = split(text, state.quote, !sealed || named);
     const table = named && hasTable(text);
@@ -504,6 +541,7 @@ export const scanBlock = (state: ScanState, block: string, { sealed, memo }: Sca
     let expects = false;
     let afterNamed = state.named;
     let asked = false;
+    let held = false;
     for (const [at, sentence] of sentences.entries()) {
         const complete = sealed || sentence.complete;
         if (!sealed && !complete) break;
@@ -519,6 +557,18 @@ export const scanBlock = (state: ScanState, block: string, { sealed, memo }: Sca
         if (at === 0 && state.quote) hidden.push(...sentence.quoted.slice(0, 1));
         if (sealed && open && at === sentences.length - 1) hidden.push([sentence.quoted.at(-1)?.[0] ?? 0, own.length]);
         if (!sealed && !named && !whole && reading.quoted.length > 0) break;
+        const atRisk = whole ? [] : uncovered([...reading.values, ...reading.quoted], hidden);
+        if (atRisk.length > 0) {
+            const next = sentences[at + 1];
+            const points = next && (sealed || next.complete) ? pointingFrom(text.slice(next.start, next.end))
+                : !sealed ? null : follows ? follows() : 0;
+            if (points === null) {
+                held = true;
+                break;
+            }
+            if (points === 2) hidden.push(...atRisk);
+            else if (points === 1) hidden.push(...reading.shaped);
+        }
         const out = oneLine(covered(own, hidden));
         if (LETTER.test(out)) said.push(out);
         expects = reading.expects;
@@ -528,6 +578,7 @@ export const scanBlock = (state: ScanState, block: string, { sealed, memo }: Sca
     return {
         sentences: said,
         state: { expects: sentences.length > 0 ? expects : state.expects, quote: open?.mark ?? null, named },
+        held,
     };
 };
 
