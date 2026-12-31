@@ -824,4 +824,33 @@ describe('a Claude folder of its own, set in OpenCode', () => {
     expect(await runtime.getState()).toMatchObject({ ownFolder: 'some' });
     expect(await runtime.failover.usesOwnFolder('ses_1', 'opus', 3_000)).toBe(true);
   });
+
+  it('keeps switching when a model goes back to the switched folder, by name or by clearing the setting', async () => {
+    for (const shared of ['~/.claude', null]) {
+      const file = sets(globalFile(), path.join(root, 'elsewhere'));
+      file.info.providers['claude-agent'].models = { opus: { settings: { configDir: shared } } };
+      const { runtime } = withConfig([file]);
+
+      expect(await runtime.getState()).toMatchObject({ ownFolder: 'some' });
+      expect(await runtime.failover.usesOwnFolder('ses_1', 'opus', 3_000)).toBe(false);
+      expect(await runtime.failover.usesOwnFolder('ses_1', 'sonnet', 3_000)).toBe(true);
+      await runtime.switchForUser('crd_b');
+      expect(readLiveToken()).toBe(login('b', 5_000).accessToken);
+    }
+  });
+
+  it('takes a later file that clears the setting at its word', async () => {
+    const { runtime } = withConfig([sets(globalFile(), path.join(root, 'elsewhere')), sets(path.join(homeDir, '.opencode', 'opencode.json'), null)]);
+
+    expect(await runtime.getState()).toMatchObject({ ownFolder: null });
+  });
+
+  it('leaves failover its time when OpenCode does not answer with its settings', async () => {
+    const { runtime, openCode } = withConfig([]);
+    openCode.client.config.get = () => new Promise(() => {});
+
+    expect(await runtime.failover.usesOwnFolder('ses_1', 'opus', 100)).toBe(false);
+    expect(await runtime.failover.switchTo('crd_b', { from: 'crd_a', budgetMs: 1_000 })).toBe('switched');
+    expect(readLiveToken()).toBe(login('b', 5_000).accessToken);
+  });
 });

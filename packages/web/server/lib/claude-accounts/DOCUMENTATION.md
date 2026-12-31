@@ -137,13 +137,15 @@ OpenCode's `settings.configDir` on the `claude-agent` provider or a model runs
 Claude on that folder, whose login no switch here reaches. `claude-folder.ts`
 reads OpenCode's `config.get` with a 3-second deadline and keeps it for 5
 seconds. A read that fails counts as nothing set. A `configDir` that names the
-folder OpenChamber switches anyway does not count; a list counts when any entry
-is another folder.
+folder OpenChamber switches anyway does not count, nor does `null`, which clears
+a lower file's or the provider's; a list counts when any entry is another folder.
+Failover reads it once, for its session, and waits 1 second for it: two reads of
+3 seconds left nothing of its budget for the switch when OpenCode was slow.
 
 | What is set | Read from | What happens |
 | --- | --- | --- |
-| The provider, in a global file | OpenCode's default directory | `ownFolder: 'all'`. Use, Replace, an extension's switch and failover refuse (409 `own-folder`), the usage guard does nothing, no disagreement is reported, and the page says why instead of offering Use. |
-| A model, or a file of the default directory's project | The same | `ownFolder: 'some'`. Switching works, and the page says those keep their own login. |
+| The provider, in a global file, with no model or project file that goes back to the switched folder | OpenCode's default directory | `ownFolder: 'all'`. Use, Replace and an extension's switch refuse (409 `own-folder`), the usage guard switches nothing and looks again each round, no disagreement is reported, and the page says why instead of offering Use. |
+| Only some of them: a model, a file of the default directory's project, or a global provider setting one of those undoes | The same | `ownFolder: 'some'`. Switching works, and the page says those keep their own login. |
 | Anything, for a session that reports a limit | The session's directory | Failover switches no account for it and marks none exhausted; the fallback model still applies. |
 
 Only the default directory is read for the page, since reading another project

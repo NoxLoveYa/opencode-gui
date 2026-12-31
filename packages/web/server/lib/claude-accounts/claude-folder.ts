@@ -9,7 +9,7 @@ const PROVIDER_ID = 'claude-agent';
 const READ_TIMEOUT_MS = 3_000;
 const CACHE_MS = 5_000;
 
-const settingsSchema = z.object({ configDir: z.union([z.string(), z.array(z.string())]).optional() }).optional().catch(undefined);
+const settingsSchema = z.object({ configDir: z.union([z.string(), z.array(z.string())]).nullish() }).optional().catch(undefined);
 const entriesSchema = z.array(z.object({
   path: z.string().optional(),
   info: z.object({
@@ -24,7 +24,7 @@ const entriesSchema = z.array(z.object({
 const sessionSchema = z.object({ location: z.object({ directory: z.string() }) });
 
 type Entry = z.output<typeof entriesSchema>[number];
-type ConfigDir = string | string[] | undefined;
+type ConfigDir = string | string[] | null | undefined;
 
 export interface ClaudeFolderClient {
   config: { get: (input: { location: { directory: string } }, options?: { signal?: AbortSignal }) => Promise<object> };
@@ -44,7 +44,7 @@ export const createClaudeFolderCheck = ({ getClient, getDefaultDirectory, switch
   const cache = new Map<string, { at: number; entries: Entry[] }>();
   const comparable = (folder: string): string => (platform === 'win32' ? path.resolve(folder).toLowerCase() : path.resolve(folder));
 
-  const isOwn = (value: ConfigDir): boolean => (value === undefined ? [] : [value].flat())
+  const isOwn = (value: ConfigDir): boolean => [value ?? []].flat()
     .some((item) => comparable(item.startsWith('~/') ? path.join(homeDir, item.slice(2)) : item) !== comparable(switchedFolder()));
 
   const isProjectFile = (file: string | undefined, directory: string): boolean => {
@@ -85,14 +85,20 @@ export const createClaudeFolderCheck = ({ getClient, getDefaultDirectory, switch
     const directory = await getDefaultDirectory();
     if (!directory) return null;
     const entries = await read(directory, signal);
-    if (isOwn(providerDirOf(entries.filter((entry) => !isProjectFile(entry.path, directory))))) return 'all';
-    return isOwn(providerDirOf(entries)) || [...modelDirsOf(entries).values()].some(isOwn) ? 'some' : null;
+    const own = [
+      providerDirOf(entries.filter((entry) => !isProjectFile(entry.path, directory))),
+      providerDirOf(entries),
+      ...modelDirsOf(entries).values(),
+    ].map(isOwn);
+    if (own.every(Boolean)) return 'all';
+    return own.some(Boolean) ? 'some' : null;
   });
 
   const sessionUsesOwn = (sessionID: string, modelID: string, budgetMs?: number): Promise<boolean> => within(budgetMs, false, async (signal) => {
     const { location } = sessionSchema.parse(await getClient().session.get({ sessionID }, { signal }));
     const entries = await read(location.directory, signal);
-    return isOwn(modelDirsOf(entries).get(modelID) ?? providerDirOf(entries));
+    const models = modelDirsOf(entries);
+    return isOwn(models.has(modelID) ? models.get(modelID) : providerDirOf(entries));
   });
 
   const usesOwnEverywhere = async (budgetMs?: number): Promise<boolean> => await scope(budgetMs) === 'all';

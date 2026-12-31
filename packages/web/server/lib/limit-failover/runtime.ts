@@ -75,6 +75,7 @@ const ROUTE = '/api/openchamber/limit-failover';
 const CLAUDE_PROVIDER_ID = 'claude-agent';
 
 const CLAUDE_SWITCH_BUDGET_MS = 5_000;
+const CLAUDE_FOLDER_BUDGET_MS = 1_000;
 
 const SWITCH_GRACE_MS = 60_000;
 const ACCOUNT_LEASE_MS = 20_000;
@@ -440,7 +441,7 @@ export const createLimitFailoverRuntime = ({
     if (!failure) return { action: 'none' };
 
     forgetOldSettlements(at);
-    const ownFolder = await claudeLoginsFor(report)?.usesOwnFolder?.(report.sessionID, report.modelID, CLAUDE_SWITCH_BUDGET_MS) ?? false;
+    const ownFolder = await claudeLoginsFor(report)?.usesOwnFolder?.(report.sessionID, report.modelID, CLAUDE_FOLDER_BUDGET_MS) ?? false;
     const claude = ownFolder ? null : claudeLoginsFor(report);
     const active = report.activeCredentialID;
     if (active && !ownFolder) {

@@ -29,6 +29,7 @@ export interface AccountChange {
   expectLiveCredentialId?: SwitchOptions['onlyIfLiveCredentialId'];
   cancelled?: AbortSignal | undefined;
   deadline?: number | undefined;
+  folderChecked?: boolean;
 }
 
 const unconfirmed = (message: string) => new ClaudeAccountError('activate-failed', message, { status: 502 });
@@ -91,7 +92,7 @@ export const createAccountSwitch = ({ getServices, readRows, activate, requireAv
   const changeAccount = async (target: string, change: AccountChange = {}): Promise<{ skipped: boolean }> => {
     requireAvailable();
     if (change.cancelled?.aborted) return { skipped: true };
-    await requireSharedFolder(remaining(change.deadline));
+    if (!change.folderChecked) await requireSharedFolder(remaining(change.deadline));
     try {
       return await move(target, change);
     } finally {

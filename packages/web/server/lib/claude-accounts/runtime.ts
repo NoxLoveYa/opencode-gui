@@ -707,9 +707,9 @@ export const createClaudeAccountsRuntime = ({
     now,
     getSettings: readGuardSettings,
     isAvailable: () => unavailableReason() === null,
-    listAccounts: async () => (await folders.usesOwnEverywhere() ? [] : (await readRows({ fresh: true }))
+    listAccounts: async () => (await readRows({ fresh: true }))
       .filter((row) => hasSavedLogin(row.id))
-      .map(({ id, label }) => ({ id, label }))),
+      .map(({ id, label }) => ({ id, label })),
     peekLive: async () => {
       const live = await getServices().peekLive();
       return { credentialId: live.matchedCredentialId, unsaved: live.unsavedLive };
@@ -729,7 +729,7 @@ export const createClaudeAccountsRuntime = ({
     logger,
   });
   const usageScheduler = createUsageScheduler({
-    tick: () => usageGuard.tick(),
+    tick: async () => (await folders.usesOwnEverywhere() ? { polling: true } : usageGuard.tick()),
     onSessionStart: () => { void tellMismatch({ again: true }); },
     now,
     logger,
@@ -757,7 +757,7 @@ export const createClaudeAccountsRuntime = ({
       requireAvailable();
       const deadline = deadlineIn(budgetMs);
       if (from && await activeRowId(budgetMs) !== from) return 'moved';
-      const { skipped } = await changeAccount(credentialId, { deadline, expectLiveCredentialId: from ? [from, null] : undefined });
+      const { skipped } = await changeAccount(credentialId, { deadline, folderChecked: true, expectLiveCredentialId: from ? [from, null] : undefined });
       return skipped ? 'stayed' : 'switched';
     },
     usesOwnFolder: folders.sessionUsesOwn,
