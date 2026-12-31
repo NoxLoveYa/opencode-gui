@@ -734,7 +734,7 @@ last usage the server read ("5h 87% · week 42%"), and a persistent notice appea
 when every account is over its threshold, or when the live account cannot be
 watched (its usage cannot be read, or its login is not saved), and each row says
 how old its numbers are. Use on an account that is over a threshold asks first.
-After any switch (Use, add, remove, a sign-in, and the switches the server makes by itself, announced by `claude-usage-guard` or `limit-failover`) the page reads OpenCode's list and the saved logins again, takes the active Claude row from the server's `activeCredentialId`, and holds back the "OpenCode and this computer disagree" warning for 3 seconds. `useClaudeUsageGuardNotices` toasts the server's `claude-usage-guard` events.
+After any switch (Use, add, remove, a sign-in, the switches the server makes by itself, announced by `claude-usage-guard` or `limit-failover`, and `claude-account-mismatch`) the page reads OpenCode's list and the saved logins again, takes the active Claude row from the server's `activeCredentialId`, and holds back the "OpenCode and this computer disagree" warning for 3 seconds. The active row offers Use while this computer is not signed in with the login saved for it. `useClaudeUsageGuardNotices` toasts the server's `claude-usage-guard` events, and `useClaudeAccountMismatchNotices` (the desktop app and the phone) toasts its `claude-account-mismatch` ones.
 
 ### Policy-blocked MCP servers and skills
 

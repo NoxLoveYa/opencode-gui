@@ -32,9 +32,7 @@ export interface ClaudeAccountsFailover {
   isAvailable: () => boolean;
   hasSavedLogin: (credentialId: string) => boolean;
   syncLiveToStore: (options?: { budgetMs?: number }) => Promise<object | null>;
-  switchTo: (credentialId: string, options?: { budgetMs?: number | undefined }) => Promise<object>;
-  confirm: (credentialId: string) => void;
-  settle: () => Promise<void>;
+  switchTo: (credentialId: string, options?: { from?: string | undefined; budgetMs?: number | undefined }) => Promise<'switched' | 'moved' | 'stayed'>;
   accountQueue?: AccountQueue;
   switchInQueue?: (credentialId: string, options?: { cancelled?: AbortSignal }) => Promise<boolean>;
   isExhausted?: (credentialId: string) => boolean;
@@ -64,7 +62,6 @@ const isStoredModelSelection = (value: unknown): value is string => typeof value
 interface SwitchTicket {
   sessionID: string;
   credentialID: string | null;
-  movedLogin?: boolean;
   announcement: LimitFailoverAnnouncement | null;
   release: () => void;
 }
@@ -76,7 +73,7 @@ const ROUTE = '/api/openchamber/limit-failover';
 
 const CLAUDE_PROVIDER_ID = 'claude-agent';
 
-const CLAUDE_SWAP_BUDGET_MS = 2_500;
+const CLAUDE_SWITCH_BUDGET_MS = 5_000;
 
 const SWITCH_GRACE_MS = 60_000;
 const ACCOUNT_LEASE_MS = 20_000;
@@ -354,11 +351,7 @@ export const createLimitFailoverRuntime = ({
         leases.delete(id);
         resolve();
       };
-      const expire = () => {
-        if (ticket.movedLogin && claudeAccounts) void claudeAccounts.settle().catch(() => {}).finally(release);
-        else release();
-      };
-      const timer = setTimeout(expire, ACCOUNT_LEASE_MS);
+      const timer = setTimeout(release, ACCOUNT_LEASE_MS);
       timer.unref?.();
     });
     leases.set(id, held);
@@ -407,6 +400,39 @@ export const createLimitFailoverRuntime = ({
 
   const claudeLoginsFor = (report: LimitReport) => (report.providerID === CLAUDE_PROVIDER_ID && claudeAccounts?.isAvailable() === true ? claudeAccounts : null);
 
+  const switchClaude = async (
+    claude: ClaudeAccountsFailover,
+    report: LimitReport,
+    next: LimitReport['credentials'][number],
+    at: number,
+  ): Promise<LimitFailoverDecision> => {
+    const budgetMs = CLAUDE_SWITCH_BUDGET_MS - (now() - at);
+    if (budgetMs <= 0) return { action: 'none' };
+    const from = report.activeCredentialID;
+    let outcome: Awaited<ReturnType<ClaudeAccountsFailover['switchTo']>>;
+    try {
+      outcome = await claude.switchTo(next.id, { from, budgetMs });
+    } catch {
+      return { action: 'none' };
+    }
+    if (outcome === 'moved') return { action: 'retry' };
+    if (outcome !== 'switched') return { action: 'none' };
+    settledAt.set(`${report.sessionID}:${next.id}`, at);
+    switchedAt.set(next.id, at);
+    broadcastUiEvent({
+      type: 'openchamber:limit-failover',
+      properties: {
+        kind: 'account',
+        sessionId: report.sessionID,
+        providerId: report.providerID,
+        fromAccount: report.credentials.find((credential) => credential.id === from)?.label ?? null,
+        toAccount: next.label,
+        borrowed: false,
+      },
+    });
+    return { action: 'retry' };
+  };
+
   const decideNow = async (report: LimitReport): Promise<LimitFailoverDecision> => {
     const at = now();
     const failure = classifyLimitFailure(report, at);
@@ -427,31 +453,22 @@ export const createLimitFailoverRuntime = ({
 
     const settings = await Promise.resolve(readSettings()).catch(() => null);
     const switchProviders = Array.isArray(settings?.accountSwitchProviders) ? settings.accountSwitchProviders : [];
-    if (switchProviders.includes(report.providerID)) {
-      const claude = claudeLoginsFor(report);
-      const remainingBudget = () => CLAUDE_SWAP_BUDGET_MS - (now() - at);
-      if (claude) await claude.syncLiveToStore({ budgetMs: Math.max(0, remainingBudget()) });
+    const claude = claudeLoginsFor(report);
+    if (switchProviders.includes(report.providerID) && (claude || report.providerID !== CLAUDE_PROVIDER_ID)) {
+      if (claude) await claude.syncLiveToStore({ budgetMs: Math.max(0, CLAUDE_SWITCH_BUDGET_MS - (now() - at)) });
       const next = nextCredential(report, at, claude ? (candidate) => claude.hasSavedLogin(candidate.id) && !claude.isExhausted?.(candidate.id) : undefined);
       if (next) {
-        if (!claude && switchedAt.has(next.id)) {
+        if (claude) return switchClaude(claude, report, next, at);
+        if (switchedAt.has(next.id)) {
           settledAt.set(`${report.sessionID}:${next.id}`, at);
           const ticket = openTicket(at, { sessionID: report.sessionID, credentialID: null, announcement: null });
           return { action: 'use-credential', credentialID: next.id, resetAt: failure.resetAt, ticket };
-        }
-        if (claude) {
-          try {
-            if (remainingBudget() <= 0) throw new Error('out of time');
-            await claude.switchTo(next.id, { budgetMs: remainingBudget() });
-          } catch {
-            return { action: 'none' };
-          }
         }
         settledAt.set(`${report.sessionID}:${next.id}`, at);
         switchedAt.set(next.id, at);
         const ticket = openTicket(at, {
           sessionID: report.sessionID,
           credentialID: next.id,
-          movedLogin: claude !== null,
           announcement: {
             kind: 'account',
             sessionId: report.sessionID,
@@ -491,15 +508,7 @@ export const createLimitFailoverRuntime = ({
     const ticket = tickets.get(ticketID);
     if (!ticket) return false;
     tickets.delete(ticketID);
-    const holding = leases.has(ticketID);
-    if (ticket.movedLogin && ticket.credentialID && claudeAccounts) {
-      if (applied) claudeAccounts.confirm(ticket.credentialID);
-      else {
-        const putRight = () => claudeAccounts.settle();
-        void (holding ? putRight() : inAccountQueue(putRight)).catch(() => {}).finally(ticket.release);
-      }
-    }
-    if (applied || !ticket.movedLogin) ticket.release();
+    ticket.release();
     if (applied) {
       if (ticket.announcement) {
         const announcement = ticket.announcement.kind === 'account' ? { ...ticket.announcement, borrowed } : ticket.announcement;

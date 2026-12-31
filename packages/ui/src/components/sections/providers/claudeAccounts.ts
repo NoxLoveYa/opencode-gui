@@ -294,6 +294,7 @@ export interface ClaudeRowsInfo {
   now: number;
   /** The active row, when "Save current login" belongs on it (`findAdoptTarget`). */
   adoptTargetId: string | null;
+  mismatchedId: string | null;
   /** False in enterprise mode, where the server refuses sign-in and saving the live login. */
   canSignIn: boolean;
   onSignIn: (account: CredentialConnection) => void;
@@ -311,7 +312,6 @@ export const claudeLoginErrorKey = (code: string, label: string | undefined): I1
     case 'claude-not-found': return 'settings.providers.claude.add.error.notFound';
     case 'login-in-progress': return 'settings.providers.claude.add.error.inProgress';
     case 'row-create-failed':
-    case 'row-not-created':
     case 'opencode-unreachable': return 'settings.providers.claude.add.error.rowFailed';
     case 'enterprise_mode': return 'settings.providers.claude.add.error.enterprise';
     default: return 'settings.providers.claude.add.error.generic';
@@ -323,6 +323,19 @@ export const countSavedClaudeLogins = (
   credentials: readonly Pick<CredentialConnection, 'id'>[],
   accounts: Readonly<Record<string, ClaudeSavedAccount>>,
 ): number => credentials.filter((credential) => credential.id in accounts).length;
+
+const findMismatchedRow = (state: ClaudeAccountsState, activeCredentialId: string | null): string | null => (
+  activeCredentialId !== null
+  && activeCredentialId in state.accounts
+  && state.liveCredentialId !== activeCredentialId
+    ? activeCredentialId
+    : null
+);
+
+export const findRowTargets = (state: ClaudeAccountsState, activeCredentialId: string | null) => ({
+  adoptTargetId: findAdoptTarget(state, activeCredentialId),
+  mismatchedId: findMismatchedRow(state, activeCredentialId),
+});
 
 /**
  * The row the page offers "Save the current login" on: the active one, when

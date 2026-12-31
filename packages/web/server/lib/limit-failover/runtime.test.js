@@ -357,9 +357,7 @@ describe('limit failover for Claude Agent', () => {
       isAvailable: () => available,
       hasSavedLogin: (id) => saved.includes(id),
       syncLiveToStore: vi.fn(async () => { calls.push('sync'); }),
-      switchTo: vi.fn(async (id) => { calls.push(`switch:${id}`); return {}; }),
-      confirm: vi.fn(),
-      settle: vi.fn(async () => { calls.push('settle'); }),
+      switchTo: vi.fn(async (id) => { calls.push(`switch:${id}`); return 'switched'; }),
     };
     return { claudeAccounts, calls };
   };
@@ -399,14 +397,15 @@ describe('limit failover for Claude Agent', () => {
       expect(claudeAccounts.switchTo).not.toHaveBeenCalled();
       // Every session gets that one retry; the same session failing again on Work is a real failure.
       await expect(runtime.decide({ ...inFlight, sessionID: 'ses_2' })).resolves.toEqual({ action: 'retry' });
-      await expect(runtime.decide(inFlight)).resolves.toMatchObject({ action: 'use-credential', credentialID: SPARE.id });
+      await expect(runtime.decide(inFlight)).resolves.toEqual({ action: 'retry' });
+      expect(claudeAccounts.switchTo).toHaveBeenCalledWith(SPARE.id, expect.anything());
       expect(registry.isExhausted(WORK.id)).toBe(true);
     });
 
     it('would have marked it exhausted and moved on, without the guard\'s note (the failure the audit described)', async () => {
       const { registry, claudeAccounts, runtime } = withRegistry();
 
-      await expect(runtime.decide(claudeReport({ activeCredentialID: WORK.id }))).resolves.toMatchObject({ action: 'use-credential' });
+      await expect(runtime.decide(claudeReport({ activeCredentialID: WORK.id }))).resolves.toEqual({ action: 'retry' });
 
       expect(registry.isExhausted(WORK.id)).toBe(true);
       expect(claudeAccounts.switchTo).toHaveBeenCalled();
@@ -417,7 +416,7 @@ describe('limit failover for Claude Agent', () => {
       registry.noteSwitch(WORK.id);
       clock += 61_000;
 
-      await expect(runtime.decide(claudeReport({ activeCredentialID: WORK.id }))).resolves.toMatchObject({ action: 'use-credential' });
+      await expect(runtime.decide(claudeReport({ activeCredentialID: WORK.id }))).resolves.toEqual({ action: 'retry' });
       expect(registry.isExhausted(WORK.id)).toBe(true);
     });
 
@@ -425,7 +424,7 @@ describe('limit failover for Claude Agent', () => {
       const { registry, claudeAccounts, runtime } = withRegistry();
       registry.markExhausted(WORK.id, NOW + 3_600_000);
 
-      await expect(runtime.decide(claudeReport())).resolves.toMatchObject({ action: 'use-credential', credentialID: SPARE.id });
+      await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'retry' });
 
       expect(registry.isExhausted(PERSO.id)).toBe(true);
       expect(claudeAccounts.switchTo).toHaveBeenCalledWith(SPARE.id, expect.anything());
@@ -454,11 +453,11 @@ describe('limit failover for Claude Agent', () => {
     const { claudeAccounts } = createClaude({ saved: [PERSO.id, SPARE.id] });
     const { runtime } = createRuntime({ settings, claudeAccounts });
 
-    await expect(runtime.decide(claudeReport())).resolves.toMatchObject({ action: 'use-credential', credentialID: SPARE.id });
-    expect(claudeAccounts.switchTo).toHaveBeenCalledWith(SPARE.id, expect.objectContaining({ budgetMs: expect.any(Number) }));
+    await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'retry' });
+    expect(claudeAccounts.switchTo).toHaveBeenCalledWith(SPARE.id, { from: PERSO.id, budgetMs: expect.any(Number) });
   });
 
-  it('gives the whole swap, sync included, about 2.5 seconds, far below the 10 the plugin waits', async () => {
+  it('gives the whole switch, sync included, 5 seconds, below the 10 the plugin waits', async () => {
     let clock = NOW;
     const { claudeAccounts } = createClaude();
     // Each step of the swap costs time.
@@ -469,15 +468,14 @@ describe('limit failover for Claude Agent', () => {
 
     const syncBudget = claudeAccounts.syncLiveToStore.mock.calls[0][0].budgetMs;
     const switchBudget = claudeAccounts.switchTo.mock.calls[0][1].budgetMs;
-    expect(syncBudget).toBeLessThanOrEqual(2_500);
+    expect(syncBudget).toBeLessThanOrEqual(5_000);
     expect(switchBudget).toBe(syncBudget - 800);
-    expect(switchBudget).toBeLessThan(10_000);
   });
 
   it('answers none without swapping when the sync used the budget up', async () => {
     let clock = NOW;
     const { claudeAccounts } = createClaude();
-    claudeAccounts.syncLiveToStore.mockImplementation(async () => { clock += 3_000; });
+    claudeAccounts.syncLiveToStore.mockImplementation(async () => { clock += 6_000; });
     const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts, now: () => clock });
 
     await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'none' });
@@ -496,28 +494,9 @@ describe('limit failover for Claude Agent', () => {
     await expect(runtime.decide(claudeReport({ sessionID: 'ses_2' }))).resolves.toEqual({ action: 'none' });
   });
 
-  // A switch the plugin never settles holds the account queue until its lease runs out; fake timers run that out.
-  const decideAfterLease = async (runtime, report) => {
-    const next = runtime.decide(report);
-    await vi.advanceTimersByTimeAsync(20_000);
-    return next;
-  };
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('settles a switch whose plugin never reported before the next account write starts', async () => {
-    let clock = NOW;
-    const { claudeAccounts, calls } = createClaude();
-    const { runtime } = createRuntime({ settings, claudeAccounts, now: () => clock });
-    await runtime.decide(claudeReport());
-    clock += 61_000;
-    calls.length = 0;
-
-    await decideAfterLease(runtime, claudeReport({ sessionID: 'ses_2' }));
-
-    expect(calls.slice(0, 2)).toEqual(['settle', 'sync']);
-    expect(claudeAccounts.confirm).not.toHaveBeenCalled();
-  });
   it('answers none when no other row has a saved login', async () => {
     const { claudeAccounts } = createClaude({ saved: [PERSO.id] });
     const { runtime } = createRuntime({ settings, claudeAccounts });
@@ -526,18 +505,34 @@ describe('limit failover for Claude Agent', () => {
     expect(claudeAccounts.switchTo).not.toHaveBeenCalled();
   });
 
-  it('syncs live to store, then swaps the login, before it answers', async () => {
+  it('moves the account itself, announces it, and only asks the plugin to retry', async () => {
     const { claudeAccounts, calls } = createClaude();
-    const { runtime } = createRuntime({ settings, claudeAccounts });
+    const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts });
 
-    const answer = await runtime.decide(claudeReport());
+    await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'retry' });
 
-    expect(answer).toMatchObject({ action: 'use-credential', credentialID: WORK.id });
-    // Both finished by the time the answer exists: the plugin activates the row only after this.
     expect(calls).toEqual(['sync', `switch:${WORK.id}`]);
+    expect(broadcastUiEvent).toHaveBeenCalledWith({
+      type: 'openchamber:limit-failover',
+      properties: { kind: 'account', sessionId: 'ses_1', providerId: 'claude-agent', fromAccount: 'Perso', toAccount: 'Work', borrowed: false },
+    });
+    // No ticket holds the queue: nothing is left for a plugin to write.
+    await expect(runtime.withAccountWrite(async () => 'free')).resolves.toBe('free');
   });
 
-  it('answers none when the login could not be swapped, and keeps no mark of a switch', async () => {
+  it.each([
+    ['another account is selected by now', 'moved', { action: 'retry' }],
+    ['the login stayed', 'stayed', { action: 'none' }],
+  ])('announces nothing when %s', async (_name, outcome, decision) => {
+    const { claudeAccounts } = createClaude();
+    claudeAccounts.switchTo.mockResolvedValue(outcome);
+    const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts });
+
+    await expect(runtime.decide(claudeReport())).resolves.toEqual(decision);
+    expect(broadcastUiEvent).not.toHaveBeenCalled();
+  });
+
+  it('answers none when the account could not be moved, and keeps no mark of a switch', async () => {
     const { claudeAccounts } = createClaude();
     claudeAccounts.switchTo.mockRejectedValueOnce(new Error('locked'));
     const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts });
@@ -545,38 +540,8 @@ describe('limit failover for Claude Agent', () => {
     await expect(runtime.decide(claudeReport())).resolves.toEqual({ action: 'none' });
     expect(broadcastUiEvent).not.toHaveBeenCalled();
     // The next report still gets a real decision on the same target.
-    await expect(runtime.decide(claudeReport({ sessionID: 'ses_2' }))).resolves.toMatchObject({ action: 'use-credential' });
-  });
-
-  it('settles the login while it still holds the queue when OpenCode did not take the row', async () => {
-    const { claudeAccounts, calls } = createClaude();
-    let settled;
-    claudeAccounts.settle.mockImplementation(() => new Promise((resolve) => { settled = () => { calls.push('settle'); resolve(); }; }));
-    const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts });
-    const answer = await runtime.decide(claudeReport());
-
-    expect(runtime.settle(answer.ticket, false)).toBe(true);
-    const next = runtime.withAccountWrite(async () => { calls.push('next write'); });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(calls).not.toContain('next write');
-    settled();
-    await next;
-
-    expect(calls).toEqual(['sync', `switch:${WORK.id}`, 'settle', 'next write']);
-    expect(claudeAccounts.confirm).not.toHaveBeenCalled();
-    expect(broadcastUiEvent).not.toHaveBeenCalled();
-  });
-
-  it('confirms the switch once OpenCode activated the row', async () => {
-    const { claudeAccounts, calls } = createClaude();
-    const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts });
-    const answer = await runtime.decide(claudeReport());
-
-    runtime.settle(answer.ticket, true);
-
-    expect(claudeAccounts.confirm).toHaveBeenCalledWith(WORK.id);
-    expect(calls).toEqual(['sync', `switch:${WORK.id}`]);
-    expect(broadcastUiEvent).toHaveBeenCalledTimes(1);
+    await expect(runtime.decide(claudeReport({ sessionID: 'ses_2' }))).resolves.toEqual({ action: 'retry' });
+    expect(claudeAccounts.switchTo).toHaveBeenCalledTimes(2);
   });
 
   it('moves nothing for a report whose sender is gone by its turn', async () => {
@@ -593,23 +558,32 @@ describe('limit failover for Claude Agent', () => {
     await expect(answer).resolves.toEqual({ action: 'none' });
     expect(claudeAccounts.switchTo).not.toHaveBeenCalled();
   });
-  it('moves to one account when two sessions report together', async () => {
+  it('moves on at once when the account it switched this session to is out too', async () => {
     const { claudeAccounts } = createClaude();
     const { runtime } = createRuntime({ settings, claudeAccounts });
 
-    const firstAnswer = runtime.decide(claudeReport({ sessionID: 'ses_1' }));
-    const secondAnswer = runtime.decide(claudeReport({ sessionID: 'ses_2' }));
-    // The second report waits in the account queue until the plugin settles the first switch.
-    const first = await firstAnswer;
-    runtime.settle(first.ticket, true);
-    const second = await secondAnswer;
+    await runtime.decide(claudeReport());
+    await runtime.decide(claudeReport({ activeCredentialID: WORK.id }));
 
-    expect(first).toMatchObject({ action: 'use-credential', credentialID: WORK.id });
-    expect(second).toMatchObject({ action: 'use-credential', credentialID: WORK.id });
-    expect(claudeAccounts.switchTo.mock.calls.map(([id]) => id)).toEqual([WORK.id, WORK.id]);
+    expect(claudeAccounts.switchTo.mock.calls.map(([id]) => id)).toEqual([WORK.id, SPARE.id]);
   });
 
-  it('treats other providers exactly as before, and Claude Agent when the feature is unavailable', async () => {
+  it('moves to one account when two sessions report together', async () => {
+    const { claudeAccounts } = createClaude();
+    claudeAccounts.switchTo.mockResolvedValueOnce('switched').mockResolvedValueOnce('moved');
+    const { runtime, broadcastUiEvent } = createRuntime({ settings, claudeAccounts });
+
+    const answers = await Promise.all([
+      runtime.decide(claudeReport({ sessionID: 'ses_1' })),
+      runtime.decide(claudeReport({ sessionID: 'ses_2' })),
+    ]);
+
+    expect(answers).toEqual([{ action: 'retry' }, { action: 'retry' }]);
+    expect(claudeAccounts.switchTo.mock.calls.map(([id]) => id)).toEqual([WORK.id, WORK.id]);
+    expect(broadcastUiEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats other providers exactly as before, and selects no Claude account while the feature is unavailable', async () => {
     const { claudeAccounts } = createClaude({ saved: [] });
     const { runtime } = createRuntime({ claudeAccounts });
     await expect(runtime.decide(quotaReport())).resolves.toMatchObject({ action: 'use-credential', credentialID: ACCOUNT_B.id });
@@ -618,7 +592,7 @@ describe('limit failover for Claude Agent', () => {
 
     const unavailable = createClaude({ available: false });
     const { runtime: external } = createRuntime({ settings, claudeAccounts: unavailable.claudeAccounts });
-    await expect(external.decide(claudeReport())).resolves.toMatchObject({ action: 'use-credential', credentialID: WORK.id });
+    await expect(external.decide(claudeReport())).resolves.toEqual({ action: 'none', exhausted: true });
     expect(unavailable.claudeAccounts.switchTo).not.toHaveBeenCalled();
   });
 });
