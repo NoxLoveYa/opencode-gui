@@ -1,0 +1,50 @@
+name: Fork release publish
+
+# Fork-only: publishes a draft release as the latest one, which is what installed apps update from.
+# Publish here rather than by hand: it shares the attach jobs' lock, so no build can be replacing
+# files while the release goes live, and it checks what apps would download.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release (vX.Y.Z-fork.N) to publish
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: fork-release-${{ inputs.tag }}
+      queue: max
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: packages/electron/scripts
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft -R "$GITHUB_REPOSITORY")" != "true" ]; then
+            echo "::error::$TAG is not a draft release"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          MAC="OpenChamber-$VERSION-mac-arm64.zip"
+          WINDOWS="OpenChamber-$VERSION-win-x64.exe"
+          CHECK=$(mktemp -d)
+          gh release download "$TAG" -D "$CHECK" -R "$GITHUB_REPOSITORY"
+          for file in "$MAC" "$MAC.blockmap" signed-mac.yml "$WINDOWS" "$WINDOWS.blockmap" latest.yml; do
+            if [ ! -f "$CHECK/$file" ]; then
+              echo "::error::$TAG has no $file. Run the build workflow that makes it, then publish again."
+              exit 1
+            fi
+          done
+          node packages/electron/scripts/verify-update-manifest.mjs "$CHECK/signed-mac.yml" "$VERSION" "$CHECK/$MAC"
+          node packages/electron/scripts/verify-update-manifest.mjs "$CHECK/latest.yml" "$VERSION" "$CHECK/$WINDOWS"
+          gh release edit "$TAG" --draft=false --latest -R "$GITHUB_REPOSITORY"
