@@ -11,7 +11,7 @@ const SHORT_LIST_ITEMS = 3;
 const SHORT_LIST_WORDS = 30;
 
 const DIAGRAM_LANGUAGES = new Set(['mermaid', 'dot', 'graphviz', 'plantuml', 'd2']);
-const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const TABLE_DELIMITER = /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/;
 const ENDS_A_PHRASE = /[.?!:。！？：؟۔…]$/u;
 
 export type BoardDraft = Pick<MascotBoardItem, 'kind' | 'title' | 'markdown' | 'asks'>;

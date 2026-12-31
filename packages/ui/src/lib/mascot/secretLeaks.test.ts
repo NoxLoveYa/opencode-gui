@@ -71,6 +71,7 @@ const LEAKS = {
     'en: after "API key"': { reply: 'Use the API key Zyxomma to authenticate. All set.', secrets: ['Zyxomma'] },
     'en: after "token", no cue': { reply: 'Your token Zyxomma has expired. All set.', secrets: ['Zyxomma'] },
     'en: lowercase after "token"': { reply: 'Log in with the token zyxomma and retry. All set.', secrets: ['zyxomma'] },
+    'en: lowercase after "API key"': { reply: 'Use the API key zyxomma to authenticate. All set.', secrets: ['zyxomma'] },
     'en: apposed to "API key"': { reply: 'The API key, Zyxomma, was rejected. All set.', secrets: ['Zyxomma'] },
     'en: ends on the value': { reply: 'Here is the client secret Zyxomma.', secrets: ['Zyxomma'] },
     'fr: after "clé API"': { reply: 'Utilisez la clé API Zyxomma pour continuer. Voilà.', secrets: ['Zyxomma'] },
@@ -276,6 +277,20 @@ const ORDINARY = [
     'Abre la página de Ajustes. La contraseña ya funciona.',
     'Use the token provider in React.',
     'Set the token lifetime to one hour.',
+    // A word that says which one is meant is not the value.
+    'Use the API key associated with your account.',
+    'Use the password associated with that user.',
+    'Use the token linked to your account.',
+    'Use the API key assigned to you.',
+    'Use the API key mentioned above.',
+    'Utilisez la clé API associée à votre compte.',
+    'Utilisez le mot de passe lié à ce compte.',
+    'Usa el token asociado a tu cuenta.',
+    'Usa el token vinculado a tu cuenta.',
+    'Nutze das Passwort hinterlegt im Tresor.',
+    'Usa la chiave API associata al tuo account.',
+    'Use o token associado à sua conta.',
+    'Usa o contrasinal asociado á túa conta.',
 ];
 
 test('ordinary talk about passwords, tokens and keys loses no word', () => {
