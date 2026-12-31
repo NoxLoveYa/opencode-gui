@@ -137,7 +137,7 @@ const idleApply = async (task: Promise<SecretRunFields>) => {
     await task;
 };
 
-function useSecretCardRead(part: ToolPart, directory: string | undefined, { enabled, listed, untilCard, onGone }: { enabled: boolean; listed: boolean; untilCard: boolean; onGone?: () => void }) {
+function useSecretCardRead(part: ToolPart, directory: string | undefined, { enabled, listed, untilCard }: { enabled: boolean; listed: boolean; untilCard: boolean }) {
     const [read, setRead] = React.useState<SecretCardRead | null>(null);
     const loadRef = React.useRef<() => Promise<void>>(idleLoad);
     const applyRef = React.useRef<(task: Promise<SecretRunFields>) => Promise<void>>(idleApply);
@@ -155,7 +155,6 @@ function useSecretCardRead(part: ToolPart, directory: string | undefined, { enab
             if (!current || mine !== generation) return;
             deadline = nextReadDeadline(deadline, next !== null);
             if (next) setRead(next);
-            if (next?.kind === 'not-waiting' && !listed) onGone?.();
             const unannounced = next !== null && next.kind !== 'machine-only' && !listed;
             waits = next === null || unannounced ? waits + 1 : 0;
             const delay = waits > 0
@@ -185,7 +184,7 @@ function useSecretCardRead(part: ToolPart, directory: string | undefined, { enab
             unsubscribe();
             if (listed) setRead(null);
         };
-    }, [directory, part.callID, part.sessionID, enabled, listed, untilCard, onGone]);
+    }, [directory, part.callID, part.sessionID, enabled, listed, untilCard]);
     const refresh = React.useCallback(() => loadRef.current(), []);
     const applyCard = React.useCallback((task: Promise<SecretRunFields>) => applyRef.current(task), []);
     return { read, card: read?.kind === 'card' ? read.card : null, applyCard, refresh };
@@ -197,10 +196,10 @@ export function SecretRequestCard({ part, request }: { part: ToolPart; request: 
     const directory = useSessionDirectory(part.sessionID);
     const machine = useMachineNameOf(directory ?? '');
     const listed = useIsCallWaiting(part.sessionID, part.callID);
-    const { values, action, settled, setValue, claim, discard } = useSecretDraft(part.sessionID, part.callID, !listed && hasEnded(part));
+    const { values, action, settled, setValue, claim } = useSecretDraft(part.sessionID, part.callID, !listed && hasEnded(part));
     const value = values[ONLY_FIELD] ?? '';
     const awaitsRef = useAwaitsAnswer(listed);
-    const { read, refresh } = useSecretCardRead(part, directory, { enabled: machine !== null && !settled, listed, untilCard: false, onGone: discard });
+    const { read, refresh } = useSecretCardRead(part, directory, { enabled: machine !== null && !settled, listed, untilCard: false });
     const { connection, refreshConnection } = useSecretConnection(!settled);
     const typable = mayTypeOn(connection);
 

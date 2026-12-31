@@ -1493,12 +1493,13 @@ test('what is typed into a card nothing lists as waiting goes when the call sett
     }]));
     expect(stored()).not.toContain('fixture-half');
 
-    // No event reaches this window: the card's read says the machine waits no more. A wait that only had not begun by
-    // then still takes a value later.
+    // A read that says the machine does not wait may be older than another copy's: it never takes what was typed.
     const third = await typed();
     cardRead = { kind: 'not-waiting' };
+    const older = await mounted(card);
     await advance(2_000);
-    expect(stored()).not.toContain('fixture-half');
+    expect(stored()).toContain('fixture-half');
+    await older.leave();
     cardRead = { kind: 'open' };
     await advance(30_000);
     expect(takesValue(requestField(third.container))).toBe(true);
