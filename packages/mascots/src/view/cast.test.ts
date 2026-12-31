@@ -41,7 +41,8 @@ function stage() {
     async ready() {},
   };
   const canvas = { width: 0, height: 0 };
-  const scissors: number[][] = [];
+  const renders: (number[] | null)[] = [];
+  const scissor = { on: false, box: [0, 0, 0, 0] };
   const seenBySwap = { viewport: [0, 0, 0, 0], share: { width: 1, height: 1 }, above: 500 };
   let ratio = 1;
   const pixels = (box: number[]) => box.map((length) => Math.round(length * ratio));
@@ -70,10 +71,14 @@ function stage() {
     },
     initTexture() {},
     async compileAsync() {},
-    render() {},
-    setScissorTest() {},
+    render() {
+      renders.push(scissor.on ? scissor.box : null);
+    },
+    setScissorTest(on: boolean) {
+      scissor.on = on;
+    },
     setScissor(...box: number[]) {
-      scissors.push(pixels(box));
+      scissor.box = pixels(box);
     },
   };
   const cast = createCast({
@@ -107,11 +112,12 @@ function stage() {
     await Promise.resolve();
   };
   const bodies = () => cast.scene.children.length - 3;
-  return { cast, next, show, bodies, scissors, renderer, gl, swap: seenBySwap };
+  const skip = () => seen.slice(taken, (taken = seen.length));
+  return { cast, next, skip, show, bodies, renders, renderer, gl, swap: seenBySwap };
 }
 
 test('the viewport is the whole buffer and the two halves of a swap meet and cover it, to the pixel', async () => {
-  const { cast, next, show, scissors, renderer, gl, swap } = stage();
+  const { cast, next, show, renders, renderer, gl, swap } = stage();
   await show('claude');
   cast.want('astra');
   expect(await next()).toBe('loading astra');
@@ -126,13 +132,15 @@ test('the viewport is the whole buffer and the two halves of a swap meet and cov
         buffer.reset();
         expect(buffer.fit({ width: 800 + extra, height: 600 + extra }, wanted)).toBe('sized');
         swap.above = 440 + extra * 17.3;
-        scissors.length = 0;
+        renders.length = 0;
         cast.draw(buffer.held());
 
-        const [under, over] = scissors;
         const whole = [0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight];
-        const met = [[0, 0, whole[2], under[3]], [0, under[3], whole[2], whole[3] - under[3]]];
-        if (`${[swap.viewport, under, over]}` !== `${[whole, ...met]}`) wrong.push({ wanted, share, extra, whole, under, over, viewport: swap.viewport });
+        const row = swap.above + (1.4 - 3) * 300;
+        const seam = Math.round((Math.min(600, Math.max(0, 600 - row)) / 600) * whole[3]);
+        const halves = [[0, 0, whole[2], seam], [0, seam, whole[2], whole[3] - seam]].filter((half) => half[3] > 0);
+        const drawn = JSON.stringify([swap.viewport, ...renders]);
+        if (drawn !== JSON.stringify([whole, ...halves])) wrong.push({ wanted, share, extra, whole, seam, renders: [...renders], viewport: swap.viewport });
       }
     }
   }
@@ -177,5 +185,37 @@ describe('a swap whose file does not load', () => {
     expect(await next()).toBe('shown claude');
     expect([cast.drawn(), bodies()]).toEqual([true, 1]);
     cast.dispose();
+  });
+
+  test.each([
+    ['the former mascot', 'claude', 'shown claude', [true, 1]],
+    ['leaving', null, 'empty', [false, 0]],
+  ] as const)('never lets the failure overrule a later choice of %s', async (_, choice, last, left) => {
+    let failedFirst = false;
+    for (let ticks = 0; !failedFirst && ticks < 100; ticks++) {
+      const { cast, next, skip, show, bodies } = stage();
+      await show('claude');
+
+      let answer: (response: Response) => void = () => {};
+      held.set('astra', new Promise((resolve) => { answer = resolve; }));
+      cast.want('astra');
+      expect(await next()).toBe('loading astra');
+      answer(missing());
+      held.delete('astra');
+      for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
+
+      failedFirst = skip().some((status) => status.state === 'failed');
+      cast.want(choice);
+      await new Promise(setImmediate);
+      cast.advance(1);
+      let said = await next();
+      if (said === 'loading claude') said = await next();
+      expect(said).toBe(last);
+      expect([cast.drawn(), bodies()]).toEqual([...left]);
+      cast.report();
+      expect(await next()).toBe(last);
+      cast.dispose();
+    }
+    expect(failedFirst).toBe(true);
   });
 });

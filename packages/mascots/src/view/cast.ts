@@ -147,13 +147,14 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
     onChange();
   }
 
-  async function assembleIfStillWanted(id: MascotId) {
-    try {
-      return await assembleMascot(id, await stock.take(id), { renderer, camera, place });
-    } catch (error) {
-      if (wanted === id) throw error;
-      return null;
-    }
+  function fail(error: Error) {
+    failed = true;
+    hideGlow();
+    actor?.dispose();
+    actor = null;
+    world.clear();
+    report({ state: 'failed', error });
+    onChange();
   }
 
   async function arrive(id: MascotId) {
@@ -167,7 +168,15 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
       onChange();
     }
     report({ state: 'loading', id });
-    const mascot = await assembleIfStillWanted(id);
+    let mascot = null;
+    try {
+      mascot = await assembleMascot(id, await stock.take(id), { renderer, camera, place });
+    } catch (error) {
+      if (!disposed && wanted === id) {
+        fail(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+    }
     if (!mascot || disposed || wanted !== id) {
       mascot?.dispose();
       if (first && !disposed) {
@@ -185,22 +194,16 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
     if (changing || failed || disposed || layout().kind === 'off' || wanted === current()) return;
     changing = true;
     try {
-      while (!disposed && wanted !== current()) {
+      while (!disposed && !failed && wanted !== current()) {
         if (wanted === null) await leave();
         else await arrive(wanted);
       }
-      reportSettled();
-      if (actor && !disposed) warm();
-    } catch (error) {
-      if (!disposed) {
-        failed = true;
-        hideGlow();
-        actor?.dispose();
-        actor = null;
-        world.clear();
-        report({ state: 'failed', error: error instanceof Error ? error : new Error(String(error)) });
-        onChange();
+      if (!failed) {
+        reportSettled();
+        if (actor && !disposed) warm();
       }
+    } catch (error) {
+      if (!disposed) fail(error instanceof Error ? error : new Error(String(error)));
     } finally {
       changing = false;
     }
