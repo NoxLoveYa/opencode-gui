@@ -52,7 +52,11 @@ mock.module("../session-ui-store", () => ({
   },
 }))
 
+// The real module answers empty while no child stores are set; spreading it
+// covers lookups the code starts importing later.
+const syncRefsModule = await import("../sync-refs")
 mock.module("../sync-refs", () => ({
+  ...syncRefsModule,
   getDirectoryState: () => null,
   getAllSyncSessions: () => [],
   getAllSyncSessionMap: () => new Map(),

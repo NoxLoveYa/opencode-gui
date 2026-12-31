@@ -317,6 +317,7 @@ mock.module('react/jsx-dev-runtime', () => jsxRuntime);
 mock.module('react', () => ({ __esModule: true, default: ReactMock, ...ReactMock }));
 mock.module('@/components/ui/button', () => ({
   Button: (props: ElementProps) => jsx('button', props),
+  ButtonFeedback: ({ children }: ElementProps) => children ?? null,
 }));
 mock.module('@/components/ui/input', () => ({
   Input: (props: ElementProps) => jsx('input', props),

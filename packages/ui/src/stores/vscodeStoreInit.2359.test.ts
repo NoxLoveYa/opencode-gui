@@ -90,7 +90,11 @@ mock.module('@/lib/persistence', () => ({
   updateDesktopSettings: async () => undefined,
 }));
 
+// Spread the real module so the stub stays a patch: a new import in the store
+// chain gets the real export instead of failing to link.
+const runtimeSwitchModule = await import('@/lib/runtime-switch');
 mock.module('@/lib/runtime-switch', () => ({
+  ...runtimeSwitchModule,
   subscribeRuntimeEndpointChanged: () => () => undefined,
   getRuntimeApiBaseUrl: () => 'http://127.0.0.1:9',
   getRuntimeKey: () => 'test',
