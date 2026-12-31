@@ -156,6 +156,12 @@ export const useColumnMascot = ({
     const seated = useVoiceSeat(speaks ? sceneKey : null);
 
     React.useLayoutEffect(() => () => player.reset(), [player, director]);
+    const characterSession = mascot && visible ? sessionId : null;
+    React.useLayoutEffect(() => {
+        if (!characterSession) return;
+        useMascotVoiceOwner.setState({ characterSession });
+        return () => useMascotVoiceOwner.setState({ characterSession: null });
+    }, [characterSession]);
     React.useLayoutEffect(() => {
         if (!speaks) return;
         useMascotVoiceOwner.setState({ readsSession: sceneKey });

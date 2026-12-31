@@ -56,10 +56,10 @@ export const releaseWaitingPageRevealOutside = (sessionID: string | null): void 
   if (pendingPageSessionID !== sessionID) pendingPageSessionID = null
 }
 
-const getPendingRequestID = () => pendingRequestID
+export const pendingRequestRevealID = (): string | null => pendingRequestID
 
 export const useRequestReveal = (requestIDs: readonly string[], onReveal: (requestID: string) => void): void => {
-  const pending = React.useSyncExternalStore(subscribeRequestReveal, getPendingRequestID, getPendingRequestID)
+  const pending = React.useSyncExternalStore(subscribeRequestReveal, pendingRequestRevealID, pendingRequestRevealID)
   const held = pending !== null && requestIDs.includes(pending)
   React.useEffect(() => {
     if (!held || pending === null) return

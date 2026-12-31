@@ -2,7 +2,7 @@ import React from 'react';
 
 import { useChatSurfaceMode } from '@/components/chat/useChatSurfaceMode';
 import { useOnDemandComponent } from '@/hooks/useOnDemandComponent';
-import { useStagePresence } from '@/hooks/useStageTranscript';
+import { useStageCover } from '@/hooks/useStageTranscript';
 import { useDeviceInfo } from '@/lib/device';
 import { mascotModesAvailable } from '@/lib/mascot/presence';
 import { useUIStore } from '@/stores/useUIStore';
@@ -27,7 +27,7 @@ export const MascotSlot: React.FC<MascotColumnProps & { pinned: boolean }> = ({ 
     const View = wanted ? fetched ?? loaded : null;
 
     const awaited = wanted && presence === 'stage' && !View && !failed;
-    useStagePresence(awaited, props.onStage);
+    useStageCover(awaited, props.onStage);
 
     return View ? <View {...props} /> : null;
 };

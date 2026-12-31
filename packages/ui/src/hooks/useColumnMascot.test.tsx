@@ -17,6 +17,8 @@ import { SessionMessageLoader } from '@/sync/session-message-loader';
 import { SyncRuntimeContext, type OpenCodeClient, type SyncRuntime } from '@/sync/sync-runtime-context';
 import { useColumnMascot, useSpeechSnapshot } from './useColumnMascot';
 
+type Grant<T> = (lock: Lock) => T | Promise<T>;
+
 const user: LatestReplyRecord = { info: { id: 'msg_user', role: 'user', sessionID: 'ses_1', time: { created: 1 } }, parts: [] };
 const reply: LatestReplyRecord = {
     info: {
@@ -70,6 +72,14 @@ let spies: Array<{ mockRestore: () => void }> = [];
 beforeEach(() => {
     readers.length = 0;
     const dom = new Window({ url: 'http://localhost' });
+    // The one window of these tests always gets the voice seat.
+    Object.defineProperty(dom.navigator, 'locks', { configurable: true, value: {
+        // Auto read-aloud claims its reply through the same locks, without options.
+        request: async <T,>(name: string, first: LockOptions | Grant<T>, second?: Grant<T>): Promise<T | undefined> => {
+            const grant = first instanceof Function ? first : second;
+            return grant?.({ name, mode: 'exclusive' });
+        },
+    } });
     const globals = {
         window: dom,
         document: dom.document,
@@ -87,7 +97,11 @@ beforeEach(() => {
         spyOn(browserVoiceService, 'waitForVoices').mockImplementation(async () => []),
         spyOn(browserVoiceService, 'resumeAudioContext').mockImplementation(async () => undefined),
         spyOn(browserVoiceService, 'cancelSpeech').mockImplementation(() => undefined),
-        spyOn(browserVoiceService, 'speakText').mockImplementation(async () => { readers.push(activeReadingKey() ?? ''); }),
+        // As the real service does: it asks once more before the first sound.
+        spyOn(browserVoiceService, 'speakText').mockImplementation(async (_text, _language, _onEnd, options) => {
+            await options?.beforePlayback?.({ pause: () => undefined, resume: () => undefined });
+            readers.push(activeReadingKey() ?? '');
+        }),
     ];
     useConfigStore.setState({ voiceProvider: 'browser', autoReadAloudEnabled: true, currentProviderId: 'anthropic', currentModelId: 'opus' });
     runtime = createRuntime();
@@ -145,9 +159,6 @@ describe('her voice and auto read-aloud', () => {
 
     test('falls silent when the window is minimized, and keeps the reply to replay on return', async () => {
         useUIStore.setState({ chatPresence: 'companion', mascotVoice: true });
-        const windowShown = (detail: boolean) => act(async () => {
-            window.dispatchEvent(new CustomEvent('openchamber:window-visibility', { detail }));
-        });
         await finishOneReply();
         expect(activeReadingKey()?.startsWith('mascot:')).toBe(true);
 
@@ -160,6 +171,45 @@ describe('her voice and auto read-aloud', () => {
         expect(caption).toBe('All done.');
         expect(readers).toHaveLength(1);
         expect(useMascotVoiceOwner.getState().readsSession).toBe('ses_1');
+    });
+
+    const windowShown = (detail: boolean) => act(async () => {
+        window.dispatchEvent(new CustomEvent('openchamber:window-visibility', { detail }));
+    });
+
+    const characterViews = [['companion', true], ['companion', false], ['stage', true]] as const;
+    for (const [chatPresence, mascotVoice] of characterViews) {
+        test(`reads nothing on its own beside her in a hidden window (${chatPresence}, her voice ${mascotVoice})`, async () => {
+            useUIStore.setState({ chatPresence, mascotVoice });
+            await show([user], true);
+            await windowShown(false);
+            await show([user, reply], false);
+            expect(readers).toEqual([]);
+
+            // It was not queued for the return either.
+            await windowShown(true);
+            expect(readers.filter((reader) => reader === 'msg_reply')).toEqual([]);
+        });
+    }
+
+    test('drops a reading still waiting to start when the window hides beside her', async () => {
+        useUIStore.setState({ chatPresence: 'companion', mascotVoice: false });
+        let voicesArrive: (voices: SpeechSynthesisVoice[]) => void = () => undefined;
+        const voices = new Promise<SpeechSynthesisVoice[]>((resolve) => { voicesArrive = resolve; });
+        spies.push(spyOn(browserVoiceService, 'waitForVoices').mockImplementation(() => voices));
+        await finishOneReply();
+        expect(readers).toEqual([]);
+        await windowShown(false);
+        await act(async () => voicesArrive([]));
+        expect(readers).toEqual([]);
+    });
+
+    test('still reads in a hidden window in Classic, as it always did', async () => {
+        useUIStore.setState({ chatPresence: 'classic', mascotVoice: true });
+        await show([user], true);
+        await windowShown(false);
+        await show([user, reply], false);
+        expect(readers).toEqual(['msg_reply']);
     });
 
     test('leaves auto read-aloud alone while her voice is off', async () => {

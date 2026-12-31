@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { installDom } from '@/components/chat/engine/native/testing/dom';
 
 // Its own file: the slot keeps the view it has loaded, and this is about the time before that.
-test('a saved Stage covers the transcript while its view is still on the way', async () => {
+test('a saved Stage covers the transcript for its view, and gives it back when the view does not come', async () => {
     const dom = installDom(() => new Promise<Response>(() => {}));
     const { MascotSlot } = await import('./MascotSlot');
     const { useUIStore } = await import('@/stores/useUIStore');
@@ -18,6 +18,7 @@ test('a saved Stage covers the transcript while its view is still on the way', a
     const report = (on: boolean) => { onStage.push(on); };
     const ignore = () => undefined;
     const ref = { current: null };
+    const delays = spyOn(globalThis, 'setTimeout');
     try {
         useUIStore.setState({ isMobile: false, chatPresence: 'stage' });
         // Synchronous, so the view cannot have arrived yet.
@@ -30,7 +31,14 @@ test('a saved Stage covers the transcript while its view is still on the way', a
             />,
         ));
         expect(onStage).toEqual([true]);
+
+        // Still synchronous: the limit passes before the view can arrive.
+        const limit = delays.mock.calls.find(([, ms]) => ms === 5000)?.[0];
+        if (!(limit instanceof Function)) throw new Error('Nothing limits how long the transcript stays covered');
+        act(() => { limit(); });
+        expect(onStage).toEqual([true, false]);
     } finally {
+        delays.mockRestore();
         act(() => root.unmount());
         useUIStore.setState(uiBefore);
         await dom.restore();

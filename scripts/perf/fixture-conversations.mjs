@@ -545,6 +545,7 @@ const operatorWorktreeTurn = (id, prompt, title, worktree, task, model) => ({
 export const SUBAGENT_PROMPT = "Hand the parser review to a subagent."
 export const SUBAGENT_PERMISSION_PROMPT = "Hand the secret notes to a subagent."
 const SECRET_NOTES_PROMPT = "Read the secret notes"
+const LATE_NOTES_PROMPT = "Read the guarded notes later"
 const PERMISSION_FEEDBACK_PROMPT = "Check permission feedback on a guarded read."
 
 const permissionFeedbackAnswer = (_prompt, [result]) => {
@@ -836,6 +837,35 @@ const VERIFY_TURNS = [
       calls: [cardCall("openchamber_secret", "secret.request", { label: "Deploy key", reason: "To publish the release." })],
     }],
     answer: "The release is published.\n",
+  },
+  // A secret and a page wait at once; answering the page asks for a second
+  // secret, and a subagent asks for a permission a while later.
+  {
+    id: "verify_stage_waiting",
+    prompt: "Ask me for both keys while a subagent reads the notes.",
+    steps: [{
+      text: "Asking for what the release needs.",
+      calls: [
+        cardCall("openchamber_secret", "secret.request", { label: "Deploy key", reason: "To publish the release." }),
+        {
+          name: "execute",
+          arguments: {
+            code: [
+              `await tools.openchamber_render(${JSON.stringify({ action: "render.page", parameters: { title: "Release day", awaitAnswer: true, ui: 'root = Stack([Button("Friday")])' } })})`,
+              `return await tools.openchamber_secret(${JSON.stringify({ action: "secret.request", parameters: { label: "Signing key", reason: "To sign the release." } })})`,
+            ].join("\n"),
+          },
+        },
+        { name: "subagent", arguments: { agent: "general", description: LATE_NOTES_PROMPT, prompt: `${LATE_NOTES_PROMPT}.`, model: "perf/stream-20000cps" } },
+      ],
+    }],
+    answer: "The release is published.\n",
+  },
+  {
+    id: "verify_late_notes",
+    prompt: LATE_NOTES_PROMPT,
+    steps: [{ delayMs: 20_000, text: "Reading them.", calls: [{ name: "read", arguments: { path: "notes.secret" } }] }],
+    answer: "The notes hold one line.\n",
   },
   // A page the agent shows waits on the user's answer.
   {
@@ -1129,6 +1159,7 @@ export const planScriptedResponse = (messages) => {
         text: `${step.text}\n\n`,
         toolCalls: step.calls.map((call, index) => ({ id: `call_${turn.id}_${stepIndex + 1}_${index + 1}`, ...call })),
         ...(step.charactersPerSecond === undefined ? {} : { charactersPerSecond: step.charactersPerSecond }),
+        delayMs: step.delayMs ?? 0,
       }
     }
     callsBefore += step.calls.length

@@ -152,6 +152,16 @@ describe('what she says about a session', () => {
         expect(failed.board).toMatchObject([{ kind: 'error', markdown: 'The key was refused. Check it.' }]);
     });
 
+    test('keeps a card of an earlier turn on the board while it still waits', () => {
+        const next: LatestReplyRecord = { info: { id: 'msg_next', role: 'user', sessionID: 'ses_1', time: { created: 4 } }, parts: [] };
+        const asked: Part = {
+            id: 'call_key', sessionID: 'ses_1', messageID: 'msg_reply', type: 'tool', callID: 'call_key', tool: 'openchamber_secret',
+            state: { status: 'running', input: { action: 'secret.request', parameters: { label: 'Key', reason: 'To deploy' } }, time: { start: 2 } },
+        };
+        const board = (waiting: { id: string }[]) => createSceneDirector()(input([user, reply([asked], false), next], { waiting })).board;
+        expect(board([{ id: 'call_key' }]).map((item) => [item.id, item.waits])).toEqual([['page:call_key', true]]);
+        expect(board([])).toEqual([]);
+    });
     test('stays silent for a subagent session', () => {
         expect(listening()({ ...done('Result.'), quiet: true }).beats).toEqual([]);
     });

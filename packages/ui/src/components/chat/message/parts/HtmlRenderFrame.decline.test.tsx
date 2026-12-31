@@ -158,7 +158,9 @@ const setTextarea = async (textarea: HTMLTextAreaElement, value: string) => {
 
 type FrameInboundMessage =
   | { type: 'openchamber:html-render:decline' }
-  | { type: 'openchamber:html-render:decline-placed'; placed: boolean };
+  | { type: 'openchamber:html-render:decline-placed'; placed: boolean }
+  | { type: 'openchamber:html-render:submit'; id: string; summary: string; data: null }
+  | { type: 'openchamber:html-render:script-error'; errors: string[] };
 
 type FrameOutboundMessage = { type?: string; waiting?: boolean; answer?: JsonValue };
 
@@ -183,6 +185,27 @@ afterAll(() => {
   browser.happyDOM.abort();
   globalThis.fetch = realFetch;
 });
+
+for (const away of ['hidden', 'inert', 'data-unseen']) {
+  test(`a copy of a page kept out of sight (${away}) neither answers, declines nor reports it`, async () => {
+    seedWaitingCall('call-away');
+    const view = await mount(<div {...{ [away]: true }}><ShownPage part={htmlPart('call-away', '<p>Pick one</p>')} /></div>);
+    try {
+      const frame = view.container.querySelector('iframe');
+      if (!frame) throw new Error('Expected iframe');
+      await postFromFrame(frame, { type: 'openchamber:html-render:submit', id: 'one', summary: 'Yes', data: null });
+      await postFromFrame(frame, { type: 'openchamber:html-render:decline' });
+      await postFromFrame(frame, { type: 'openchamber:html-render:script-error', errors: ['x is not defined'] });
+      expect(answers).toEqual([]);
+
+      // The page reports its errors once, so the copy says them when it comes on screen.
+      await act(async () => view.container.querySelector(`[${away}]`)?.removeAttribute(away));
+      expect(answers).toEqual([{ sessionId: 'ses-1', callId: 'call-away', notDrawn: ['x is not defined'] }]);
+    } finally {
+      await view.unmount();
+    }
+  });
+}
 
 describe('waiting HTML page decline protection and note-only controls', () => {
   test('places Answer with the note only ahead of Decline and confirms before discarding a typed note', async () => {

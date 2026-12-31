@@ -4,6 +4,8 @@ import { BtwPanel } from '../btw/BtwPanel';
 import { btwHoldsDock, isBtwOpen, useBtwPanelState } from '../btw/useBtwPanelState';
 import { FormDock } from '../FormDock';
 import { PermissionDock } from '../PermissionDock';
+import { PermissionConcealedContext } from '../usePermissionResponse';
+import { showStageDock, StageDocksContext, useStageDock } from './stageDock';
 import { useShownSession } from './useShownSession';
 
 const ignoreExit = () => {};
@@ -21,10 +23,22 @@ export function SessionDocks({ directory: columnDirectory, hidden, onExitBtw }: 
     const forms = useScopedBlockingForms(sessionId, directory);
     const btwVisible = btwHoldsDock(btw, forms.length + permissions.length > 0);
     const covered = hidden || (onExitBtw !== undefined && (isBtwOpen(btw) || btwVisible));
+    const stage = React.useContext(StageDocksContext);
+    const chosen = useStageDock((state) => state.requestID);
+    const formShown = forms.some((form) => form.id === chosen) || permissions.length === 0;
+    const [permissionAway, formAway] = [stage && formShown && forms.length > 0, stage && !formShown];
+    const engage = (requestID: string | undefined) => stage && requestID ? () => showStageDock(requestID) : undefined;
+    const [onPermission, onForm] = [engage(permissions[0]?.id), engage(forms[0]?.id)];
     return (
         <React.Fragment key={sessionId ?? ''}>
-            <PermissionDock sessionId={sessionId} directory={directory} hidden={covered} />
-            <FormDock sessionId={sessionId} directory={directory} hidden={covered || permissions.length > 0} />
+            <div className="contents" hidden={permissionAway} onPointerDownCapture={onPermission} onFocusCapture={onPermission}>
+                <PermissionConcealedContext.Provider value={permissionAway}>
+                    <PermissionDock sessionId={sessionId} directory={directory} hidden={covered} />
+                </PermissionConcealedContext.Provider>
+            </div>
+            <div className="contents" hidden={formAway} onPointerDownCapture={onForm} onFocusCapture={onForm}>
+                <FormDock sessionId={sessionId} directory={directory} hidden={covered || (!stage && permissions.length > 0)} />
+            </div>
             {onExitBtw && sessionId ? <BtwPanel parentSessionId={sessionId} panel={btw} hidden={!btwVisible} onExit={early ? ignoreExit : onExitBtw} /> : null}
         </React.Fragment>
     );

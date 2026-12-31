@@ -24,8 +24,11 @@ const panelsOf = (column: HTMLElement): ColumnPanels => {
     return panels;
 };
 
+const topOf = (stack: readonly FloatingPanelClearance[]): FloatingPanelClearance | undefined =>
+    [...stack].reverse().find((entry) => entry.clearance > 0) ?? stack.at(-1);
+
 const publish = (column: HTMLElement, { stack, dock, watchers }: ColumnPanels) => {
-    const top = stack.at(-1);
+    const top = topOf(stack);
     watchers.forEach((watch) => watch(top?.clearance ?? 0));
     if (!top && dock === 0) {
         if (watchers.size === 0) columns.delete(column);
@@ -45,13 +48,15 @@ export const holdPanelClearance = (column: HTMLElement): HeldClearance => {
     return {
         set: (value) => {
             if (!panels.stack.includes(entry)) return;
+            const before = topOf(panels.stack);
             Object.assign(entry, value);
-            if (panels.stack.at(-1) === entry) publish(column, panels);
+            const top = topOf(panels.stack);
+            if (top === entry || top !== before) publish(column, panels);
         },
         release: () => {
             const index = panels.stack.indexOf(entry);
             if (index === -1) return;
-            const active = index === panels.stack.length - 1;
+            const active = topOf(panels.stack) === entry || index === panels.stack.length - 1;
             panels.stack.splice(index, 1);
             if (active) publish(column, panels);
         },
@@ -74,7 +79,7 @@ export const holdDockClearance = (column: HTMLElement, height: number): (() => v
 export const watchPanelClearance = (column: HTMLElement, watch: (height: number) => void): (() => void) => {
     const panels = panelsOf(column);
     panels.watchers.add(watch);
-    watch(panels.stack.at(-1)?.clearance ?? 0);
+    watch(topOf(panels.stack)?.clearance ?? 0);
     return () => {
         panels.watchers.delete(watch);
     };

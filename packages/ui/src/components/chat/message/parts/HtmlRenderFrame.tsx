@@ -155,6 +155,25 @@ interface HtmlRenderDocumentProps {
     frameRef?: React.RefObject<HTMLIFrameElement | null>;
 }
 
+const isOnScreen = (frame: HTMLIFrameElement): boolean => !frame.closest('[hidden], [inert], [data-unseen]')
+    && frame.checkVisibility?.({ visibilityProperty: true }) !== false;
+
+const whenOnScreen = (frame: HTMLIFrameElement, run: () => void): (() => void) => {
+    if (isOnScreen(frame)) {
+        run();
+        return () => {};
+    }
+    const watcher = new MutationObserver(() => {
+        if (!isOnScreen(frame)) return;
+        watcher.disconnect();
+        run();
+    });
+    for (let node = frame.parentElement; node; node = node.parentElement) {
+        watcher.observe(node, { attributes: true, attributeFilter: ['hidden', 'inert', 'data-unseen', 'class', 'style'] });
+    }
+    return () => watcher.disconnect();
+};
+
 function HtmlRenderDocument({
     partId, html, title, className, style, contained = false, answerState = NO_ANSWER, onSubmit, onDecline, onDeclinePlaced, onScriptError, onContentHeight, onOpenImage, frameRef: outerFrameRef,
 }: HtmlRenderDocumentProps) {
@@ -240,6 +259,7 @@ function HtmlRenderDocument({
     }, [partId]);
 
     React.useEffect(() => {
+        let stopWaiting = () => {};
         const handleMessage = (event: MessageEvent) => {
             const frame = frameRef.current;
             if (!frame || event.source !== frame.contentWindow) return;
@@ -251,7 +271,7 @@ function HtmlRenderDocument({
             const message = readHtmlRenderFrameMessage(event);
             if (message?.kind === 'size') {
                 setShown(true);
-                onContentHeight?.(message.height);
+                if (frame.checkVisibility?.() !== false) onContentHeight?.(message.height);
             }
             if (message?.kind === 'open-link') void openExternalUrl(message.url);
             if (message?.kind === 'open-image') {
@@ -262,13 +282,14 @@ function HtmlRenderDocument({
                 const reply = (error?: string) => frame.contentWindow?.postMessage(htmlRenderSubmitReply(message.id, error), '*');
                 const { answerState: current, onSubmit: deliver } = submitRef.current;
                 if (!deliver || !current.waiting) return reply('This page is not waiting for an answer');
+                if (!isOnScreen(frame)) return reply('This page is not on screen');
                 if (navigator.userActivation && !navigator.userActivation.isActive) return reply('openchamber.submit works only from a click');
                 if (!message.submission.summary) return reply('summary is required: the choice in a few words');
                 deliver(message.submission).then(() => reply(), (error) => reply(error instanceof Error ? error.message : String(error)));
             }
             if (message?.kind === 'decline') {
                 const { answerState: current, onDecline: decline } = submitRef.current;
-                if (!decline || !current.waiting || (navigator.userActivation && !navigator.userActivation.isActive)) {
+                if (!decline || !current.waiting || !isOnScreen(frame) || (navigator.userActivation && !navigator.userActivation.isActive)) {
                     frame.contentWindow?.postMessage(htmlRenderAnswerStateMessage(current), '*');
                 } else {
                     void decline().then((declined) => {
@@ -279,7 +300,10 @@ function HtmlRenderDocument({
                 }
             }
             if (message?.kind === 'decline-placed') submitRef.current.onDeclinePlaced?.(message.placed);
-            if (message?.kind === 'script-error') submitRef.current.onScriptError?.(message.errors);
+            if (message?.kind === 'script-error') {
+                stopWaiting();
+                stopWaiting = whenOnScreen(frame, () => submitRef.current.onScriptError?.(message.errors));
+            }
             if (message?.kind === 'selection') {
                 const handle = handleRef.current;
                 if (message.text || message.dismiss) {
@@ -304,7 +328,10 @@ function HtmlRenderDocument({
             }
         };
         window.addEventListener('message', handleMessage);
-        return () => window.removeEventListener('message', handleMessage);
+        return () => {
+            stopWaiting();
+            window.removeEventListener('message', handleMessage);
+        };
     }, [onContentHeight, partId]);
 
     return (

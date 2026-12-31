@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createSerialQueue } from './serial-queue.js';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { speechWav } from './speech-controls.js';
@@ -64,6 +65,8 @@ export function createSpeechEngine(dir: string, python: string, backend: 'mlx' |
   const pending: Array<{ resolve: (audio: Buffer) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }> = [];
   let closed = false;
   let idle: NodeJS.Timeout | undefined;
+  let waiting = 0;
+  const speechTurn = createSerialQueue();
   function close() {
     if (closed) return;
     closed = true;
@@ -90,15 +93,24 @@ export function createSpeechEngine(dir: string, python: string, backend: 'mlx' |
   return {
     close,
     get closed() { return closed; },
-    async synthesize(text: string, speaker = 0, speed = 1, pitch = 1, multilingual?: { voice: string; language: string }) {
-      const pcm = await new Promise<Buffer>((resolve, reject) => {
-        if (text.length > 4000) return reject(new Error('Speech engine accepts up to 4000 characters per request'));
-        if (closed || pending.length >= 8) return reject(new Error('Speech engine is unavailable or busy'));
+    async synthesize(text: string, speaker = 0, speed = 1, pitch = 1, multilingual?: { voice: string; language: string }, signal?: AbortSignal) {
+      if (text.length > 4000) throw new Error('Speech engine accepts up to 4000 characters per request');
+      if (closed || waiting >= 8) throw new Error('Speech engine is unavailable or busy');
+      clearTimeout(idle);
+      waiting += 1;
+      const pcm = await speechTurn(() => new Promise<Buffer>((resolve, reject) => {
+        if (closed) return reject(new Error('Speech engine is unavailable or busy'));
         clearTimeout(idle);
         pending.push({ resolve, reject, timer: setTimeout(close, 120000) });
         const request = multilingual ? [text, multilingual.voice, multilingual.language]
           : [text, Number.isInteger(speaker) && speaker >= 0 && speaker < 3 ? speaker : 0];
         child.stdin.write(JSON.stringify(request) + '\n');
+      }), signal).finally(() => {
+        waiting -= 1;
+        if (!waiting && !pending.length && !closed) {
+          clearTimeout(idle);
+          idle = setTimeout(close, 300000);
+        }
       });
       return speechWav(pcm, backend === 'supertonic' ? 44100 : 24000, speed, pitch);
     },
