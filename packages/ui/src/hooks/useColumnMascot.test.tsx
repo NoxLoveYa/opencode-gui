@@ -70,6 +70,11 @@ let spies: Array<{ mockRestore: () => void }> = [];
 beforeEach(() => {
     readers.length = 0;
     const dom = new Window({ url: 'http://localhost' });
+    // The one window of these tests always gets the voice seat.
+    Object.defineProperty(dom.navigator, 'locks', { configurable: true, value: {
+        // Auto read-aloud claims its reply through the same locks, without options.
+        request: async (name: string, ...rest: unknown[]) => (rest.at(-1) as (lock: Lock) => unknown)({ name, mode: 'exclusive' }),
+    } });
     const globals = {
         window: dom,
         document: dom.document,

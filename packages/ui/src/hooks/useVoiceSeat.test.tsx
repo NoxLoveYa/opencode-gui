@@ -1,23 +1,43 @@
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { useVoiceSeat } from './useVoiceSeat';
+import { canShareVoiceSeat, useVoiceSeat } from './useVoiceSeat';
 
 type Grant = (lock: Lock | null) => Promise<void> | void;
 
 const sharedLocks = () => {
     let holder: ((reason: Error) => void) | null = null;
+    const line: Array<() => void> = [];
     return {
         request: (name: string, options: LockOptions, grant: Grant) => new Promise<void>((resolve, reject) => {
-            queueMicrotask(() => {
-                if (holder && !options.steal) return resolve(grant(null));
-                holder?.(new Error('stolen'));
+            const hold = () => {
                 holder = reject;
                 void Promise.resolve(grant({ name, mode: 'exclusive' })).then(() => {
-                    if (holder === reject) holder = null;
+                    if (holder === reject) {
+                        holder = null;
+                        line.shift()?.();
+                    }
                     resolve();
+                });
+            };
+            queueMicrotask(() => {
+                if (options.signal?.aborted) return reject(new Error('aborted'));
+                if (options.steal) {
+                    const robbed = holder;
+                    hold();
+                    robbed?.(new Error('stolen'));
+                    return;
+                }
+                if (!holder) return hold();
+                if (options.ifAvailable) return resolve(grant(null));
+                line.push(hold);
+                options.signal?.addEventListener('abort', () => {
+                    const at = line.indexOf(hold);
+                    if (at === -1) return;
+                    line.splice(at, 1);
+                    reject(new Error('aborted'));
                 });
             });
         }),
@@ -59,66 +79,34 @@ test('only one window voices a session, and it is the one that was focused last'
     await act(async () => { window.dispatchEvent(new window.Event('focus')); });
     expect(seats).toEqual({ first: false, second: true });
 
+    // The window that gave it up gets it back when the holder leaves, without being focused.
     await act(async () => { second.unmount(); });
-    await act(async () => { window.dispatchEvent(new window.Event('focus')); });
     expect(seats.first).toBe(true);
+
+    const third = await mount('third');
+    expect([seats.first, seats.third]).toEqual([true, false]);
     await act(async () => { first.unmount(); });
+    expect(seats.third).toBe(true);
+    await act(async () => { third.unmount(); });
 });
 
-// A page served over plain HTTP has no Web Locks: two windows, each with its own focus, share only a channel.
-test('only one window voices a session without Web Locks, and it is the one that was focused last', async () => {
-    type Message = { type: 'ask' | 'take' | 'leave'; since: number; id: string };
-    const open = new Set<FakeChannel>();
-    class FakeChannel {
-        onmessage: ((event: { data: Message }) => void) | null = null;
-        constructor(readonly name: string) { open.add(this); }
-        postMessage(data: Message) {
-            for (const other of open) {
-                if (other !== this && other.name === this.name) queueMicrotask(() => { if (open.has(other)) other.onmessage?.({ data }); });
-            }
-        }
-        close() { open.delete(this); }
+// A page served over plain HTTP has no Web Locks: two windows could not agree, so neither has her voice.
+test('no window has the seat without Web Locks', async () => {
+    const dom = new Window({ url: 'http://localhost' });
+    dom.document.hasFocus = () => true;
+    const globals = { window: dom, document: dom.document, navigator: {}, IS_REACT_ACT_ENVIRONMENT: true };
+    for (const [name, value] of Object.entries(globals)) {
+        originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+        Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
     }
-    const window_ = (focused: boolean) => {
-        const dom = new Window({ url: 'http://localhost' });
-        dom.document.hasFocus = () => focused;
-        return dom;
-    };
-    const enter = (dom: Window) => {
-        const globals = { window: dom, document: dom.document, navigator: {}, BroadcastChannel: FakeChannel, IS_REACT_ACT_ENVIRONMENT: true };
-        for (const [name, value] of Object.entries(globals)) {
-            if (!originals.has(name)) originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
-            Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-        }
-    };
-    const seats: Record<string, boolean> = {};
-    const Seat: React.FC<{ name: string }> = ({ name }) => {
-        seats[name] = useVoiceSeat('ses_1');
+    let seated: boolean | undefined;
+    const Seat: React.FC = () => {
+        seated = useVoiceSeat('ses_1');
         return null;
     };
-    const mount = async (name: string, dom: Window) => {
-        enter(dom);
-        const root = createRoot(document.createElement('div'));
-        await act(async () => { root.render(<Seat name={name} />); });
-        return root;
-    };
-
-    // Claims are ordered by time, and real windows never take the focus within one millisecond.
-    let now = 1;
-    const clock = spyOn(Date, 'now').mockImplementation(() => now++);
-    const firstWindow = window_(true);
-    const secondWindow = window_(true);
-    const first = await mount('first', firstWindow);
-    expect(seats).toEqual({ first: true });
-
-    const second = await mount('second', secondWindow);
-    expect(seats).toEqual({ first: false, second: true });
-
-    await act(async () => { firstWindow.dispatchEvent(new firstWindow.Event('focus')); });
-    expect(seats).toEqual({ first: true, second: false });
-
-    await act(async () => { first.unmount(); });
-    expect(seats.second).toBe(true);
-    await act(async () => { second.unmount(); });
-    clock.mockRestore();
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(<Seat />); });
+    await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+    expect([canShareVoiceSeat(), seated]).toEqual([false, false]);
+    await act(async () => { root.unmount(); });
 });
