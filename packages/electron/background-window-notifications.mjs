@@ -30,7 +30,7 @@ async function readNotifications(stream, notify, ready) {
   }
 }
 
-export function createBackgroundWindowNotifications({ isLocal, notify }) {
+export function createBackgroundWindowNotifications({ isLocal, notify, refuses = async () => false }) {
   const connections = new Map();
   const release = (owner, except) => {
     for (const [key, entry] of connections) {
@@ -85,19 +85,25 @@ export function createBackgroundWindowNotifications({ isLocal, notify }) {
         let retry = INITIAL_RETRY_MS;
         while (!signal.aborted) {
           try {
-            const response = await storage.fetch(origin.href, { headers, signal, redirect: 'error' });
-            if (response.ok && response.body && response.headers.get('content-type')?.startsWith('text/event-stream')) {
-              await readNotifications(response.body, (payload) => {
-                retry = INITIAL_RETRY_MS;
-                if (!signal.aborted) notify({ ...payload, runtimeKey });
-              }, () => {
-                retry = INITIAL_RETRY_MS;
-                entry.live = true;
-                entry.ready.resolve();
-              });
+            const refused = await refuses(runtime, runtimeKey);
+            if (signal.aborted) return;
+            if (refused) {
+              entry.ready.resolve();
             } else {
-              await response.body?.cancel();
-              if (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status)) retry = MAX_RETRY_MS;
+              const response = await storage.fetch(origin.href, { headers, signal, redirect: 'error' });
+              if (response.ok && response.body && response.headers.get('content-type')?.startsWith('text/event-stream')) {
+                await readNotifications(response.body, (payload) => {
+                  retry = INITIAL_RETRY_MS;
+                  if (!signal.aborted) notify({ ...payload, runtimeKey });
+                }, () => {
+                  retry = INITIAL_RETRY_MS;
+                  entry.live = true;
+                  entry.ready.resolve();
+                });
+              } else {
+                await response.body?.cancel();
+                if (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status)) retry = MAX_RETRY_MS;
+              }
             }
           } catch {
             if (signal.aborted) return;

@@ -25,6 +25,8 @@ let storedDropsLearnedApiUrl = false;
 let storageWriteFails = false;
 let setCalls = 0;
 let probeUrls: string[] = [];
+let probeStatus: 'ok' | 'wrong-service' = 'ok';
+let probedIdentities: Array<string | null | undefined> = [];
 let switches: Array<{ apiBaseUrl: string; runtimeKey: string }> = [];
 let activeApiBaseUrl = '';
 let activeRuntimeKey = 'host:host-1';
@@ -73,9 +75,10 @@ const storeLikeNative = (hosts: StoredHost[]): StoredHost[] => hosts.map((entry)
 
 mock.module('@/lib/desktopHosts', () => ({
   ...actualDesktopHosts,
-  desktopHostProbe: async (url: string) => {
+  desktopHostProbe: async (url: string, options?: { expectedServerId?: string | null }) => {
     probeUrls.push(url);
-    return { status: 'ok' as const, latencyMs: 3 };
+    probedIdentities.push(options?.expectedServerId);
+    return { status: probeStatus, latencyMs: 3 };
   },
   desktopHostsGet: async () => (pendingHostsGet ?? {
     hosts: storedHosts,
@@ -88,7 +91,7 @@ mock.module('@/lib/desktopHosts', () => ({
     storedHosts = storeLikeNative(config.hosts);
     return null;
   },
-  getDesktopHostApiUrl: () => null,
+  getDesktopHostApiUrl: (host: StoredHost) => host.apiUrl ?? null,
   desktopLocalClientTokenGet: async () => 'local-token',
 }));
 
@@ -262,6 +265,23 @@ describe('reconnecting a relay host saved from an account', () => {
       windowShim.__OPENCHAMBER_LOCAL_ORIGIN__ = 'http://localhost:4100';
     }
   });
+
+  // A reopened or new window of a paired computer relies on this before anything signs in.
+  for (const [status, apiBaseUrl] of [['ok', LAN_URL], ['wrong-service', 'app://openchamber']] as const) {
+    test(`switches to the direct address only when its identity is confirmed (${status})`, async () => {
+      storedHosts = [{ id: 'host-1', url: 'relay://srv_123', apiUrl: LAN_URL, clientToken: 'token', relay: RELAY }];
+      probeStatus = status;
+      probedIdentities = [];
+      switches = [];
+      try {
+        await restoreDesktopRelayRuntime('host-1', { reconnectActive: true });
+      } finally {
+        probeStatus = 'ok';
+      }
+      expect(probedIdentities).toEqual([RELAY.serverId]);
+      expect(switches).toEqual([{ apiBaseUrl, runtimeKey: 'host:host-1' }]);
+    });
+  }
 
   test('restores the paired default host when startup had its runtimeKey without an active endpoint', async () => {
     storedHosts = [{ id: 'host-1', url: 'relay://srv_123', relay: RELAY }];

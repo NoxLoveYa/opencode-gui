@@ -32,6 +32,23 @@ test('redirected identity cannot authorize the candidate or receive credentials'
   assert.equal(credentialCalls, 0);
 });
 
+// The switcher and startup read only the status, so a gateway error still stops them. The window check also
+// reads the flag, which must not cover a service that did answer.
+for (const [status, gatewayError] of [[502, true], [503, true], [504, true], [404, undefined], [500, undefined], [200, undefined]]) {
+  test(`an identity question answered with ${status} stays unconfirmed`, async (t) => {
+    let credentialCalls = 0;
+    const url = await serve(t, (req, res) => {
+      if (req.headers.authorization) credentialCalls++;
+      res.writeHead(status);
+      res.end('{}');
+    });
+    const result = await probe(url, { expectedServerId: 'expected', clientToken: 'fixture-only', timeoutMs: 1000 });
+    assert.equal(result.status, 'wrong-service');
+    assert.equal(result.gatewayError, gatewayError);
+    assert.equal(credentialCalls, 0);
+  });
+}
+
 for (const endpoint of ['/health', '/api/version']) {
   test(`deadline aborts a stalled ${endpoint} body`, async (t) => {
     let closed;

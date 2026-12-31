@@ -27,7 +27,7 @@ The Workbox injection point must stay so `vite-plugin-pwa` can build, but the wo
 
 ### Why a relay-host window forces the restore past the already-active check
 
-Boot has already set the runtime key when the window is opened for this relay host. Without forcing the restore past that check the tunnel never opens. A window opened for a specific direct instance keeps the injected endpoint; the main window and menu New Window restore the default host on relaunch.
+Boot has already set the runtime key when the window is opened for this relay host. Without forcing the restore past that check the tunnel never opens. A window opened for a specific direct instance keeps the injected endpoint; the main window restores the default host on relaunch. A menu New Window for a paired default, and a reopened window of a paired machine, are relay-host windows too.
 
 ### Why host reachability is warmed after bootstrap rather than during it
 

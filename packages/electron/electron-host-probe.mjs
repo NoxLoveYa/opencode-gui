@@ -8,6 +8,8 @@ const versionEnvelope = z.object({
   openchamberVersion: optionalIdentity,
 });
 
+const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);
+
 const buildProbeUrl = (url, pathname) => {
   try {
     const parsed = new URL(url);
@@ -122,6 +124,7 @@ export const probeElectronHostWithDeadline = async ({
           response = await ask(headers);
         }
         if (!response || response.status >= 300 && response.status < 400 || response.redirected) return result('wrong-service');
+        if (GATEWAY_ERROR_STATUSES.has(response.status)) return { ...result('wrong-service'), gatewayError: true };
         if (!response.ok) return result('wrong-service');
         const payload = await response.json().catch(() => null);
         const reported = optionalIdentity.parse(payload?.serverId);

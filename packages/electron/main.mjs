@@ -50,7 +50,7 @@ import { createMacLoginAgent, reconcileMacLoginItems } from './server-service/lo
 import { createPermissionRequest, requestPermissionWhilePresent } from './server-service/notifier.mjs';
 import { createHelperNotifications } from './helper-notifications.mjs';
 import { createNotificationClicks, NOTIFICATION_LINK_TYPE } from './notification-clicks.mjs';
-import { createBackgroundWindowClose, FLUSH_WINDOW_STATE, isLastVisibleMacWindow, bootAddressForWindow, bootRuntimeForWindow, requiresDesktopTrayListener, retainWindowRuntimes, targetForWindowReopen, updateWindowRuntime } from './background-window-close.mjs';
+import { createBackgroundWindowClose, FLUSH_WINDOW_STATE, isLastVisibleMacWindow, bootAddressForWindow, bootRuntimeForWindow, requiresDesktopTrayListener, retainWindowRuntimes, updateWindowRuntime } from './background-window-close.mjs';
 import { createBackgroundWindowNotifications } from './background-window-notifications.mjs';
 import { ensureToastActivatorShortcut, resolveStartMenuShortcutPath } from './windows-toast-shortcut.mjs';
 import { serverServiceLabel } from './server-service/locales.mjs';
@@ -120,6 +120,7 @@ import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeCon
 import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
 import { createSignInRefusal, hostWindowTarget } from './saved-host-window.mjs';
+import { createMainWindowOpening } from './main-window-opening.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
 import { requestSavedHostUpdate } from './remote-host-update.mjs';
 import { assertDownloadedUpdateReady, assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
@@ -1990,7 +1991,10 @@ const restoreNormalWindowFromQuake = () => {
   return target;
 };
 
-const backgroundWindowNotifications = createBackgroundWindowNotifications({ isLocal: isLocalRuntimeUrl, notify: maybeShowNativeNotification });
+const backgroundWindowNotifications = createBackgroundWindowNotifications({
+  isLocal: isLocalRuntimeUrl, notify: maybeShowNativeNotification,
+  refuses: (runtime, runtimeKey) => refuseSignIn.forRuntime(runtime, runtimeKey, hostRoutingContext(), { notify: false, confirmedOnly: true }),
+});
 const backgroundWindowClose = createBackgroundWindowClose({
   flushTimeoutMs: RENDERER_STORAGE_FLUSH_TIMEOUT_MS, persistGeometry: debounceWindowStatePersist, onBackgroundClose: backgroundWindowNotifications.start,
   shouldKeepApp: (closing) => BrowserWindow.getAllWindows().every((window) => window === closing || window.__ocIdleUpdate || window.__ocContextWindowOwnerId),
@@ -2357,53 +2361,12 @@ const activateMainWindow = async (...requested) => {
   return state.mainWindow;
 };
 
-const openMainWindow = async () => {
-  state.mainWindowRequested = true;
-  if (!state.startupResolved) {
-    await initialStartup.promise;
-    if (state.mainWindow && !state.mainWindow.isDestroyed()) return state.mainWindow;
-  }
-
-  if (!state.startupResolved) {
-    const { initialUrl, localOrigin, bootOutcome, apiBaseUrl, clientToken, requestHeaders } = await resolveInitialUrl();
-    return activateMainWindow(initialUrl, localOrigin, bootOutcome, { apiBaseUrl, clientToken, requestHeaders });
-  }
-
-  const previous = backgroundWindowClose.previousMain();
-  if (previous?.url) {
-    const { url, runtime } = targetForWindowReopen(previous, hostRoutingContext());
-    return activateMainWindow(url, state.localOrigin, state.bootOutcome, runtime);
-  }
-  const config = remoteHosts.effectiveHostsConfig(readDesktopHostsConfig());
-  const localUiUrl = shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : (state.localOrigin || state.sidecarUrl);
-  const host = config.defaultHostId && config.defaultHostId !== LOCAL_HOST_ID
-    ? config.hosts.find((entry) => entry.id === config.defaultHostId)
-    : null;
-  if (host && (state.bootOutcome?.sshStartupFallbackHostId === host.id || await refuseSignIn(host))) {
-    return activateMainWindow(localUiUrl, state.localOrigin, state.bootOutcome, {
-      apiBaseUrl: state.sidecarUrl || state.localOrigin || '',
-      clientToken: readDesktopLocalClientToken(),
-      requestHeaders: {},
-    });
-  }
-  const relayHost = host && host.relay && typeof host.relay === 'object' ? host : null;
-  if (relayHost) {
-    const localApiBaseUrl = state.sidecarUrl || state.apiBaseUrl || state.localOrigin || '';
-    const localToken = resolveStoredClientTokenForUrl(localApiBaseUrl, config);
-    return activateMainWindow(localUiUrl, state.localOrigin, state.bootOutcome, {
-      apiBaseUrl: localApiBaseUrl,
-      clientToken: localToken,
-      requestHeaders: {},
-    });
-  }
-  const apiBaseUrl = host?.apiUrl || host?.url || state.sidecarUrl || state.apiBaseUrl || '';
-  const clientToken = host ? sanitizeClientTokenForStorage(host.clientToken) || '' : resolveStoredClientTokenForUrl(apiBaseUrl, config);
-  const requestHeaders = sanitizeRuntimeRequestHeaders(host?.requestHeaders || {});
-  const targetUrl = host?.url && apiBaseUrl && !state.unreachableHosts.has(apiBaseUrl)
-    ? (shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : host.url)
-    : localUiUrl;
-  return activateMainWindow(targetUrl, state.localOrigin, state.bootOutcome, { apiBaseUrl, clientToken, requestHeaders });
-};
+const openMainWindow = createMainWindowOpening({
+  state, initialStartup, resolveInitialUrl: () => resolveInitialUrl(), activateMainWindow, readHostsConfig: () => readDesktopHostsConfig(),
+  packagedPageUrl: () => (shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : null), readLocalClientToken: () => readDesktopLocalClientToken(),
+  resolveStoredClientTokenForUrl: (url, config) => resolveStoredClientTokenForUrl(url, config), hostRoutingContext: () => hostRoutingContext(),
+  previousMain: () => backgroundWindowClose.previousMain(), remoteHosts, refuseSignIn,
+});
 
 const SESSION_ROUTE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const parseSessionRoute = (rawSessionId, rawMessageId) => {
@@ -2813,6 +2776,7 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
       requestHeaders = {};
       initialUrl = localUiUrl;
     } else if (expectedServerId && remoteProbe.status === 'wrong-service') {
+      refuseSignIn.remember(apiBaseUrl, clientToken);
       clientToken = '';
       requestHeaders = {};
     } else if (remoteProbe.status === 'unreachable') {
@@ -4046,6 +4010,10 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
       };
       if (config.defaultHostId && config.defaultHostId !== LOCAL_HOST_ID) {
         const host = config.hosts.find((entry) => entry.id === config.defaultHostId);
+        if (host?.relay) {
+          await openHostWindow(host);
+          return null;
+        }
         const apiUrl = host?.apiUrl || host?.url;
         if (host?.url && apiUrl && !state.unreachableHosts.has(apiUrl)
           && state.bootOutcome?.sshStartupFallbackHostId !== host.id && !await refuseSignIn(host)) {
@@ -4591,7 +4559,7 @@ ipcMain.on('openchamber:take-boot-session-status', (event) => {
 
 ipcMain.on('openchamber:read-runtime-config', (event) => {
   const senderWindow = BrowserWindow.fromWebContents(event.sender);
-  event.returnValue = readPackagedWindowRuntimeConfig(event.senderFrame, senderWindow, state, serverServiceEnabled, bootRuntimeForWindow(senderWindow, hostRoutingContext()));
+  event.returnValue = readPackagedWindowRuntimeConfig(event.senderFrame, senderWindow, state, serverServiceEnabled, refuseSignIn.withhold(bootRuntimeForWindow(senderWindow, hostRoutingContext())));
 });
 
 ipcMain.handle('openchamber:dialog:open', async (event, options) => {

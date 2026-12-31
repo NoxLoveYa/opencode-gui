@@ -72,6 +72,34 @@ test('reopening refreshes the stored direct host credentials', () => {
   });
 });
 
+test('the notification stream sends nothing once the address answers as another computer', async () => {
+  const refusedReconnect = Promise.withResolvers();
+  let attempts = 0;
+  let sends = 0;
+  const notifications = createBackgroundWindowNotifications({
+    isLocal: () => false,
+    notify() {},
+    // The address changes hands after the first connection.
+    refuses: async () => {
+      attempts += 1;
+      if (attempts > 1) refusedReconnect.resolve();
+      return attempts > 1;
+    },
+  });
+  try {
+    notifications.start({
+      runtime: { apiBaseUrl: 'https://saved.example', clientToken: 'fixture' },
+      runtimeKey: 'host:saved',
+      storage: { fetch: async () => { sends += 1; return new Response('', { headers: { 'content-type': 'text/event-stream' } }); } },
+    });
+    await refusedReconnect.promise;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(sends).toBe(1);
+  } finally {
+    notifications.stop();
+  }
+});
+
 test('the direct notification stream is reused and becomes ready only after registration', async () => {
   const started = Promise.withResolvers();
   const delivered = Promise.withResolvers();

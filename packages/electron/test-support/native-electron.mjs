@@ -7,6 +7,7 @@ export function installNativeElectron({ directory, app: appOverrides = {}, fetch
   const nativeSession = Object.assign(new EventEmitter(), {
     getUserAgent: () => 'Chrome/145.0.0.0', setUserAgent() {}, registerPreloadScript() {},
     clearCache: async () => {},
+    flushStorageData() {},
     setPermissionRequestHandler() {}, setPermissionCheckHandler() {},
     setDevicePermissionHandler() {},
     webRequest: { onBeforeSendHeaders() {}, onHeadersReceived() {} },
@@ -30,7 +31,7 @@ export function installNativeElectron({ directory, app: appOverrides = {}, fetch
         id: this.id, session: nativeSession, getURL: () => this.url || '',
         ipc: Object.assign(new EventEmitter(), { handle: (name, handler) => handlers.set(`${this.id}:${name}`, handler) }),
         isDestroyed: () => this.isDestroyed(),
-        setWindowOpenHandler() {}, send() {}, setZoomMode() {},
+        setWindowOpenHandler() {}, send() {}, setZoomMode() {}, isLoading: () => false,
         executeJavaScript: async () => {}, insertCSS: async () => '',
         setBackgroundThrottling() {},
       });
@@ -40,6 +41,10 @@ export function installNativeElectron({ directory, app: appOverrides = {}, fetch
     static fromWebContents(contents) { return windows.find((window) => window.webContents === contents) || null; }
     static getFocusedWindow() { return BrowserWindow.getAllWindows().at(-1) || null; }
     isDestroyed() { return this.destroyed === true; }
+    destroy() {
+      this.destroyed = true;
+      this.emit('closed');
+    }
     isVisible() { return true; }
     isMinimized() { return false; }
     isMaximized() { return false; }
