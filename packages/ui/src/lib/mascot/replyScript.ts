@@ -36,7 +36,6 @@ interface ReadOptions extends ReplyScriptOptions {
     memo: ScanMemo;
 }
 
-// What the scanner reads: code spans keep their marks, a mark still unclosed stays, and lines stay lines.
 const phraseText = (nodes: PhrasingContent[]): string => nodes.map((node) => {
     if (node.type === 'text') return node.value.replace(/\*\*|~~/g, '');
     if (node.type === 'inlineCode') return `\`${node.value.replaceAll('`', '')}\``;
@@ -111,7 +110,6 @@ const readBlocks = (
         else unplaced.push(index);
     };
 
-    // Returns what may be said of the block. It is read even when nothing of it is said, for what it leaves open.
     const readProse = (text: string, sealed: boolean): string[] => {
         const read = scanBlock(scan, text, { sealed, memo });
         scan = read.state;
@@ -119,11 +117,9 @@ const readBlocks = (
     };
 
     const sayProse = (text: string, sealed: boolean) => {
-        // Once the lines are full nothing more is said, so nothing more needs reading.
         if (!script.more) readProse(text, sealed).forEach(say);
     };
 
-    // A table, a list or code on the board is the value that was announced.
     const taken = (sealed: boolean) => {
         if (sealed) scan = { ...scan, expects: false };
     };
@@ -173,7 +169,6 @@ const readBlocks = (
             || countWords(items.join(' ')) > SHORT_LIST_WORDS
             || node.children.some((item) => item.children.some((child) => child.type !== 'paragraph'));
         if (long) show({ kind: 'list', title: section, markdown: sourceOf(markdown, node) });
-        // A list that was announced is the value, all of it.
         if (scan.expects) taken(sealed);
         else if (!long && sealed) for (const item of items) sayProse(item, true);
     };
@@ -203,14 +198,12 @@ const readBlocks = (
     return { ...script, unplaced, heading, section, scan };
 };
 
-// A title that is not said, with the same things hidden.
 const scanSection = (title: string): string => showHidden(scanWhole(title).join(' ')).replaceAll('`', '');
 
 const UNREAD: Reading = { lines: [], board: [], questions: [], more: false, unplaced: [], heading: '', section: '', scan: CLEAR_SCAN };
 
 export const createReplyReader = () => {
     let settled = { text: '', reading: UNREAD, asks: undefined as ReplyScriptOptions['programQuestions'] };
-    // Sentences of the block still being written, so each is read once however often it grows.
     const memo: ScanMemo = new Map();
     return (markdown: string, options: ReplyScriptOptions): ReplyScript => {
         if (settled.asks !== options.programQuestions || !markdown.startsWith(settled.text)) {

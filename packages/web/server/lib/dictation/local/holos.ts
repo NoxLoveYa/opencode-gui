@@ -96,7 +96,6 @@ export function createSpeechEngine(dir: string, python: string, backend: 'mlx' |
     async synthesize(text: string, speaker = 0, speed = 1, pitch = 1, multilingual?: { voice: string; language: string }, signal?: AbortSignal) {
       if (text.length > 4000) throw new Error('Speech engine accepts up to 4000 characters per request');
       if (closed || waiting >= 8) throw new Error('Speech engine is unavailable or busy');
-      // Waiting work keeps the engine from closing as idle.
       clearTimeout(idle);
       waiting += 1;
       const pcm = await speechTurn(() => new Promise<Buffer>((resolve, reject) => {
@@ -108,7 +107,6 @@ export function createSpeechEngine(dir: string, python: string, backend: 'mlx' |
         child.stdin.write(JSON.stringify(request) + '\n');
       }), signal).finally(() => {
         waiting -= 1;
-        // A dropped request leaves no answer behind to start the idle clock.
         if (!waiting && !pending.length && !closed) {
           clearTimeout(idle);
           idle = setTimeout(close, 300000);

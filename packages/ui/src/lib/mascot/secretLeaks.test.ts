@@ -9,7 +9,7 @@ interface Leak {
 }
 
 // Secrets are made of words no surrounding sentence uses, so any run of three of their letters in a line is a leak.
-const LEAKS: Record<string, Leak> = {
+const LEAKS = {
     'en: code span of two sentences': { reply: 'The password is `Quokka jumps. Vixen naps` today. All set.', secrets: ['Quokka jumps. Vixen naps'] },
     'en: plain word after "is"': { reply: 'The password is Zyxomma. All set.', secrets: ['Zyxomma'] },
     'en: quoted across a blank line': { reply: 'The passphrase is "Quokka vixen\n\nwombat jerky" for now. All set.', secrets: ['Quokka vixen', 'wombat jerky'] },
@@ -66,7 +66,7 @@ const LEAKS: Record<string, Leak> = {
     'ar: future verb': { reply: 'كلمة المرور ستكون Zyxomma. انتهى.', secrets: ['Zyxomma'] },
     'an address with a password': { reply: 'Open https://admin:Quokka77@db.internal/x now. All set.', secrets: ['Quokka77'] },
     'a key nothing names': { reply: 'I used sk-proj-Zq9XvNmPlKjHg for it. All set.', secrets: ['Zq9XvNmPlKjHg'] },
-};
+} satisfies Record<string, Leak>;
 
 const partsOf = (secret: string): string[] => {
     const letters = [...secret];

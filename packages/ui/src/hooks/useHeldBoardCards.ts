@@ -4,7 +4,6 @@ import type { MascotBoardItem } from '@/lib/mascot/types';
 import type { ToolPart } from '@/lib/opencode/model';
 import { useGlobalBlockingRequestsStore } from '@/sync/global-blocking-requests';
 
-/** A card kept mounted so that what is typed in it survives. Nothing typed is read from it or kept here. */
 export interface HeldCard {
     key: string;
     sessionId: string;
@@ -13,7 +12,6 @@ export interface HeldCard {
 }
 
 interface HeldCardsInput {
-    /** The card on screen now, or null while the board is not shown. */
     shown: MascotBoardItem | null;
     items: readonly MascotBoardItem[];
     sessionId: string | null;
@@ -24,13 +22,8 @@ const NONE: readonly HeldCard[] = [];
 const stillAsks = (item: MascotBoardItem, part: ToolPart): boolean =>
     Boolean(item.waits || item.asks) || part.state.status === 'running' || part.state.status === 'pending';
 
-/**
- * Every card that was on the board and still asks. The order only ever grows at the end: a frame that moves in the
- * document loads again and loses its fields.
- */
 export const useHeldBoardCards = ({ shown, items, sessionId }: HeldCardsInput): readonly HeldCard[] => {
     const [held, setHeld] = React.useState(NONE);
-    // Which held cards the host still lists, as one value so that other sessions' requests redraw nothing.
     const listed = useGlobalBlockingRequestsStore((state) => held.map((card) => (
         state.bySession.get(card.sessionId)?.pages.some((page) => page.id === card.part.callID) ? '1' : '0'
     )).join(''));
@@ -47,7 +40,6 @@ export const useHeldBoardCards = ({ shown, items, sessionId }: HeldCardsInput): 
             changed = true;
             return [{ ...card, item, part }];
         }
-        // Out of sight: kept for as long as its request is open.
         if (card.item.waits ? listed[index] === '1' : card.item.asks) return [card];
         changed = true;
         return [];

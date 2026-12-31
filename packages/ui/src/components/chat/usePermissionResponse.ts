@@ -20,7 +20,6 @@ const columnOfEvent = (event: KeyboardEvent): ColumnKind => (
   event.target instanceof Element && event.target.closest('[data-chat-column="pinned"]') ? 'pinned' : 'main'
 );
 
-/** A permission kept mounted out of sight takes no keyboard answer. */
 export const PermissionConcealedContext = React.createContext(false);
 
 export const permissionShortcutReply = (

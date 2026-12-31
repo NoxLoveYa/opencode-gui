@@ -16,6 +16,7 @@ import type { Turn } from '@/lib/mascot/turn';
 import type { MascotBoardItem } from '@/lib/mascot/types';
 import type { ToolPart } from '@/lib/opencode/model';
 import { hasMcpAppViews } from '@/lib/opencode/mcp-apps';
+import { useFrameEngage } from '@/hooks/useFrameEngage';
 import type { HeldCard } from '@/hooks/useHeldBoardCards';
 import type { StageBoardState } from '@/hooks/useStagePieces';
 import { cn } from '@/lib/utils';
@@ -82,7 +83,6 @@ const BoardContent: React.FC<{ item: MascotBoardItem; turn: Turn; streaming: boo
 
 export const StageBoard: React.FC<{
     board: StageBoardState;
-    /** The item on screen, or null while the board is out of sight and only keeps its cards. */
     item: MascotBoardItem | null;
     held: readonly HeldCard[];
     sessionId: string | null;
@@ -97,16 +97,7 @@ export const StageBoard: React.FC<{
     const step = (by: number) => board.pick(board.items[at + by].id);
     const engage = item ? () => board.engage(item.id) : undefined;
     const isHeld = item !== null && held.some((card) => card.sessionId === sessionId && card.item.id === item.id);
-    // A click inside a frame reaches nothing here; the window losing focus to it does.
-    const engageRef = React.useRef(engage);
-    engageRef.current = engage;
-    React.useEffect(() => {
-        const onBlur = () => {
-            if (sectionRef.current?.contains(document.activeElement)) engageRef.current?.();
-        };
-        window.addEventListener('blur', onBlur);
-        return () => window.removeEventListener('blur', onBlur);
-    }, []);
+    useFrameEngage(sectionRef, engage);
     const bodyOf = (shown: MascotBoardItem) => ({
         tabIndex: 0,
         role: 'region',

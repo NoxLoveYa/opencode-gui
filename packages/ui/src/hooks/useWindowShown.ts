@@ -35,7 +35,6 @@ export const isWindowShown = () => !document.hidden && windowShown !== false;
 const ignore = () => () => {};
 const assumeShown = () => true;
 
-/** A caller that only sometimes cares passes `false` to stop listening and read the window as shown. */
 export function useWindowShown(watching = true) {
   return React.useSyncExternalStore(watching ? subscribe : ignore, watching ? isWindowShown : assumeShown, assumeShown);
 }

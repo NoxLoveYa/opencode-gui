@@ -75,7 +75,6 @@ export class DictationWorkerClient {
   stderrTail: string;
   inFlightRequests: number;
   idleTimer: ReturnType<typeof setTimeout> | null;
-  // The worker synthesizes one request at a time; the rest wait here, where they can still be dropped.
   speechTurn = createSerialQueue();
   shutdowns = 0;
 
@@ -90,7 +89,6 @@ export class DictationWorkerClient {
     this.idleTimer = null;
   }
 
-  // Work that was still waiting at a shutdown must not start a worker again.
   speak(input: WorkerInput, options: { timeoutMs?: number }, signal?: AbortSignal) {
     const askedAfter = this.shutdowns;
     return this.speechTurn(async () => {

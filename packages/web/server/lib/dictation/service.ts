@@ -53,7 +53,6 @@ export interface SynthesizeSpeechOptions {
   pitch?: number | undefined;
   language?: string | undefined;
   languageSample?: string | undefined;
-  /** Aborted when nobody waits for the audio any more: work not yet started is dropped. */
   signal?: AbortSignal | undefined;
   languageVoices?: z.infer<typeof languageVoicesSchema> | undefined;
 }

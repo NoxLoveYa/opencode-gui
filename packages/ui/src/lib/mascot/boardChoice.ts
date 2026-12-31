@@ -3,9 +3,7 @@ import type { MascotBoardItem } from './types';
 interface BoardChoice {
     turn: string;
     picked: string | null;
-    // The asking card the person has touched, focused or chosen. A new request does not take the board from it.
     engaged: string | null;
-    // The same while it holds the turn: once it settles, the next one waiting is shown.
     answering: string | null;
     followed: string | null;
     closed: string | null;

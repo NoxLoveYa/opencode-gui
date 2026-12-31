@@ -4,14 +4,11 @@ const NAME_PREFIX = 'openchamber-mascot-voice:';
 
 type Sit = (seated: boolean) => void;
 
-// One window at a time holds the seat of a session. The others wait in line for it, and a window that takes the
-// focus takes the seat.
 const seatByLock = (locks: LockManager, name: string, sit: Sit): (() => void) => {
     let live = true;
     let stealing = false;
     let release: (() => void) | null = null;
     let waiting: AbortController | null = null;
-    // Only the newest request speaks for this window.
     let newest = 0;
     const take = (steal: boolean) => {
         const mine = ++newest;
@@ -28,7 +25,6 @@ const seatByLock = (locks: LockManager, name: string, sit: Sit): (() => void) =>
         }).catch(() => {
             if (!live || mine !== newest) return;
             stealing = false;
-            // Another window took the seat: wait in line again. A request that was never granted is given up.
             if (!release) return;
             release();
             release = null;
@@ -49,7 +45,6 @@ const seatByLock = (locks: LockManager, name: string, sit: Sit): (() => void) =>
     };
 };
 
-/** Without Web Locks, as on a page served over plain HTTP, two windows cannot agree: she is captions only. */
 export const canShareVoiceSeat = (): boolean => Boolean(navigator.locks);
 
 export const useVoiceSeat = (sessionId: string | null): boolean => {

@@ -24,7 +24,6 @@ const panelsOf = (column: HTMLElement): ColumnPanels => {
     return panels;
 };
 
-// The newest panel that takes up room: one kept mounted out of sight measures nothing.
 const topOf = (stack: readonly FloatingPanelClearance[]): FloatingPanelClearance | undefined =>
     [...stack].reverse().find((entry) => entry.clearance > 0) ?? stack.at(-1);
 

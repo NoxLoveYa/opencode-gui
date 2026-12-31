@@ -1,4 +1,3 @@
-
 import { WebSocketServer } from 'ws';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -129,7 +128,6 @@ export function createDictationRuntime({
         res.status(400).json({ error: 'Text is required' });
         return;
       }
-      // Closed before the audio was written: the listener stopped or went away.
       res.once('close', () => {
         if (!res.writableEnded) left.abort();
       });

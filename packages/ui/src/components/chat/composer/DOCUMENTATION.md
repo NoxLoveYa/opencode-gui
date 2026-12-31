@@ -243,7 +243,9 @@ patterns: OpenCode remembers nothing from an "always" without them, so the
 question tool's request offers Deny and Allow once. A
 pending permission hides the form dock and the suggestion. On Stage
 (`StageDocksContext`) both request docks stay mounted and one is shown, chosen by
-request ID in `column/stageDock.ts`, so a draft in one survives the other.
+request ID in `column/stageDock.ts`, so a draft in one survives the other. That
+module subscribes to reveals when it loads, ahead of the docks, because the dock
+that holds a revealed request takes it and clears it.
 The BTW sheet keeps the inline `PermissionCard` for its child session's
 requests; both render the request through `PermissionRequestContent` and
 `PermissionActions`.

@@ -2,6 +2,7 @@ import React from 'react';
 
 import { peekMessageFocus, subscribeMessageFocus } from '@/lib/router/messageFocus';
 import { useUIStore } from '@/stores/useUIStore';
+import { afterDelay } from '@/lib/timing/afterDelay';
 import type { useChatTimelineController } from '@/components/chat/hooks/useChatTimelineController';
 
 type TimelineController = ReturnType<typeof useChatTimelineController>;
@@ -26,6 +27,14 @@ export const useStagePresence = (standsOnStage: boolean, onStage: (onStage: bool
         onStage(true);
         return () => onStage(false);
     }, [standsOnStage, onStage]);
+};
+
+const COVER_LIMIT_MS = 5000;
+
+export const useStageCover = (awaited: boolean, onStage: (onStage: boolean) => void): void => {
+    const [overdue, setOverdue] = React.useState(false);
+    React.useEffect(() => (awaited ? afterDelay(COVER_LIMIT_MS, () => setOverdue(true)) : undefined), [awaited]);
+    useStagePresence(awaited && !overdue, onStage);
 };
 
 export const useStageTranscript = ({ sessionId, draft, searching, selecting, closeSearch }: {

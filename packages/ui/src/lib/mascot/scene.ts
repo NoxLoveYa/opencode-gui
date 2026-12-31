@@ -88,7 +88,6 @@ const stateOf = (input: SceneInput, turn: Turn, failure: TurnFailure | null): Ma
 const cardItem = ({ messageId, part, title, waiting }: ShownCard, waits: boolean): MascotBoardItem =>
     ({ id: `page:${part.callID}`, messageId, kind: 'page', title, markdown: '', asks: waiting || waits, waits, part });
 
-// Cards of earlier turns that still wait for an answer, oldest first. History is walked only while one is missing.
 const earlierWaiting = (input: SceneInput, turn: Turn, held: ReadonlySet<string>, cards: readonly ShownCard[]): ShownCard[] => {
     const missing = new Set(held);
     for (const card of cards) missing.delete(card.part.callID);

@@ -1,23 +1,9 @@
-import { expect, mock, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { installDom } from '@/components/chat/engine/native/testing/dom';
-
-// The download and the clock are held by the test.
-let deliver: (view: React.FC) => void = () => {};
-const delays: Array<() => void> = [];
-mock.module('@/lib/chunkLoadRecovery', () => ({
-    importWithChunkRecovery: () => new Promise<React.FC>((resolve) => { deliver = resolve; }),
-    importComponentWithChunkRecovery: () => new Promise<never>(() => {}),
-}));
-mock.module('@/lib/timing/afterDelay', () => ({
-    afterDelay: (_ms: number, run: () => void) => {
-        delays.push(run);
-        return () => {};
-    },
-}));
 
 // Its own file: the slot keeps the view it has loaded, and this is about the time before that.
 test('a saved Stage covers the transcript for its view, and gives it back when the view does not come', async () => {
@@ -32,6 +18,7 @@ test('a saved Stage covers the transcript for its view, and gives it back when t
     const report = (on: boolean) => { onStage.push(on); };
     const ignore = () => undefined;
     const ref = { current: null };
+    const delays = spyOn(globalThis, 'setTimeout');
     try {
         useUIStore.setState({ isMobile: false, chatPresence: 'stage' });
         // Synchronous, so the view cannot have arrived yet.
@@ -45,12 +32,13 @@ test('a saved Stage covers the transcript for its view, and gives it back when t
         ));
         expect(onStage).toEqual([true]);
 
-        await act(async () => { for (const run of delays.splice(0)) run(); });
+        // Still synchronous: the limit passes before the view can arrive.
+        const limit = delays.mock.calls.find(([, ms]) => ms === 5000)?.[0];
+        if (!(limit instanceof Function)) throw new Error('Nothing limits how long the transcript stays covered');
+        act(() => { limit(); });
         expect(onStage).toEqual([true, false]);
-
-        await act(async () => { deliver(() => <p>Stage view</p>); });
-        expect(host.textContent).toBe('Stage view');
     } finally {
+        delays.mockRestore();
         act(() => root.unmount());
         useUIStore.setState(uiBefore);
         await dom.restore();

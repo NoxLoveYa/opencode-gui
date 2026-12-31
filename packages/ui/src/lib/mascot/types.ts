@@ -12,7 +12,6 @@ export interface MascotBoardItem {
   markdown: string;
   asks?: boolean;
   waits?: boolean;
-  /** The call of a `page` item, which may belong to an earlier turn. */
   part?: ToolPart;
 }
 

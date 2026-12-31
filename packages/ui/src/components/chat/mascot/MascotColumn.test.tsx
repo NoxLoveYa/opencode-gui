@@ -235,10 +235,11 @@ test('on Stage what is being typed into a secret card survives a new request, an
     ];
     const one = turnOf(asked('call_1', 'Deploy key'));
     const two = turnOf(asked('call_1', 'Deploy key'), asked('call_2', 'Signing key'));
-    let shown: { records: LatestReplyRecord[]; session: string; draft: boolean; permission: boolean } = {
+    interface Shown { records: LatestReplyRecord[]; session: string; draft: boolean; permission: boolean }
+    let shown: Shown = {
         records: one, session: sessionID, draft: false, permission: false,
     };
-    const show = async (change: Partial<typeof shown> = {}) => {
+    const show = async (change: Partial<Shown> = {}) => {
         shown = { ...shown, ...change };
         await act(async () => root.render(
             <ParityProviders sessionId={sessionID} directory={directory}>

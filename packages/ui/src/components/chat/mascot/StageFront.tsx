@@ -34,7 +34,6 @@ export const StageFront: React.FC<{
     board: StageBoardState;
     held: readonly HeldCard[];
     work: StageWorkState;
-    /** Null while Stage is not on screen and only the held cards are kept. */
     room: StageRoom | null;
     working: boolean;
     sessionId: string | null;
@@ -46,7 +45,6 @@ export const StageFront: React.FC<{
     const [noticeRef, notice] = useElementSize<HTMLDivElement>();
     const onBoard = room && !board.closed ? board.item : null;
     return (
-        // Each place below keeps its slot when empty, so that the board is never mounted again.
         <div className="stage-front" hidden={!room} style={noticeStyle(notice?.height ?? 0)} inert={transcript.open} data-covered={transcript.open ? '' : undefined}>
             {room ? <div aria-hidden="true" className="stage-shade" /> : null}
             {room && work.list !== 'none' ? <StageWork work={work} turn={turn} working={working} place={room.list} /> : null}

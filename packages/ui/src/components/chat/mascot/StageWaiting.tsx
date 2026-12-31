@@ -21,7 +21,6 @@ interface Waiting {
     open: () => void;
 }
 
-/** Everything that waits for an answer, listed so that nothing on Stage waits out of reach. */
 export const StageWaiting: React.FC<{
     board: StageBoardState;
     sessionId: string | null;
@@ -49,7 +48,6 @@ export const StageWaiting: React.FC<{
         }
         const item = board.items.find((entry) => entry.id === `page:${pageId}`);
         if (item) board.pick(item.id);
-        // The list can know a request before its card has reached the chat: the board takes it when it does.
         else if (sessionId) revealWaitingPage(sessionId, pageId);
     };
     const waiting: Waiting[] = [

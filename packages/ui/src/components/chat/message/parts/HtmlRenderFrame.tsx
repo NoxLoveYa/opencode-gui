@@ -155,11 +155,9 @@ interface HtmlRenderDocumentProps {
     frameRef?: React.RefObject<HTMLIFrameElement | null>;
 }
 
-// Only the copy on screen answers for a page: another one kept mounted out of sight runs the same script.
 const isOnScreen = (frame: HTMLIFrameElement): boolean => !frame.closest('[hidden], [inert], [data-unseen]')
     && frame.checkVisibility?.({ visibilityProperty: true }) !== false;
 
-// Runs once the copy is on screen, at once if it is. Returns what gives up waiting.
 const whenOnScreen = (frame: HTMLIFrameElement, run: () => void): (() => void) => {
     if (isOnScreen(frame)) {
         run();
@@ -273,7 +271,6 @@ function HtmlRenderDocument({
             const message = readHtmlRenderFrameMessage(event);
             if (message?.kind === 'size') {
                 setShown(true);
-                // A copy that is not drawn measures nothing, and the height is kept for every copy.
                 if (frame.checkVisibility?.() !== false) onContentHeight?.(message.height);
             }
             if (message?.kind === 'open-link') void openExternalUrl(message.url);
@@ -304,7 +301,6 @@ function HtmlRenderDocument({
             }
             if (message?.kind === 'decline-placed') submitRef.current.onDeclinePlaced?.(message.placed);
             if (message?.kind === 'script-error') {
-                // Held until this copy is on screen: the page says it once, and a page nobody saw is not reported as broken.
                 stopWaiting();
                 stopWaiting = whenOnScreen(frame, () => submitRef.current.onScriptError?.(message.errors));
             }

@@ -17,6 +17,8 @@ import { SessionMessageLoader } from '@/sync/session-message-loader';
 import { SyncRuntimeContext, type OpenCodeClient, type SyncRuntime } from '@/sync/sync-runtime-context';
 import { useColumnMascot, useSpeechSnapshot } from './useColumnMascot';
 
+type Grant<T> = (lock: Lock) => T | Promise<T>;
+
 const user: LatestReplyRecord = { info: { id: 'msg_user', role: 'user', sessionID: 'ses_1', time: { created: 1 } }, parts: [] };
 const reply: LatestReplyRecord = {
     info: {
@@ -73,7 +75,10 @@ beforeEach(() => {
     // The one window of these tests always gets the voice seat.
     Object.defineProperty(dom.navigator, 'locks', { configurable: true, value: {
         // Auto read-aloud claims its reply through the same locks, without options.
-        request: async (name: string, ...rest: unknown[]) => (rest.at(-1) as (lock: Lock) => unknown)({ name, mode: 'exclusive' }),
+        request: async <T,>(name: string, first: LockOptions | Grant<T>, second?: Grant<T>): Promise<T | undefined> => {
+            const grant = first instanceof Function ? first : second;
+            return grant?.({ name, mode: 'exclusive' });
+        },
     } });
     const globals = {
         window: dom,

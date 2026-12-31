@@ -1159,7 +1159,7 @@ export const planScriptedResponse = (messages) => {
         text: `${step.text}\n\n`,
         toolCalls: step.calls.map((call, index) => ({ id: `call_${turn.id}_${stepIndex + 1}_${index + 1}`, ...call })),
         ...(step.charactersPerSecond === undefined ? {} : { charactersPerSecond: step.charactersPerSecond }),
-        ...(step.delayMs === undefined ? {} : { delayMs: step.delayMs }),
+        delayMs: step.delayMs ?? 0,
       }
     }
     callsBefore += step.calls.length

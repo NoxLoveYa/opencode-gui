@@ -36,7 +36,6 @@ export const useColumnAutoReadAloud = ({
     const autoReadAloudEnabled = useConfigStore((state) => state.autoReadAloudEnabled);
     const { play: playAutoReadAloud } = useMessageTTS(latestCompletedReply?.messageId);
     const mascotReadsReplies = useMascotVoiceOwner((state) => currentSessionId !== null && state.readsSession === currentSessionId);
-    // Beside a character, a hidden window reads nothing on its own. Classic reads as it always did.
     const characterShown = useMascotVoiceOwner((state) => currentSessionId !== null && state.characterSession === currentSessionId);
     const hiddenCharacter = !useWindowShown(characterShown);
     const sessionIsActive = sessionIsWorking
