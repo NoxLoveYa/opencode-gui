@@ -23,6 +23,11 @@ const titles = {
 
 const messages = (locale) => Object.hasOwn(updateIdleI18n, locale) ? updateIdleI18n[locale] : updateIdleI18n.en;
 
+export const installsOnQuitText = (locale) => ({
+  title: messages(locale)['updateDialog.installsOnQuit.title'],
+  body: messages(locale)['updateDialog.installsOnQuit.body'],
+});
+
 export const countdownText = (locale, seconds) => {
   const key = seconds === 1 ? 'updateDialog.idle.countingOne' : 'updateDialog.idle.counting';
   return messages(locale)[key].replace('{seconds}', () => String(seconds));

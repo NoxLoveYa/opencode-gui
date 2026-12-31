@@ -461,10 +461,11 @@ export const useUpdateStore = create<UpdateStore>()((set, get) => ({
     set({ error: null, installing: true });
 
     try {
-      const ok = await restartToApplyUpdate();
-      if (!ok) {
+      const status = await restartToApplyUpdate();
+      if (!status) {
         throw new Error(formatMessage(useI18nStore.getState().dictionary, 'updateDialog.error.restartUnavailable'));
       }
+      if (status !== 'restarting') set({ installing: false });
     } catch (error) {
       set({ installing: false, error: getUpdateInstallErrorMessage(error instanceof Error ? error : new Error(String(error))) });
     }
@@ -478,7 +479,7 @@ export const useUpdateStore = create<UpdateStore>()((set, get) => ({
       installing = true;
       error = null;
     }
-    if (status.phase === 'waiting' || status.reason === 'install-failed') installing = false;
+    if (status.phase === 'waiting' || (status.phase === 'idle' && status.reason !== null)) installing = false;
     set({
       runtimeType: 'desktop',
       idlePhase: status.phase,

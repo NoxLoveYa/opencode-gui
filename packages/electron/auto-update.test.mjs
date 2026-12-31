@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { createMacUpdateStage } from './mac-update-stage.mjs';
 import { createUpdateTransfer } from './update-transfer.mjs';
 
 import {
@@ -162,42 +161,18 @@ test('tryInstallUpdateOnQuit disables macOS relaunch and falls back to plain exi
   assert.equal(state.installingUpdate, false);
 });
 
-test('a quit while macOS prepares the update waits for that check, then installs or exits', async () => {
-  const quit = () => {
-    const nativeUpdater = Object.assign(new EventEmitter(), {
-      checks: 0,
-      checkForUpdates() { this.checks += 1; },
-    });
-    const calls = [];
-    const autoUpdater = Object.assign(new EventEmitter(), { quitAndInstall: (...args) => calls.push(args) });
-    const stage = createMacUpdateStage({ nativeUpdater, log: noopLog });
-    const exit = Promise.withResolvers();
-    void stage.stage('2.9.0').catch(() => {}); // the restart the user asked for, still in flight
-    const run = { nativeUpdater, calls, exited: false };
-    assert.equal(tryInstallUpdateOnQuit({
-      app: { isPackaged: true, isInApplicationsFolder: () => true }, autoUpdater,
-      state: { pendingUpdate: { version: '2.9.0', downloaded: true } }, log: noopLog,
-      readAutoUpdateEnabled: () => true, isLinuxPackageInstall: () => false, platform: 'darwin', fallbackMs: 60_000,
-      stageUpdate: stage.stage,
-      onFallbackExit: () => { run.exited = true; exit.resolve(); },
-    }), true);
-    return run;
+test('install on quit never starts preparing after the server has stopped', () => {
+  const calls = [];
+  const autoUpdater = Object.assign(new EventEmitter(), { quitAndInstall: (...args) => calls.push(args) });
+  const options = {
+    app: { isPackaged: true, isInApplicationsFolder: () => true }, autoUpdater,
+    state: { pendingUpdate: { version: '2.9.0', downloaded: true } }, log: noopLog,
+    readAutoUpdateEnabled: () => true, isLinuxPackageInstall: () => false, platform: 'darwin', fallbackMs: 60_000,
   };
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
-
-  const ready = quit();
-  await settle();
-  assert.deepEqual(ready.calls, []);
-  ready.nativeUpdater.emit('update-downloaded');
-  await settle();
-  assert.deepEqual(ready.calls, [[true, false]]);
-  assert.equal(ready.nativeUpdater.checks, 1);
-
-  const refused = quit();
-  refused.nativeUpdater.emit('error', new Error('Code signature did not pass validation'));
-  await settle();
-  assert.deepEqual(refused.calls, []);
-  assert.equal(refused.exited, true);
+  assert.equal(tryInstallUpdateOnQuit({ ...options, isPrepared: () => false }), false);
+  assert.deepEqual(calls, []);
+  assert.equal(tryInstallUpdateOnQuit({ ...options, isPrepared: (version) => version === '2.9.0' }), true);
+  assert.deepEqual(calls, [[true, false]]);
 });
 
 test('createSystemShutdownTracker handles Windows query-session-end grace window and permanent session-end across early and new windows', () => {

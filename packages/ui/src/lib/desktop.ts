@@ -11,6 +11,7 @@ import { getElectronPlatform, getElectronRuntime, isElectronShell } from '@/lib/
 export { isElectronShell } from '@/lib/desktopRuntime';
 
 import { transferSchema, type UpdateInfo, type UpdateProgress } from './desktop-update-info';
+import { restartAnswerSchema } from './desktopRestart';
 export type { DesktopTransfer, UpdateInfo, UpdateProgress } from './desktop-update-info';
 
 export type { SkillCatalogConfig } from '@/lib/settings/parsers';
@@ -726,14 +727,10 @@ export const downloadDesktopUpdate = async (
   }
 };
 
-export const restartToApplyUpdate = async (): Promise<boolean> => {
-  if (!hasDesktopInvoke()) {
-    return false;
-  }
+const invokeRestart = async (command: 'desktop_restart' | 'desktop_install_update') =>
+  restartAnswerSchema.parse(await invokeDesktop(command)).status;
 
-  await invokeDesktop('desktop_restart');
-  return true;
-};
+export const restartToApplyUpdate = async () => (hasDesktopInvoke() ? invokeRestart('desktop_install_update') : null);
 
 export const restartDesktopApp = async (): Promise<boolean> => {
   if (!hasDesktopInvoke()) {
@@ -741,8 +738,7 @@ export const restartDesktopApp = async (): Promise<boolean> => {
   }
 
   try {
-    await invokeDesktop('desktop_restart');
-    return true;
+    return await invokeRestart('desktop_restart') === 'restarting';
   } catch (error) {
     console.warn('Failed to restart desktop app', error);
     return false;

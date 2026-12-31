@@ -274,34 +274,33 @@ test('work that starts while the update is being prepared holds the idle install
   const { queue, events, setStatus, fire } = harness({
     install: async ({ stillWanted }) => {
       if (restarts.length === 0) setStatus({ state: 'busy', reason: 'session' });
-      const wanted = await stillWanted();
-      restarts.push(wanted);
-      return wanted ? null : false;
+      const refusal = await stillWanted();
+      restarts.push(refusal);
+      return refusal;
     },
   });
   await queue.queue({ version: '2.0.0', channel: 'stable' });
   await fire(1_000);
-  assert.deepEqual(restarts, [false]);
+  assert.deepEqual(restarts, ['postponed']);
   assert.equal(queue.snapshot().phase, 'waiting');
   assert.equal(queue.snapshot().version, '2.0.0');
-  assert.equal(queue.snapshot().reason, null);
 
   setStatus({ state: 'idle' });
   await fire(5_000);
   await fire(1_000);
-  assert.deepEqual(restarts, [false, true]);
+  assert.deepEqual(restarts, ['postponed', null]);
   assert.equal(events.filter((event) => event === 'open').length, 2);
 });
 
 test('a restart the user asks for during an idle install asks about unsaved changes, not idleness', async () => {
   const prepared = Promise.withResolvers();
-  let wanted;
+  let refusal;
   const { queue, setStatus, fire } = harness({
     confirmInstall: async () => true,
     install: async ({ stillWanted }) => {
       await prepared.promise;
-      wanted = await stillWanted();
-      return wanted ? null : false;
+      refusal = await stillWanted();
+      return refusal;
     },
   });
   await queue.queue({ version: '2.0.0', channel: 'stable' });
@@ -311,8 +310,27 @@ test('a restart the user asks for during an idle install asks about unsaved chan
   const restart = queue.beginInstall();
   prepared.resolve();
   await Promise.all([countdown, restart]);
-  assert.equal(wanted, true);
+  assert.equal(refusal, null);
   assert.equal(queue.snapshot().phase, 'idle');
+});
+
+test('an idle install whose release is no longer selected is dropped, not counted down again', async () => {
+  const { queue, events, timers, fire } = harness({ install: async () => 'superseded' });
+  await queue.queue({ version: '2.0.0', channel: 'stable' });
+  await fire(1_000);
+  assert.equal(queue.snapshot().phase, 'idle');
+  assert.equal(timers.size, 0);
+  assert.equal(events.filter((event) => event === 'open').length, 1);
+});
+
+test('a restart held back answers why, and is not queued again on its own', async () => {
+  for (const held of ['declined', 'installs-on-quit']) {
+    const { queue, timers } = harness({ install: async () => held });
+    assert.equal(await queue.beginInstall(), held);
+    assert.equal(queue.snapshot().phase, 'idle');
+    assert.equal(queue.snapshot().reason, held);
+    assert.equal(timers.size, 0);
+  }
 });
 
 test('countdown copy exists in every locale and the window escapes its text', () => {

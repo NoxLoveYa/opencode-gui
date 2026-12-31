@@ -4,10 +4,13 @@ import {
   OS_SHUTDOWN_QUIT_TIMEOUT_MS,
   PREPARE_FOR_QUIT_TIMEOUT_MS,
   UPDATE_PLAN_LIMIT_MS,
+  UPDATE_STAGE_LIMIT_MS,
   createQuitLifecycle,
   raceWithTimeout,
   settleBestEffort,
 } from './quit-lifecycle.mjs';
+import { createMacUpdateStage } from './mac-update-stage.mjs';
+import { createFakeSquirrel } from './test-support/fake-squirrel.mjs';
 
 const createManualClock = (initialMs = 1_000) => {
   let currentMs = initialMs;
@@ -66,6 +69,7 @@ const createHarness = ({
   relaunchExitCode = 0,
   prepareTimeoutMs = PREPARE_FOR_QUIT_TIMEOUT_MS,
   osShutdownTimeoutMs = OS_SHUTDOWN_QUIT_TIMEOUT_MS,
+  preparedUpdate = null,
 } = {}) => {
   const clock = createManualClock();
   let shutdownActive = systemShutdownActive;
@@ -104,6 +108,7 @@ const createHarness = ({
     quitUpdateCandidate: () => (state.pendingUpdate?.downloaded ? state.pendingUpdate : null),
     keepsServerAfterQuit: () => keepRunning && !state.stopServerOnQuit,
     saveDeferral: (release) => deferrals.push(release.version),
+    preparedUpdate,
     onForcedExit: () => events.push('forced-cleanup'),
     onQuitStart: () => {
       quitStartCalls += 1;
@@ -430,5 +435,125 @@ describe('createQuitLifecycle', () => {
     ], (reason) => failures.push(reason));
     expect(siblingDone).toBe(true);
     expect(failures).toHaveLength(1);
+  });
+});
+
+// The macOS update stage in front of a fake Squirrel, as main wires it.
+const createMacQuit = ({ idle = () => 'idle', keepRunning = true } = {}) => {
+  const squirrel = createFakeSquirrel();
+  const stage = createMacUpdateStage({ nativeUpdater: squirrel.nativeUpdater, job: squirrel.job, log: { info() {}, warn() {} } });
+  squirrel.nativeUpdater.setFeedURL({ url: 'http://127.0.0.1:1/' });
+  const unready = new Set();
+  const choice = { selected: true };
+  let serverStopped = false;
+  const run = { squirrel, stage, unready, choice, serverStopped: () => serverStopped };
+  run.quit = (options) => {
+    const harness = createHarness({
+      keepRunning,
+      server: { getUpdateIdleStatus: async () => ({ state: idle() }) },
+      pendingUpdate: { version: '2.12.0', downloaded: true },
+      tryInstallReturn: true,
+      prepareForQuit: async () => { serverStopped = harness.state.stopServerOnQuit || !keepRunning; },
+      preparedUpdate: {
+        stage: stage.stage,
+        discard: stage.discard,
+        isSelected: () => choice.selected,
+        wasUnready: (release) => unready.has(release.version),
+        saveUnready: (release) => unready.add(release.version),
+      },
+    });
+    return { harness, done: harness.lifecycle.performConfirmedQuit(options) };
+  };
+  return run;
+};
+const macTurn = async () => {
+  for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+};
+
+describe('quitting on macOS with a downloaded update', () => {
+  test('the server is given up only once macOS has the update ready', async () => {
+    const run = createMacQuit();
+    const { harness, done } = run.quit();
+    await macTurn();
+    expect(harness.state.stopServerOnQuit).toBe(false);
+    expect(harness.events).toEqual([]);
+    run.squirrel.finishPreparing();
+    await done;
+    expect(run.serverStopped()).toBe(true);
+    expect(harness.getInstallCalls()).toBe(1);
+    expect(run.squirrel.installsAtExit()).toBe(true);
+  });
+
+  test('an update not ready in time is left for the user, and the next quit does not wait for it', async () => {
+    const run = createMacQuit();
+    const { harness, done } = run.quit();
+    await macTurn();
+    await harness.clock.advance(UPDATE_STAGE_LIMIT_MS);
+    await done;
+    expect(run.serverStopped()).toBe(false);
+    expect(harness.getInstallCalls()).toBe(0);
+    run.squirrel.finishPreparing();
+    await macTurn();
+    expect(run.squirrel.installsAtExit()).toBe(false);
+
+    const again = run.quit();
+    await again.done;
+    expect(again.harness.getInstallCalls()).toBe(0);
+    expect(run.squirrel.nativeUpdater.checks).toBe(1);
+  });
+
+  test('an update macOS refuses leaves the kept server running', async () => {
+    const run = createMacQuit();
+    const { harness, done } = run.quit();
+    await macTurn();
+    run.squirrel.nativeUpdater.emit('error', new Error('Code signature did not pass validation'));
+    await done;
+    expect(run.serverStopped()).toBe(false);
+    expect(harness.getInstallCalls()).toBe(0);
+    expect(harness.exits).toEqual([0]);
+  });
+
+  test('work or another choice arriving while macOS prepares discards it and keeps the server', async () => {
+    for (const change of ['busy', 'superseded']) {
+      let status = 'idle';
+      const run = createMacQuit({ idle: () => status });
+      const { harness, done } = run.quit();
+      await macTurn();
+      if (change === 'busy') status = 'busy';
+      else run.choice.selected = false;
+      run.squirrel.finishPreparing();
+      await done;
+      expect(run.serverStopped()).toBe(false);
+      expect(harness.getInstallCalls()).toBe(0);
+      expect(run.squirrel.installsAtExit()).toBe(false);
+      expect(harness.deferrals).toEqual(change === 'busy' ? ['2.12.0'] : []);
+    }
+  });
+
+  test('an OS shutdown while macOS prepares installs nothing', async () => {
+    const run = createMacQuit();
+    const { harness, done } = run.quit();
+    await macTurn();
+    harness.setSystemShutdown(true);
+    harness.lifecycle.escalateForSystemShutdown('before-quit');
+    await done;
+    expect(harness.getInstallCalls()).toBe(0);
+    run.squirrel.finishPreparing();
+    await macTurn();
+    expect(run.squirrel.installsAtExit()).toBe(false);
+  });
+
+  test('a restart, a signal or a quit with updates off never installs what macOS already prepared', async () => {
+    for (const options of [{ relaunch: true }, { installOnQuit: false }, { candidate: null }]) {
+      const run = createMacQuit();
+      const prepared = run.stage.stage('2.12.0');
+      run.squirrel.finishPreparing();
+      await prepared;
+      const { harness, done } = run.quit(options);
+      await done;
+      expect(harness.getInstallCalls()).toBe(0);
+      expect(run.squirrel.installsAtExit()).toBe(false);
+      expect(harness.exits).toEqual([0]);
+    }
   });
 });

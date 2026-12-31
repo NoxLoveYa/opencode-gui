@@ -13,6 +13,11 @@ on:
 permissions:
   contents: write
 
+# One build per tag at a time, so a release never gets the files of two runs.
+concurrency:
+  group: fork-macos-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: macos-15
@@ -111,3 +116,12 @@ jobs:
           gh release delete-asset "$TAG" signed-mac.yml --yes -R "$GITHUB_REPOSITORY" || true
           gh release upload "$TAG" OpenChamber-*-mac-arm64.zip OpenChamber-*-mac-arm64.zip.blockmap --clobber -R "$GITHUB_REPOSITORY"
           gh release upload "$TAG" signed-mac.yml --clobber -R "$GITHUB_REPOSITORY"
+          # What is attached now is what apps get, so check that the two belong together.
+          VERSION="${TAG#v}"
+          CHECK=$(mktemp -d)
+          if ! { gh release download "$TAG" -D "$CHECK" -p signed-mac.yml -p "OpenChamber-$VERSION-mac-arm64.zip" -R "$GITHUB_REPOSITORY" &&
+            node ../scripts/verify-update-manifest.mjs "$CHECK/signed-mac.yml" "$VERSION" "$CHECK/OpenChamber-$VERSION-mac-arm64.zip"; }; then
+            gh release delete-asset "$TAG" signed-mac.yml --yes -R "$GITHUB_REPOSITORY" || true
+            echo "::error::The files attached to $TAG do not match signed-mac.yml, so it was removed. Run the workflow again."
+            exit 1
+          fi

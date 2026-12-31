@@ -141,13 +141,13 @@ export const createUnsavedPageGuard = ({
     };
   };
 
-  const confirmUserExit = async ({ state, quitRisk, shouldCheckRisk, isCurrent = () => true }) => {
+  const confirmUserExit = async ({ state, quitRisk, shouldCheckRisk, isCurrent = () => true, accepted }) => {
     if (state.quitConfirmationPending || state.quitInProgress) return false;
     state.quitConfirmationPending = true;
     try {
       if (shouldCheckRisk) await quitRisk.refresh();
       let riskRequired = shouldCheckRisk && quitRisk.requiresConfirmation();
-      const confirmedTokens = new Set();
+      const confirmedTokens = accepted ?? new Set();
 
       while (true) {
         const unconfirmed = listDirtyEntries().filter((entry) => !confirmedTokens.has(entry.token));
@@ -156,7 +156,7 @@ export const createUnsavedPageGuard = ({
           : null;
         if (!riskRequired && !dirtyPrompt) {
           if (!isCurrent()) return false;
-          for (const [contents, entry] of guards.entries()) {
+          for (const [contents, entry] of accepted ? [] : guards.entries()) {
             if (confirmedTokens.has(entry.token)) guards.delete(contents);
           }
           return true;
