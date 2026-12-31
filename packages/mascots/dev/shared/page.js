@@ -32,12 +32,12 @@ export function canvasFor(layout) {
 
 export function copy(source, background = PAGE) {
   const picture = document.createElement('canvas');
-  picture.width = source.width;
-  picture.height = source.height;
+  picture.width = source.clientWidth || source.width;
+  picture.height = source.clientHeight || source.height;
   const context = picture.getContext('2d');
   context.fillStyle = background;
   context.fillRect(0, 0, picture.width, picture.height);
-  context.drawImage(source, 0, 0);
+  context.drawImage(source, 0, 0, picture.width, picture.height);
   return picture;
 }
 

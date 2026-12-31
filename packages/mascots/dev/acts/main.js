@@ -24,8 +24,8 @@ async function pictures(kind, id, layout, list, apply) {
 
 const shrink = (source, k) => {
   const picture = document.createElement('canvas');
-  picture.width = Math.round(source.width * k);
-  picture.height = Math.round(source.height * k);
+  picture.width = Math.round((source.clientWidth || source.width) * k);
+  picture.height = Math.round((source.clientHeight || source.height) * k);
   picture.getContext('2d').drawImage(source, 0, 0, picture.width, picture.height);
   return picture;
 };

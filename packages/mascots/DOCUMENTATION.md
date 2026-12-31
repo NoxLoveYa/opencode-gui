@@ -8,7 +8,7 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 
 ## Using the view
 
-- The caller sets the canvas size in CSS. The view only sets the backing store, from `layout.width` and `layout.height`.
+- The caller sets the canvas size in CSS. The view only sets the backing store, from `layout.width` and `layout.height` (see Sharpness).
 - Nothing loads or draws until `setLayout` gets a kind other than `off`.
 - `shown` fires when the mascot starts to appear. The swap then takes 1.45 s, or 0.3 s with reduced motion. Delay `act('hello')` yourself. The mockup waited 350 ms for a first arrival and 1100 ms after a swap.
 - `prepare` fetches and decodes ahead of time and keeps at most two mascots' files ready.
@@ -20,6 +20,12 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 ## Frame rate
 
 `src/view/pace.ts` decides which display frames are drawn. While she speaks, a swap runs, a gesture is under way, or the pointer, layout or mood changed in the last moments, it is about 60 a second (50 to 90, whatever divides the display's rate). When she only waits it is about 30. A call that changes something brings the full rate back on the next display frame. The solver keeps its own fixed step at any rate, and hanging parts are drawn between its last two steps.
+
+## Sharpness
+
+`src/view/sharpness.ts` sizes the backing store. She is drawn with twice the display's ratio, at most 2 and at most 5.2 million pixels, and the browser scales it down. At 1x her outlines, about 1.3 px wide, and the lines in her hair break up and crawl while she moves; multisampling alone does not stop it. The world behind her is still drawn at the display's ratio.
+
+Frames that keep coming late take this away first: the view goes back to the display's ratio, redraws in the same task so the canvas is never seen empty, and stays there for as long as it lives. Only if frames are still late does the world get lighter. While she is drawn denser than the display, a frame also counts as late when it misses the rate she aims for (`behind` in `pace.ts`), because a card that is steadily too slow otherwise looks like a slow display. A display or power saver that only runs at 30 frames a second therefore gets the display's ratio too.
 
 ## Layout of the package
 
