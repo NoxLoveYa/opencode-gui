@@ -18,6 +18,7 @@ test('a computer gets a copyable link and a phone gets a QR code in the same dia
   const { createRoot } = await import('react-dom/client');
   const { I18nProvider } = await import('@/lib/i18n');
   const { ConnectComputerDialog } = await import('./ConnectComputerDialog');
+  const { parsePairingConnectionPayload } = await import('@/lib/connectionPayload');
   const { useEnterprisePolicyStore } = await import('@/stores/useEnterprisePolicyStore');
   useEnterprisePolicyStore.setState({ status: 'known', remoteMachines: true });
   const host = document.createElement('div');
@@ -27,7 +28,7 @@ test('a computer gets a copyable link and a phone gets a QR code in the same dia
   const clientAuth: ClientAuthAPI = {
     createPairingSession: async (input) => {
       calls.push(input);
-      return { pairing: { id: 'fixture', secret: 'fixture' }, server: { label: 'This computer', candidates: [{ type: 'lan', url: 'http://192.0.2.4:3194' }] } };
+      return { pairing: { id: 'fixture', secret: 'fixture' }, server: { label: 'This computer', serverId: 's'.repeat(43), candidates: [{ type: 'lan', url: 'http://192.0.2.4:3194' }] } };
     },
     listClients: async () => [],
     revokeClient: async () => ({ revoked: false }),
@@ -67,6 +68,9 @@ test('a computer gets a copyable link and a phone gets a QR code in the same dia
     });
     expect(dialog()?.querySelector('img')?.getAttribute('src')?.startsWith('data:image/png;')).toBe(true);
     expect(calls[1]).toMatchObject({ allowedClientKinds: ['mobile', 'desktop'] });
+    // A phone link names its computer, so the phone checks who answers before it sends the secret.
+    const link = dialog()?.querySelector('code')?.textContent ?? '';
+    expect(parsePairingConnectionPayload(link)?.serverId).toBe('s'.repeat(43));
   } finally {
     await act(async () => root.unmount());
     browser.close();

@@ -146,9 +146,11 @@ type DesktopPasswordLoginResult = {
   serverId?: string;
   status?: number;
   redirected?: boolean;
+  otherMachine?: boolean;
 };
 
 const redirectedSchema = z.object({ redirected: z.literal(true) });
+const otherMachineSchema = z.object({ otherMachine: z.literal(true) });
 
 export const issueDesktopClientTokenViaShell = async (
   password: string,
@@ -161,6 +163,7 @@ export const issueDesktopClientTokenViaShell = async (
   }
   const response = await invokeDesktop('desktop_remote_password_login', {
     url: runtime.apiBaseUrl,
+    runtimeKey: runtime.runtimeKey,
     password,
     trustDevice,
     requestHeaders,
@@ -172,5 +175,6 @@ export const issueDesktopClientTokenViaShell = async (
   const result: DesktopPasswordLoginResult = issuedSchema.safeParse(response).data ?? { token: '' };
   if (typeof status === 'number') result.status = status;
   if (redirectedSchema.safeParse(response).success) result.redirected = true;
+  if (otherMachineSchema.safeParse(response).success) result.otherMachine = true;
   return result;
 };

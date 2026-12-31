@@ -96,7 +96,8 @@ describe('enrollment', () => {
     try {
       const good = await startTarget('srv');
       const link = linkWith([{ type: 'lan', url: `http://127.0.0.1:${silent.address().port}`, priority: 1 }, { type: 'lan', url: good.url, priority: 2 }]);
-      const result = await enrollment(fakeRelay(false)).enroll({ method: 'pairing', link });
+      const confirmedAddresses = [`http://127.0.0.1:${silent.address().port}`, good.url];
+      const result = await enrollment(fakeRelay(false)).enroll({ method: 'pairing', link, confirmedAddresses });
       expect(result.route.url).toBe(good.url);
       expect(good.seen.map(({ path }) => path)).toEqual(['/health', '/api/client-auth/pairing/redeem', '/api/openchamber/node/status']);
       result.connection.close();
@@ -105,6 +106,18 @@ describe('enrollment', () => {
       await new Promise((resolve) => silent.close(resolve));
     }
   });
+  it('sends the secret of a link that names no computer only where the user confirmed', async () => {
+    const target = await startTarget('srv');
+    const link = linkWith([{ type: 'lan', url: target.url }]);
+    for (const confirmedAddresses of [undefined, ['http://127.0.0.1:1']]) {
+      await expect(enrollment(fakeRelay(false)).enroll({ method: 'pairing', link, confirmedAddresses })).rejects.toMatchObject({ code: 'unidentified_link' });
+    }
+    expect(target.seen).toEqual([]);
+    const result = await enrollment(fakeRelay(false)).enroll({ method: 'pairing', link, confirmedAddresses: [`${target.url}/`] });
+    result.connection.close();
+    expect(target.seen.map(({ path }) => path)).toContain('/api/client-auth/pairing/redeem');
+  });
+
   it('skips a direct address that answers for another server and enrolls through the relay', async () => {
     const url = await startMachine('someone-else');
     const relay = fakeRelay(true);

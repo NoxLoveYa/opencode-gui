@@ -2,6 +2,8 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { opencodeClient } from './opencode/client';
 import { captureChatDirectoryCleanup } from './chatDirectories';
 import { installRuntimeFetchBridge } from './runtime-fetch';
+import { captureRuntimeCleanup } from './runtime-cleanup';
+import { serveTestHttp } from './test-http-server';
 import { getRuntimeKey, switchRuntimeEndpoint } from './runtime-switch';
 import { adoptRelayTunnel } from './relay/runtime-tunnel';
 import type { RelayTunnelClient } from './relay/tunnel-client';
@@ -13,6 +15,8 @@ let calls: Call[] = [];
 let failDelete = false;
 let onDelete: (() => void) | undefined;
 const network: typeof fetch = async (input, init) => {
+  // Local test servers answer for themselves, redirects included.
+  if (String(input).startsWith('http://127.0.0.1:')) return originalFetch(input, init);
   const req = new Request(input instanceof Request ? input : new URL(String(input), 'https://origin.test'), init);
   calls.push({ url: req.url, method: req.method, headers: req.headers, body: await req.text() });
   if (req.method === 'DELETE' || req.url.endsWith('/api/fs/delete')) {
@@ -103,6 +107,29 @@ describe('cleanup on the runtime that created the resource', () => {
     expect(deletes()).toHaveLength(2);
     expect(deletes()[1].url).toBe('https://returned.test/host/api/session/ses-retry');
     expect(deletes()[1].headers.get('authorization')).toBe('Bearer refreshed-a');
+  });
+
+  test("a cleanup for the previous host never follows its redirect with that host's credentials", async () => {
+    const received: string[] = [];
+    const other = await serveTestHttp((request, response) => { received.push(request.url ?? ''); response.end(); });
+    const moved: string[] = [];
+    const owner = await serveTestHttp((request, response) => {
+      moved.push(`${request.headers.authorization} ${request.headers['x-owner']}`);
+      response.statusCode = 307;
+      response.setHeader('Location', new URL('/elsewhere', other.url).toString());
+      response.end();
+    });
+    try {
+      switchRuntimeEndpoint({ apiBaseUrl: owner.url.origin, runtimeKey: 'owner-moved', clientToken: 'token-a', requestHeaders: { 'X-Owner': 'A' } });
+      const cleanUp = await captureRuntimeCleanup(getRuntimeKey());
+      switchToB();
+      await cleanUp((transport) => transport.fetch('/api/thing', { method: 'DELETE' }));
+      expect(moved).toEqual(['Bearer token-a A']);
+      expect(received).toEqual([]);
+    } finally {
+      owner.close();
+      other.close();
+    }
   });
 
   test('relay cleanup is retained until the owning tunnel returns', async () => {

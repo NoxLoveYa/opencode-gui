@@ -40,8 +40,10 @@ const resetHarness = () => {
   desktopHostsGetCalls = 0;
   desktopHostsSetCalls = 0;
   runtimeSwitchCalls = 0;
-  savedHosts = null;
+  savedHosts = [];
+  savedHostsWritten = [];
   answeringServerId = undefined;
+  loginPosts = 0;
   sessionStatusOk = false;
   loginRedirects = false;
   homeReady = true;
@@ -216,8 +218,10 @@ let desktopHostsSetCalls = 0;
 let runtimeSwitchCalls = 0;
 let passkeysSupported = false;
 let cancelPasskeySetup: () => void = () => undefined;
-let savedHosts: Array<{ id: string; label: string; serverId: string; clientToken?: string }> | null = null;
+let savedHosts: Array<{ id: string; label: string; url: string; serverId?: string; clientToken?: string }> = [];
+let savedHostsWritten: Array<{ serverId?: string; clientToken?: string }> = [];
 let answeringServerId: string | undefined;
+let loginPosts = 0;
 
 mock.module('react/jsx-runtime', () => reactJsxRuntime);
 mock.module('react/jsx-dev-runtime', () => reactJsxRuntime);
@@ -286,6 +290,7 @@ mock.module('@/lib/directoryPersistence', () => ({
 
 mock.module('@/lib/runtime-fetch', () => ({
   runtimeFetch: mock(async (_input: unknown, init?: RequestInit) => {
+    if (init?.method === 'POST') loginPosts += 1;
     if (runtimeFetchRejects) {
       throw new Error('offline');
     }
@@ -334,15 +339,17 @@ mock.module('@/lib/runtime-switch', () => ({
 mock.module('@/lib/desktopHosts', () => ({
   desktopHostsGet: () => {
     desktopHostsGetCalls += 1;
-    return Promise.resolve(savedHosts && { hosts: savedHosts });
+    return Promise.resolve({ hosts: savedHosts });
   },
-  desktopHostsSet: () => {
+  desktopHostsSet: (config: { hosts: typeof savedHostsWritten }) => {
     desktopHostsSetCalls += 1;
+    savedHostsWritten = config.hosts;
     return Promise.resolve();
   },
   getDesktopHostApiUrl: mock(() => ''),
   normalizeHostUrl: mock(() => ''),
   readServerId: async () => answeringServerId,
+  serverIdAt: async () => answeringServerId,
   redactSensitiveUrl: (label: string) => label,
 }));
 
@@ -588,10 +595,12 @@ describe('SessionAuthGate status-check failure behavior', () => {
     let resolveLogin: (value: unknown) => void = () => {
       throw new Error('Password login did not start');
     };
-    desktopInvoke = () => new Promise((resolve) => { resolveLogin = resolve; });
+    const started = new Promise<void>((started) => {
+      desktopInvoke = () => new Promise((resolve) => { resolveLogin = resolve; started(); });
+    });
 
     const { pending } = await submitGatePassword('password-a');
-    await Promise.resolve();
+    await started;
 
     runtimeApiBaseUrl = 'https://host-b.example';
     runtimeKey = 'host:b';
@@ -599,7 +608,8 @@ describe('SessionAuthGate status-check failure behavior', () => {
     resolveLogin({ token: 'token-a' });
     await pending;
 
-    expect(desktopHostsGetCalls).toBe(0);
+    // Read once to learn which computer may get the password, and not again for the other host.
+    expect(desktopHostsGetCalls).toBe(1);
     expect(desktopHostsSetCalls).toBe(0);
     expect(runtimeSwitchCalls).toBe(0);
   });
@@ -628,7 +638,7 @@ describe('SessionAuthGate status-check failure behavior', () => {
     runtimeFetchRejects = false;
     runtimeApiBaseUrl = 'http://127.0.0.1:41000';
     runtimeKey = 'host:a';
-    savedHosts = [{ id: 'a', label: 'A', serverId: 'server-a' }, { id: 'b', label: 'B', serverId: 'server-b' }];
+    savedHosts = [{ id: 'a', label: 'A', url: 'http://127.0.0.1:41000', serverId: 'server-a' }, { id: 'b', label: 'B', url: 'http://127.0.0.1:41001', serverId: 'server-b' }];
     answeringServerId = 'server-a';
     desktopInvoke = async () => ({ token: 'token-b', serverId: 'server-b' });
 
@@ -639,5 +649,44 @@ describe('SessionAuthGate status-check failure behavior', () => {
     expect(text).not.toContain('child');
     expect(desktopHostsSetCalls).toBe(1);
     expect(runtimeSwitchCalls).toBe(0);
+  });
+
+  const unlockSavedHost = async (host: { serverId?: string }, shellAnswer: { ok?: boolean; status?: number; otherMachine?: boolean; token?: string; serverId?: string }) => {
+    resetHarness();
+    desktopShell = true;
+    runtimeFetchRejects = false;
+    runtimeApiBaseUrl = 'http://studio.example';
+    runtimeKey = 'host:a';
+    savedHosts = [{ id: 'a', label: 'A', url: runtimeApiBaseUrl, ...host }];
+    answeringServerId = 'server-a';
+    let shellLogins = 0;
+    desktopInvoke = async () => { shellLogins += 1; return shellAnswer; };
+    return { shellLogins: () => shellLogins };
+  };
+
+  test('sends the password nowhere when another computer answers than the saved one', async () => {
+    const { shellLogins } = await unlockSavedHost({ serverId: 'server-saved' }, { token: 'token', serverId: 'server-a' });
+
+    await (await submitGatePassword('fake-password')).pending;
+
+    expect([shellLogins(), loginPosts]).toEqual([0, 0]);
+    expect(collectText(await renderGate())).toContain('connection.identity.mismatch');
+  });
+
+  test('takes the desktop shell at its word that another computer answers', async () => {
+    const { shellLogins } = await unlockSavedHost({ serverId: 'server-a' }, { ok: false, status: 409, otherMachine: true });
+
+    await (await submitGatePassword('fake-password')).pending;
+
+    expect([shellLogins(), loginPosts]).toEqual([1, 0]);
+    expect(collectText(await renderGate())).toContain('connection.identity.mismatch');
+  });
+
+  test('records which computer a saved entry without an identity signed in to', async () => {
+    await unlockSavedHost({}, { token: 'new-token', serverId: 'server-a' });
+
+    await (await submitGatePassword('fake-password')).pending;
+
+    expect(savedHostsWritten).toMatchObject([{ serverId: 'server-a', clientToken: 'new-token' }]);
   });
 });

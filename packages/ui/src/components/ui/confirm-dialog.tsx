@@ -24,7 +24,7 @@ function emphasizeObject(message: string, object: string | undefined): React.Rea
   );
 }
 
-export function useConfirmDialog() {
+export function useConfirmDialog({ raised = false }: { raised?: boolean } = {}) {
   const { t } = useI18n();
   const [request, setRequest] = React.useState<ConfirmRequest | null>(null);
   const pending = React.useRef<((choice: boolean | null) => void) | null>(null);
@@ -53,7 +53,7 @@ export function useConfirmDialog() {
 
   const dialog = (
     <Dialog open={request !== null} onOpenChange={(open) => { if (!open) settle(null); }}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" {...(raised && { layerClassName: 'z-[70]', backdropProps: { className: 'z-[70]' } })}>
         <DialogHeader>
           <DialogTitle>{request?.title}</DialogTitle>
           <DialogDescription className="whitespace-pre-line [overflow-wrap:anywhere]">{request ? emphasizeObject(request.message, request.object) : null}</DialogDescription>

@@ -5,8 +5,8 @@ import { serveTestHttp } from './test-http-server';
 
 const probes: string[] = [];
 const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-const invoke = async (command: string, { clientToken }: { clientToken?: string }) => {
-  probes.push(`${command} ${clientToken}`);
+const invoke = async (command: string, { clientToken, expectedServerId }: { clientToken?: string; expectedServerId?: string }) => {
+  probes.push(`${command} ${clientToken}${expectedServerId ? ` for ${expectedServerId}` : ''}`);
   return { status: 'ok', latencyMs: 1 };
 };
 
@@ -45,12 +45,13 @@ test('its own server, one that names none and one behind a proxy are probed as b
   for (const [answer, status] of [[{ serverId: 'box' }, 200], [{}, 200], [{ serverId: 'other' }, 403]] as const) {
     expect((await statusOf({ serverId: 'box' }, answer, status)).status).toBe('ok');
   }
-  expect(probes).toEqual(Array(3).fill('desktop_host_probe token'));
+  // The probe is told which computer to expect, so an address that does not say gets no token.
+  expect(probes).toEqual(Array(3).fill('desktop_host_probe token for box'));
 });
 
 test('a machine without a saved id, with a relay, or with nothing to send asks nothing more than before', async () => {
   expect((await statusOf({}, { serverId: 'other' })).asked).toEqual([]);
   expect((await statusOf({ serverId: 'box', relay: RELAY }, { serverId: 'other' })).asked).toEqual([]);
   expect((await statusOf({ serverId: 'box', clientToken: undefined, requestHeaders: undefined }, { serverId: 'other' })).asked).toEqual([]);
-  expect(probes).toEqual(['desktop_host_probe token', 'desktop_host_probe token', 'desktop_host_probe undefined']);
+  expect(probes).toEqual(['desktop_host_probe token', 'desktop_host_probe token for relayed', 'desktop_host_probe undefined for box']);
 });

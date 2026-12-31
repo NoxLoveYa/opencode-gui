@@ -5,6 +5,7 @@ import { isRelayModeActive } from '@/lib/relay/runtime-tunnel';
 import { getRuntimeApiBaseUrl, getRuntimeKey, switchRuntimeEndpoint } from '@/lib/runtime-switch';
 import { desktopHostsGet, desktopHostsSet, getDesktopHostApiUrl, normalizeHostUrl, readServerId, redactSensitiveUrl, type DesktopHost } from '@/lib/desktopHosts';
 import { runtimeFetch } from '@/lib/runtime-fetch';
+import { savedIdentityOf } from '@/lib/savedHostIdentity';
 import type { IssuedClientToken } from './sessionAuthRequests';
 import { runtimeIdentityMatches, type RuntimeIdentity } from './sessionAuthGateState';
 
@@ -32,8 +33,6 @@ const sameAddress = (left: string, right: string): boolean => {
   const [a, b] = [normalizeHostUrl(left), normalizeHostUrl(right)].map((url) => (url ? new URL(url) : null));
   return Boolean(a && b) && a?.origin === b?.origin && a?.pathname.replace(/\/+$/, '') === b?.pathname.replace(/\/+$/, '');
 };
-
-const serverIdOf = (host: DesktopHost): string | undefined => host.serverId ?? host.relay?.serverId;
 
 const namesSavedMachine = (runtimeKey: string): boolean => runtimeKey.startsWith('host:') && runtimeKey !== 'host:__env';
 
@@ -67,9 +66,9 @@ const persistDesktopClientToken = async (runtime: RuntimeIdentity, { token: clie
   }
   const own = cfg.hosts.find((host) => `host:${host.id}` === runtime.runtimeKey);
   const atAddress = cfg.hosts.filter((host) => sameAddress(getDesktopHostApiUrl(host), runtime.apiBaseUrl));
-  const answering = answeringId ? cfg.hosts.filter((host) => serverIdOf(host) === answeringId) : [];
-  const other = own && serverIdOf(own) !== answeringId
-    ? answering.find((host) => Boolean(serverIdOf(own)) || atAddress.includes(host))
+  const answering = answeringId ? cfg.hosts.filter((host) => savedIdentityOf(host) === answeringId) : [];
+  const other = own && savedIdentityOf(own) !== answeringId
+    ? answering.find((host) => Boolean(savedIdentityOf(own)) || atAddress.includes(host))
     : undefined;
   const refusedToken = getRuntimeBearerTokenSync();
   const isOnlyChoice = atAddress.length === 1 && !namesSavedMachine(runtime.runtimeKey);
@@ -78,10 +77,10 @@ const persistDesktopClientToken = async (runtime: RuntimeIdentity, { token: clie
     if (host === own) return true;
     if (own) return atAddress.includes(host) && Boolean(own.serverId) && host.serverId === own.serverId;
     if (answering.length > 0) return answering.includes(host);
-    if (!atAddress.includes(host) || serverIdOf(host)) return false;
+    if (!atAddress.includes(host) || savedIdentityOf(host)) return false;
     return isOnlyChoice || (Boolean(refusedToken) && host.clientToken === refusedToken);
   };
-  const newServerId = own?.serverId && !other ? answeringId : undefined;
+  const newServerId = other ? undefined : answeringId;
   const result = other && own ? { answering: redactSensitiveUrl(other.label), expected: redactSensitiveUrl(own.label) } : true;
   let changed = false;
   const hosts = cfg.hosts.map((host) => {

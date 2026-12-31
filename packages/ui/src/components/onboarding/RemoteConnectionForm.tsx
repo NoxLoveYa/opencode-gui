@@ -17,7 +17,7 @@ import { useI18n, type I18nKey } from '@/lib/i18n';
 import { SERVER_REDIRECT } from '@/lib/redirectRefusal';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { parsePairingConnectionPayload } from '@/lib/connectionPayload';
-import { confirmConnectLinkHeaders, invalidConnectLinkKey } from '@/lib/connectLinkHeadersConfirm';
+import { confirmConnectLink, invalidConnectLinkKey } from '@/lib/connectLinkHeadersConfirm';
 
 type ConnectionState = 'idle' | 'testing' | 'success' | 'error';
 
@@ -189,11 +189,12 @@ export function RemoteConnectionForm({
       setState('error');
       return;
     }
-    if (!await confirmConnectLinkHeaders(payload, headersConfirm.confirm, t)) return;
+    const confirmedAddresses = await confirmConnectLink(payload, headersConfirm.confirm, t);
+    if (!confirmedAddresses) return;
     setState('testing');
     try {
       const config = await desktopHostsGet();
-      const imported = await importDesktopHostPairing(connectLink, config.hosts);
+      const imported = await importDesktopHostPairing(connectLink, config.hosts, undefined, undefined, confirmedAddresses);
       await desktopHostsSet({
         hosts: imported.hosts,
         defaultHostId: imported.hostId,

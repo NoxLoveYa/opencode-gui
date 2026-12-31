@@ -258,6 +258,7 @@ export function createDesktopWindows({ directory, now = () => new Date().toISOSt
     followServer(state, hostId, serverId, clientToken.trim(), now());
     const node = windowRecordFor(state, hostId, '', nameOf(label, hostId), now());
     node.name = nameOf(label, node.name);
+    if (!node.serverId && serverId) node.serverId = serverId;
     const previous = node.windows?.find((entry) => entry.hostId === hostId);
     setWindow(state, node, { ...previous, hostId, url, apiUrl: url }, (secrets) => (clientToken.trim() ? { ...secrets, clientToken: clientToken.trim() } : secrets));
   });

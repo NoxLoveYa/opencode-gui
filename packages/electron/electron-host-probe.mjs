@@ -110,8 +110,18 @@ export const probeElectronHostWithDeadline = async ({
     if (expectedIdentity) {
       const healthUrl = buildProbeUrl(url, '/health');
       try {
-        const response = await fetchProbe(healthUrl, { Accept: 'application/json' });
-        if (response.status >= 300 && response.status < 400 || response.redirected) return result('wrong-service');
+        const ask = (headers) => fetchProbe(healthUrl, { ...headers, Accept: 'application/json' }).catch((error) => {
+          if (redirected && !controller.signal.aborted) return null;
+          throw error;
+        });
+        let response = await ask({});
+        const headers = sanitizeRuntimeRequestHeaders(requestHeaders);
+        const turnedAway = redirected || response?.status === 401 || response?.status === 403;
+        if (turnedAway && Object.keys(headers).length > 0) {
+          redirected = false;
+          response = await ask(headers);
+        }
+        if (!response || response.status >= 300 && response.status < 400 || response.redirected) return result('wrong-service');
         if (!response.ok) return result('wrong-service');
         const payload = await response.json().catch(() => null);
         const reported = optionalIdentity.parse(payload?.serverId);

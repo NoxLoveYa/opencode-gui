@@ -20,6 +20,7 @@ import { isRedirectResponse } from '@/lib/redirectRefusal';
 import { subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { failedCheckState, initialGateState, type GateState, type RuntimeIdentity } from './sessionAuthGateState';
 import { AccountSignIn } from './AccountSignIn';
+import { checkPasswordTarget, type PasswordTarget } from './passwordTarget';
 import {
   TRUST_DEVICE_STORAGE_KEY,
   desktopClientAuthMetadata,
@@ -397,6 +398,12 @@ export const SessionAuthGate: React.FC<SessionAuthGateProps> = ({
     setState('locked');
   }, [t]);
 
+  const refusePasswordTarget = React.useCallback((target: Exclude<PasswordTarget, 'intended'>) => {
+    setErrorMessage(t(target === 'other-machine' ? 'connection.identity.mismatch' : 'sessionAuth.error.networkRetry'));
+    setIsTunnelLocked(false);
+    setState('locked');
+  }, [t]);
+
   const handlePasswordUnlock = React.useCallback(async (enrollPasskey: boolean) => {
     if (isTunnelLocked) {
       return;
@@ -415,9 +422,17 @@ export const SessionAuthGate: React.FC<SessionAuthGateProps> = ({
     setErrorMessage('');
 
     try {
+      const target = await checkPasswordTarget(runtime, requestHeaders);
+      if (!isRuntimeIdentityActive(runtime)) return;
+      if (target !== 'intended') {
+        refusePasswordTarget(target);
+        return;
+      }
+
       if (shouldUseDesktopShellPasswordLogin()) {
         const shellLogin = await issueDesktopClientTokenViaShell(password, trustDevice, runtime, requestHeaders);
         if (!isRuntimeIdentityActive(runtime)) return;
+        if (shellLogin?.otherMachine) return refusePasswordTarget('other-machine');
         if (shellLogin?.token) {
           setPassword('');
           setIsTunnelLocked(false);
@@ -456,6 +471,7 @@ export const SessionAuthGate: React.FC<SessionAuthGateProps> = ({
           if (!issued) {
             const shellLogin = await issueDesktopClientTokenViaShell(password, trustDevice, runtime, requestHeaders);
             if (!isRuntimeIdentityActive(runtime)) return;
+            if (shellLogin?.otherMachine) return refusePasswordTarget('other-machine');
             issued = shellLogin?.token ? shellLogin : await issueDesktopClientToken();
             if (!isRuntimeIdentityActive(runtime)) return;
           }
@@ -517,6 +533,7 @@ export const SessionAuthGate: React.FC<SessionAuthGateProps> = ({
         ? await issueDesktopClientTokenViaShell(password, trustDevice, runtime, requestHeaders)
         : null;
       if (!isRuntimeIdentityActive(runtime)) return;
+      if (shellLogin?.otherMachine) return refusePasswordTarget('other-machine');
       if (shellLogin?.token) {
         setPassword('');
         setIsTunnelLocked(false);
@@ -544,7 +561,7 @@ export const SessionAuthGate: React.FC<SessionAuthGateProps> = ({
         setIsSubmitting(false);
       }
     }
-  }, [cancelActivePasskey, isPasskeyBusy, isSubmitting, isTunnelLocked, password, registerPasskeyForCurrentSession, showOtherMachine, supportsPasskeys, t, trustDevice]);
+  }, [cancelActivePasskey, isPasskeyBusy, isSubmitting, isTunnelLocked, password, refusePasswordTarget, registerPasskeyForCurrentSession, showOtherMachine, supportsPasskeys, t, trustDevice]);
 
   const handlePasskeyUnlock = React.useCallback(async () => {
     if (isSubmitting || !supportsPasskeys) {

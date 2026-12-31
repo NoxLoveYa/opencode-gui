@@ -106,6 +106,7 @@ test('checks unauthenticated identity before sending sanitized bearer headers', 
   assert.equal(result.status, 'ok');
   assert.deepEqual(calls.map((call) => call.path), ['/health', '/api/version', '/auth/session']);
   assert.equal(calls[0].headers.Authorization, undefined);
+  assert.equal(calls[0].headers['X-Instance'], undefined);
   assert.equal(calls[1].headers.Authorization, 'Bearer secret-token');
   assert.equal(calls[1].headers['X-Instance'], 'remote');
 });
@@ -162,6 +163,23 @@ test('rejects Electron manual-redirect errors before bearer-bearing requests', a
   // The page cannot see a cross-origin redirect itself; it asks here why pairing failed.
   assert.equal(result.redirected, true);
   assert.equal(calls, 1);
+});
+
+test('gives a proxy its headers only after it turns the bare identity question away', async () => {
+  const seen = [];
+  const result = await baseProbe({
+    expectedServerId: 'server-a',
+    clientToken: 'paired-secret',
+    requestHeaders: { 'X-Paired': 'door' },
+    chromiumFetch: async (url, options) => {
+      const pathname = new URL(url).pathname;
+      seen.push(`${pathname} ${options.headers['X-Paired'] ?? '-'} ${options.headers.Authorization ? 'token' : '-'}`);
+      if (!options.headers['X-Paired']) throw new Error('Redirect was cancelled');
+      return pathname === '/health' ? response(200, { serverId: 'server-a' }) : response(200, pathname === '/api/version' ? compatibleVersion : {});
+    },
+  });
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(seen, ['/health - -', '/health door -', '/api/version door token', '/auth/session door token']);
 });
 
 test('confirms trimmed health identity when expectedServerId matches', async () => {

@@ -24,6 +24,7 @@ import { redeemClientToken, type ClientTokenRedeemBody } from './mobileClientTok
 import { KEYCHAIN_ACCESS_WHEN_UNLOCKED, MOBILE_SECURE_STORAGE_PREFIX, deleteSecureHeaders, deleteSecureToken, logStorage, nativeSecure, readSecureToken, withTimeout, writeSecureToken } from './mobileSecureStorage';
 import { readSessionStatus, untilAccessReady } from './mobileSessionAnswer';
 import { fetchThroughRelayOnce, fetchThroughRelayWithRetry } from './mobileRelayFetch';
+import { candidateSetsMatch, getConnectionStorageKey, isSameConnectionUrl } from './mobileConnectionAddresses';
 import { mobileHeadersForUrl, mobileRequestHeadersSchema, type MobileRequestHeaders } from './mobileRequestHeaders';
 import { isAutoConnectSuppressed, resumeAutoConnect, suppressAutoConnect } from './mobileAutoConnectGate';
 
@@ -142,18 +143,6 @@ const getConnectionLabel = (url: string): string => {
   }
 };
 
-const getConnectionStorageKey = (url: string): string => {
-  try {
-    return normalizeConnectionUrl(url);
-  } catch {
-    return url.trim().replace(/\/+$/g, '');
-  }
-};
-
-const isSameConnectionUrl = (left: string, right: string): boolean =>
-  getConnectionStorageKey(left) === getConnectionStorageKey(right);
-
-
 const relayConnectionRuntimeKey = (relay: MobileRelayConfig): string =>
   `relay:${relay.serverId}@${relay.relayUrl.trim()}`;
 
@@ -195,16 +184,6 @@ const isSameDevice = (a: MobileConnectionIdentity, b: MobileConnectionIdentity):
   const bServerId = authServerIdOf(b);
   if (aServerId && bServerId) return aServerId === bServerId;
   return candidateSetsMatch(a.candidates, b.candidates);
-};
-
-const candidateSetsMatch = (a: MobileTransportCandidate[], b: MobileTransportCandidate[]): boolean => {
-  const aRelay = a.find((c) => c.kind === 'relay');
-  const aServerId = aRelay && aRelay.kind === 'relay' ? aRelay.relay.serverId : null;
-  const aUrls = new Set(a.filter((c) => c.kind === 'direct').map((c) => getConnectionStorageKey((c as { url: string }).url)));
-  return b.some((c) => {
-    if (c.kind === 'relay') return aServerId !== null && c.relay.serverId === aServerId;
-    return aUrls.has(getConnectionStorageKey(c.url));
-  });
 };
 
 const directCandidatesFromUrl = (url: string): MobileTransportCandidate[] => {
@@ -1269,7 +1248,7 @@ type UseMobileConnection = {
   error: string | null;
   pendingConnection: MobilePendingConnection | null;
   connect: (input: MobileConnectInput) => Promise<void>;
-  redeemPairingConnection: (payload: PairingConnectionPayload) => Promise<void>;
+  redeemPairingConnection: (payload: PairingConnectionPayload, confirmedAddresses?: readonly string[]) => Promise<void>;
   connectAccountMachine: (machine: AccountMachine, granted: MachineGrant) => Promise<MachineConnectOutcome>;
   submitPassword: (password: string) => Promise<void>;
   cancelPassword: () => void;
@@ -1404,7 +1383,7 @@ export const useMobileConnection = (onConnected: () => void): UseMobileConnectio
     return next !== null;
   }, [applyConnections]);
 
-  const redeemPairingConnection = React.useCallback(async (payload: PairingConnectionPayload) => {
+  const redeemPairingConnection = React.useCallback(async (payload: PairingConnectionPayload, confirmedAddresses: readonly string[] = []) => {
     if (busyRef.current === 'pairing') return;
     setError(null);
     beginBusy('pairing');
@@ -1414,12 +1393,20 @@ export const useMobileConnection = (onConnected: () => void): UseMobileConnectio
     try {
       const identity = payload.serverId || relayCandidateOf({ candidates: deviceCandidates })?.serverId;
       const saved = !identity && readConnections(true).find((entry) => candidateSetsMatch(entry.candidates, deviceCandidates));
-      const established = await establishLiveTransport(deviceCandidates, undefined, identity || (saved ? pushServerIdOf(saved) : null));
+      const expected = identity || (saved ? pushServerIdOf(saved) : null);
+      const established = await establishLiveTransport(deviceCandidates, undefined, expected);
       if (!established || typeof established === 'string') {
         setError(t(establishFailureKey(established)));
         return;
       }
       chosen = established;
+      if (!expected && chosen.kind === 'direct') {
+        const { url } = chosen;
+        if (!confirmedAddresses.some((address) => isSameConnectionUrl(address, url))) {
+          setError(t('connectLink.identity.unconfirmed'));
+          return;
+        }
+      }
       const redeemed = await redeemClientToken(chosen, '/api/client-auth/pairing/redeem', { pairingId: payload.pairingId, secret: payload.secret, ...mobileRedeemDevice() });
       if (redeemed.status !== 'ok') {
         setError(t(redeemed.redirected ? 'connection.redirect.refused' : 'mobile.connect.error.authRequired'));

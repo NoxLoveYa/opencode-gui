@@ -14,7 +14,7 @@ import { NODE_ID } from './registry.js';
 export const NODES_ROUTE = '/api/openchamber/nodes';
 
 const addSchema = z.discriminatedUnion('method', [
-  z.object({ method: z.literal('pairing'), link: z.string().trim().min(1).max(16_384) }),
+  z.object({ method: z.literal('pairing'), link: z.string().trim().min(1).max(16_384), confirmedAddresses: z.array(z.string().max(2_000)).max(20).optional() }),
   z.object({ method: z.literal('password'), url: z.string().trim().min(1).max(2_000), password: z.string().max(1_000).nullable().optional() }),
   z.object({ method: z.literal('ssh'), destination: z.string().trim().min(1).max(300), port: z.number().int().min(1).max(65_535), command: z.string().trim().max(300).nullable().optional(), install: z.boolean().optional() }),
 ]);
@@ -29,6 +29,7 @@ const previewSchema = z.object({ directory: z.string().min(1).max(4_096), port: 
 
 const STATUS_OF = new Map(Object.entries({
   invalid_link: 400,
+  unidentified_link: 400,
   invalid_url: 400,
   invalid_destination: 400,
   invalid_command: 400,

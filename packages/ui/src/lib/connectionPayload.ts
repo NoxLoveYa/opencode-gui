@@ -38,6 +38,9 @@ export type PairingConnectionPayload = {
 export const linkedServerId = ({ serverId, candidates }: PairingConnectionPayload): string | undefined =>
   serverId ?? candidates.find((candidate): candidate is PairingRelayCandidate => candidate.type === 'relay')?.serverId;
 
+export const unidentifiedAddresses = (payload: PairingConnectionPayload): string[] =>
+  (linkedServerId(payload) ? [] : payload.candidates.flatMap((candidate) => (candidate.type === 'relay' ? [] : [candidate.url])));
+
 const globalWithBuffer = globalThis as typeof globalThis & {
   Buffer?: {
     from: (value: string, encoding?: string) => { toString: (encoding: string) => string };
@@ -238,7 +241,8 @@ export const encodePairingConnectionPayload = (payload: PairingConnectionPayload
 export const encodeCompactPairingConnectionPayload = (payload: PairingConnectionPayload): string => {
   const normalized = normalizePairingPayload(payload);
   if (!normalized) throw new Error('Invalid pairing connection payload');
-  if (normalized.serverId || normalized.headers) return encodePairingConnectionPayload(normalized);
+  const relayNamesServer = normalized.candidates.some((candidate) => candidate.type === 'relay' && candidate.serverId === normalized.serverId);
+  if (normalized.headers || (normalized.serverId && !relayNamesServer)) return encodePairingConnectionPayload(normalized);
   const entries: Array<[string, string]> = [
     ['v', '3'],
     ['i', normalized.pairingId],

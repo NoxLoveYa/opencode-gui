@@ -53,6 +53,7 @@ let host: DesktopHost;
 let otherHosts: DesktopHost[];
 let defaultHostId: string;
 let saved: DesktopHost[];
+let onSaved = () => {};
 let directStatus: HostProbeResult['status'];
 let directOptions: unknown[];
 let relayCalls: number;
@@ -61,6 +62,7 @@ Object.assign(window, { __OPENCHAMBER_DESKTOP__: { invoke: async (command: strin
   if (command === 'desktop_hosts_get') return { hosts: [host, ...otherHosts], defaultHostId };
   if (command !== 'desktop_hosts_set') return null;
   saved = args.input.hosts;
+    onSaved();
   otherHosts = saved.filter((entry) => entry.id !== host.id);
   defaultHostId = args.input.defaultHostId;
   return null;
@@ -501,7 +503,15 @@ test('a pairing link saves the server that issued the token, and refuses one the
   expect(document.querySelector('#direct-import-error')?.textContent).toContain('A different OpenChamber answered at this address.');
   expect(saved).toEqual([]);
 
+  // A link that names no computer sends nothing until the user has seen the address and agreed.
   await pair();
+  expect(saved).toEqual([]);
+  expect(document.body.textContent).toContain('Send the pairing secret to this address?');
+  await act(async () => {
+    const written = new Promise<void>((resolve) => { onSaved = resolve; });
+    button('Send').click();
+    await written;
+  });
   expect(saved).toMatchObject([{ id: 'box', clientToken: 'issued-token', serverId: 'issuer' }]);
 });
 

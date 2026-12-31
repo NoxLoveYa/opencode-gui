@@ -85,6 +85,7 @@ export const createDesktopMachines = ({ settingsFilePath, sanitizeSshInstance, o
     importFromSettings,
     sshStore: {
       readInstances: () => read().sshInstances,
+      readHostServerId: (id) => storedHosts(read().hosts).find((host) => host.id === id)?.serverId || '',
       setInstances: changed((instances) => windows.setSshInstances(instances)),
       updateHostRuntime: changed(async (id, label, url, clientToken, serverId) => (
         windows.updateSshHostRuntime(id, label, url, clientToken, (typeof serverId === 'string' ? serverId.trim() : '') || await serverIdAt(url))

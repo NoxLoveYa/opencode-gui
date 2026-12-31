@@ -284,7 +284,7 @@ function createConnectUrlCommand({ serveCommand }: ConnectUrlDependencies) {
     const pairingInput: PairingInput = { label, usesRelay };
     if (options.kind === 'hub') pairingInput.allowedClientKinds = ['hub'];
     const { pairing } = await pairingRuntime.createPairingSession(pairingInput);
-    const connectUrl = encodePairingConnectUrl(buildPairingPayload({ pairing, label, candidates, ...(options.kind === 'hub' && { serverId: relay.serverId }) }));
+    const connectUrl = encodePairingConnectUrl(buildPairingPayload({ pairing, label, serverId: relay.serverId, candidates }));
 
     if (isJsonMode(options)) {
       printJson({

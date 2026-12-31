@@ -11,7 +11,8 @@ import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { useWaitingBlink } from '@/hooks/useDurationTicker';
 import { useI18n } from '@/lib/i18n';
 import type { PairingConnectionPayload } from '@/lib/connectionPayload';
-import { mobileConnectLinkRefusalKey } from '@/lib/connectLinkHeadersConfirm';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
+import { confirmUnidentifiedLink, mobileConnectLinkRefusalKey } from '@/lib/connectLinkHeadersConfirm';
 import { isRelayModeActive } from '@/lib/relay/runtime-tunnel';
 import { cn } from '@/lib/utils';
 
@@ -61,10 +62,17 @@ export const MobileConnectionsView: React.FC<Props> = (props) => {
     connections, isBusy, isPasswordBusy, error, pendingConnection,
     connect, submitPassword, cancelPassword, saveConnection, removeConnection, setError, connectAccountMachine,
   } = conn;
-  const redeemPairing = async (pairing: PairingConnectionPayload): Promise<void> => {
+  const linkConfirm = useConfirmDialog({ raised: true });
+  const redeemPairing = async (pairing: PairingConnectionPayload, onRedeem?: () => void): Promise<void> => {
     const refusal = mobileConnectLinkRefusalKey(pairing);
-    if (refusal) setError(t(refusal));
-    else await conn.redeemPairingConnection(pairing);
+    if (refusal) {
+      setError(t(refusal));
+      return;
+    }
+    const confirmedAddresses = await confirmUnidentifiedLink(pairing, linkConfirm.confirm, t);
+    if (!confirmedAddresses) return;
+    onRedeem?.();
+    await conn.redeemPairingConnection(pairing, confirmedAddresses);
   };
   const savedIds = React.useMemo(() => new Set(connections.flatMap((connection) => [connection.instanceId, pushServerIdOf(connection)].filter((id): id is string => Boolean(id)))), [connections]);
 
@@ -204,8 +212,7 @@ export const MobileConnectionsView: React.FC<Props> = (props) => {
           }
           break;
         case 'pairing':
-          setIsCompletingScan(true);
-          await redeemPairing(result.pairing);
+          await redeemPairing(result.pairing, () => setIsCompletingScan(true));
           break;
         case 'permission-denied':
           setError(t('mobile.connect.scan.permissionDenied'));
@@ -482,6 +489,7 @@ export const MobileConnectionsView: React.FC<Props> = (props) => {
 
   const forms = (
     <>
+      {linkConfirm.dialog}
       {formTarget && !pendingConnection ? null : connectingStatus}
       {isScanning ? <MobileQrScannerOverlay onCancel={() => scanAbortRef.current?.abort()} /> : null}
       {isCompletingScan ? <MobileQrConnectionLoading /> : null}
