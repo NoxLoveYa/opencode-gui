@@ -87,7 +87,7 @@ import { useHostProbes } from './useHostProbes';
 import { MachineAccessField, MachinesSection, ThisComputerSection, type DesktopWindows } from '@/components/sections/machines/MachinesSection';
 import { machineRequestErrorText } from '@/components/sections/machines/machine-error';
 import { addMachine as registerMachine } from '@/lib/locations/nodes-api';
-import { activateDesktopHost, connectDesktopAccountMachine } from '@/lib/desktopHostActions';
+import { activateDesktopHost, connectDesktopAccountMachine, OtherMachineError } from '@/lib/desktopHostActions';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { pairedRelayOf, redeemPairingLink } from './redeemPairingLink';
 const randomPort = (): number => {
@@ -1011,7 +1011,7 @@ export const RemoteInstancesPage: React.FC = () => {
       sshStatuses: statusesById,
       sshStateText: (phase) => t(instanceStateLabelKey(instanceState(phase))),
     }, {
-      run: (work) => void work.catch((error) => reportSshFailure('settings.remoteInstances.sidebar.toast.connectFailed', error instanceof Error ? error.message : String(error))),
+      run: (work) => void work.catch((error) => error instanceof OtherMachineError ? toast.error(t('connection.identity.switchBlocked')) : reportSshFailure('settings.remoteInstances.sidebar.toast.connectFailed', error instanceof Error ? error.message : String(error))),
       connectSsh: (id) => connect(id),
       switchTo: (host, ssh) => (ssh ? openInstance(ssh.id) : activateDesktopHost(host.id).then(() => setSettingsDialogOpen(false))),
       openWindow: (host) => desktopOpenNewWindowForHost(host.id),

@@ -1,16 +1,23 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import type { DesktopHost } from './desktopHosts';
+import { runPendingDesktopHostActions, activateDesktopHost } from './desktopHostActions';
+import { getRuntimeApiBaseUrl } from './runtime-switch';
+import { OtherMachineError } from './savedHostIdentity';
 import { probeSavedDesktopHost } from './savedHostProbe';
 import { serveTestHttp } from './test-http-server';
 
 const probes: string[] = [];
 const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-const invoke = async (command: string, { clientToken, expectedServerId }: { clientToken?: string; expectedServerId?: string }) => {
-  probes.push(`${command} ${clientToken}${expectedServerId ? ` for ${expectedServerId}` : ''}`);
-  return { status: 'ok', latencyMs: 1 };
+let savedHosts: DesktopHost[] = [];
+let shellStatus = 'ok';
+const invoke = async (command: string, args?: { clientToken?: string; expectedServerId?: string }) => {
+  if (command === 'desktop_hosts_get') return { hosts: savedHosts };
+  if (command === 'desktop_take_pending_host_actions') return [{ type: 'other-machine' }];
+  probes.push(`${command} ${args?.clientToken}${args?.expectedServerId ? ` for ${args.expectedServerId}` : ''}`);
+  return { status: shellStatus, latencyMs: 1 };
 };
 
-beforeAll(() => void Object.defineProperty(globalThis, 'window', { configurable: true, value: { __OPENCHAMBER_DESKTOP__: { invoke } } }));
+beforeAll(() => void Object.defineProperty(globalThis, 'window', { configurable: true, value: { __OPENCHAMBER_DESKTOP__: { invoke }, __OPENCHAMBER_ELECTRON__: { runtime: 'electron' } } }));
 afterAll(() => {
   if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
   else Reflect.deleteProperty(globalThis, 'window');
@@ -34,10 +41,13 @@ const statusOf = async (saved: Partial<DesktopHost>, answer: { serverId?: string
   }
 };
 
-afterEach(() => void probes.splice(0));
+afterEach(() => {
+  probes.splice(0);
+  shellStatus = 'ok';
+});
 
-test('a machine whose address answers as another server needs a sign-in and gets no token or headers', async () => {
-  expect(await statusOf({ serverId: 'box' }, { serverId: 'other' })).toEqual({ status: 'auth', asked: ['/health'] });
+test('a machine whose address answers as another server is refused and gets no token or headers', async () => {
+  expect(await statusOf({ serverId: 'box' }, { serverId: 'other' })).toEqual({ status: 'other-machine', asked: ['/health'] });
   expect(probes).toEqual([]);
 });
 
@@ -54,4 +64,31 @@ test('a machine without a saved id, with a relay, or with nothing to send asks n
   expect((await statusOf({ serverId: 'box', relay: RELAY }, { serverId: 'other' })).asked).toEqual([]);
   expect((await statusOf({ serverId: 'box', clientToken: undefined, requestHeaders: undefined }, { serverId: 'other' })).asked).toEqual([]);
   expect(probes).toEqual(['desktop_host_probe token', 'desktop_host_probe token for relayed', 'desktop_host_probe undefined for box']);
+});
+
+// The machine list switches without showing a probe first.
+test('switching from the machine list leaves the runtime alone unless the address may get the sign-in', async () => {
+  // Another server answers by name; behind a proxy that hides /health only the shell's probe can tell.
+  for (const [status, shell] of [[200, 'ok'], [403, 'wrong-service']] as const) {
+    shellStatus = shell;
+    const server = await serveTestHttp((_request, response) => {
+      response.statusCode = status;
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ serverId: 'other' }));
+    });
+    try {
+      savedHosts = [{ id: 'box', label: 'Box', url: server.url.toString(), serverId: 'box', clientToken: 'token' }];
+      const before = getRuntimeApiBaseUrl();
+      await expect(activateDesktopHost('box')).rejects.toBeInstanceOf(OtherMachineError);
+      expect(getRuntimeApiBaseUrl()).toBe(before);
+    } finally {
+      server.close();
+    }
+  }
+});
+
+test('a window the shell refused to open is reported to the person', async () => {
+  const failures: string[] = [];
+  await runPendingDesktopHostActions((failure) => failures.push(failure), async () => null);
+  expect(failures).toEqual(['other-machine']);
 });

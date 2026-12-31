@@ -507,24 +507,6 @@ export const takePendingDesktopSessionLinks = async (): Promise<PendingDesktopSe
   }
 };
 
-const pendingHostActionsSchema = z.array(z.discriminatedUnion('type', [
-  z.object({ type: z.literal('pairing'), link: z.string().min(1) }),
-  z.object({ type: z.literal('host'), hostId: z.string().min(1) }),
-]));
-
-type PendingDesktopHostAction = z.infer<typeof pendingHostActionsSchema>[number];
-
-export const takePendingDesktopHostActions = async (): Promise<PendingDesktopHostAction[]> => {
-  if (!isDesktopShell()) return [];
-  try {
-    const parsed = pendingHostActionsSchema.safeParse(await invokeDesktop('desktop_take_pending_host_actions'));
-    return parsed.success ? parsed.data : [];
-  } catch (error) {
-    console.warn('Failed to read pending host actions', error);
-    return [];
-  }
-};
-
 const droppedFilePathSchema = z.string().min(1);
 
 export const pathForDroppedFile = (file: File): string | null => {

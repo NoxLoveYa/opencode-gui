@@ -5,7 +5,7 @@ import { hasDesktopInvoke, invokeDesktop } from '@/lib/desktop';
 import { forgetRelayResponses } from '@/lib/relay/response-store';
 import { createRelayTunnelClient, isRelayLimitReached } from '@/lib/relay/tunnel-client';
 import { linkedServerId, parsePairingConnectionPayload, type PairingConnectionPayload, type PairingEndpointCandidate } from '@/lib/connectionPayload';
-import { savedIdentityOf } from '@/lib/savedHostIdentity';
+import { OtherMachineError, savedIdentityOf } from '@/lib/savedHostIdentity';
 import { readPairingResponse } from '@/lib/pairingResponse';
 import { isRedirectResponse, ServerRedirectError } from '@/lib/redirectRefusal';
 import { fetchBypassingRuntimeBridge } from '@/lib/runtime-fetch';
@@ -407,7 +407,7 @@ export const importDesktopHostFromAccount = async (
 };
 
 export type HostProbeResult = {
-  status: 'ok' | 'auth' | 'update-recommended' | 'incompatible' | 'wrong-service' | 'unreachable' | 'relay-limit';
+  status: 'ok' | 'auth' | 'update-recommended' | 'incompatible' | 'wrong-service' | 'other-machine' | 'unreachable' | 'relay-limit';
   latencyMs: number;
   redirected?: boolean;
 };
@@ -786,5 +786,6 @@ export const desktopOpenNewWindowAtUrl = async (url: string, options?: { clientT
 export const desktopOpenNewWindowForHost = async (hostId: string): Promise<void> => {
   const invoke = getInvoke();
   if (!invoke) return;
-  await invoke('desktop_new_window_for_host', { hostId });
+  const result = await invoke('desktop_new_window_for_host', { hostId });
+  if (isRecord(result) && result.otherMachine === true) throw new OtherMachineError();
 };

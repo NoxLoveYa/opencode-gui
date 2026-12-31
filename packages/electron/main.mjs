@@ -119,6 +119,7 @@ import { openWindowProjectInSshEditor } from './ssh-editor-url.mjs';
 import { RUNTIME_CONFIG_SCRIPT, RUNTIME_CONFIG_SCRIPT_PATHNAME, createRuntimeConfigGate, injectRuntimeConfig, isRuntimeConfigFrame, readPackagedWindowRuntimeConfig, windowCredentials } from './packaged-runtime-config.mjs';
 import { settleMainProcessCompileCache } from './compile-cache.mjs';
 import { probeDirectHostWithRetry } from './host-probe-policy.mjs';
+import { createSignInRefusal, hostWindowTarget } from './saved-host-window.mjs';
 import { probeElectronHostWithDeadline } from './electron-host-probe.mjs';
 import { requestSavedHostUpdate } from './remote-host-update.mjs';
 import { assertDownloadedUpdateReady, assertUpdaterCapability, enableMacosDirectContentsUpdates, readLinuxPackageType } from './updater-capability.mjs';
@@ -1624,6 +1625,8 @@ const queueHostAction = (action) => {
   emitToWindow(state.mainWindow, 'openchamber:host-actions-ready');
 };
 
+const refuseSignIn = createSignInRefusal({ probe: (...args) => probeHostWithTimeout(...args), log, queueHostAction });
+
 const switchToHostById = async (rawId) => {
   const id = typeof rawId === 'string' ? rawId.trim() : '';
   if (!id || remoteHosts.refusesHost(id)) return;
@@ -1648,6 +1651,7 @@ const switchToHostById = async (rawId) => {
       queueHostAction({ type: 'host', hostId: id });
       return;
     }
+    if (await refuseSignIn(host)) return;
     targetUrl = shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : host.url;
     apiBaseUrl = host.apiUrl || host.url;
     clientToken = host.clientToken || '';
@@ -2375,7 +2379,7 @@ const openMainWindow = async () => {
   const host = config.defaultHostId && config.defaultHostId !== LOCAL_HOST_ID
     ? config.hosts.find((entry) => entry.id === config.defaultHostId)
     : null;
-  if (host && state.bootOutcome?.sshStartupFallbackHostId === host.id) {
+  if (host && (state.bootOutcome?.sshStartupFallbackHostId === host.id || await refuseSignIn(host))) {
     return activateMainWindow(localUiUrl, state.localOrigin, state.bootOutcome, {
       apiBaseUrl: state.sidecarUrl || state.localOrigin || '',
       clientToken: readDesktopLocalClientToken(),
@@ -2426,7 +2430,7 @@ const hostRoutingContext = () => ({
   localClientToken: readDesktopLocalClientToken(),
 });
 
-const openHostWindow = async (host, route = null, { reuseOpenWindow = false } = {}) => {
+const openHostWindow = async (host, route = null, { reuseOpenWindow = false, notify = true } = {}) => {
   const allWindows = reuseOpenWindow ? BrowserWindow.getAllWindows() : [];
   const reusableIndex = reuseOpenWindow
     ? findReusableHostWindowIndex(
@@ -2441,40 +2445,24 @@ const openHostWindow = async (host, route = null, { reuseOpenWindow = false } = 
     if (existing.isMinimized()) existing.restore();
     showWindow(existing);
     existing.focus();
-    if (!route) return;
+    if (!route) return true;
     if (existing.webContents.isLoading() && existing.__ocHostWindowBaseUrl) {
       await navigateWindow(existing, withWindowRoute(existing.__ocHostWindowBaseUrl, route), { allowAbort: true });
-      return;
+      return true;
     }
     emitToWindow(existing, ...windowRouteEvent(route));
-    return;
+    return true;
   }
 
-  let windowUrl;
-  let runtimeConfig;
-  if (host.relay) {
-    windowUrl = shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : (state.sidecarUrl || state.localOrigin);
-    runtimeConfig = {
-      apiBaseUrl: '',
-      clientToken: host.clientToken || '',
-      requestHeaders: sanitizeRuntimeRequestHeaders(host.requestHeaders || {}),
-      relayHostId: host.id,
-    };
-  } else {
-    const targetUrl = normalizeHostUrl(host.apiUrl || host.url);
-    if (!targetUrl) throw new Error('Invalid URL');
-    windowUrl = shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : targetUrl;
-    runtimeConfig = {
-      apiBaseUrl: targetUrl,
-      clientToken: host.clientToken || '',
-      requestHeaders: sanitizeRuntimeRequestHeaders(host.requestHeaders || {}),
-    };
-  }
+  if (await refuseSignIn(host, { notify })) return false;
+
+  const { windowUrl, runtimeConfig } = hostWindowTarget(host, { packagedUiUrl: shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : '', localUiUrl: state.sidecarUrl || state.localOrigin });
   const browserWindow = await createAdditionalWindow(withWindowRoute(windowUrl, route), { ...runtimeConfig, explicitRuntime: true, runtimeKey: runtimeKeyForDeepLinkHost(host.id) });
   if (browserWindow) {
     browserWindow.__ocHostWindowId = host.id;
     browserWindow.__ocHostWindowBaseUrl = windowUrl;
   }
+  return true;
 };
 
 const clickDependencies = {
@@ -4060,7 +4048,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
         const host = config.hosts.find((entry) => entry.id === config.defaultHostId);
         const apiUrl = host?.apiUrl || host?.url;
         if (host?.url && apiUrl && !state.unreachableHosts.has(apiUrl)
-          && state.bootOutcome?.sshStartupFallbackHostId !== host.id) {
+          && state.bootOutcome?.sshStartupFallbackHostId !== host.id && !await refuseSignIn(host)) {
           targetUrl = shouldUsePackagedUi() ? buildPackagedUiUrl('/index.html') : host.url;
           runtimeConfig = {
             apiBaseUrl: normalizeHostUrl(apiUrl), runtimeKey: `host:${host.id}`,
@@ -4078,8 +4066,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
       const config = readDesktopHostsConfig();
       const host = config.hosts.find((entry) => entry.id === hostId);
       if (!host) throw new Error('Host not found');
-      await openHostWindow(host);
-      return null;
+      return await openHostWindow(host, null, { notify: false }) ? null : { otherMachine: true };
     }
 
     case 'desktop_new_window_at_url': {
@@ -4155,8 +4142,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderWebContents
         log.warn('[electron] open-host-session: no host for runtime key', { runtimeKey });
         return { opened: false };
       }
-      await openHostWindow(host, parseSessionRoute(sessionId, messageId || null), { reuseOpenWindow: true });
-      return { opened: true };
+      return { opened: await openHostWindow(host, parseSessionRoute(sessionId, messageId || null), { reuseOpenWindow: true }) };
     }
 
     case 'desktop_open_host_tracker_item':

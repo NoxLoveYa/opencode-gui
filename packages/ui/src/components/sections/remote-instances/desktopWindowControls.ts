@@ -11,6 +11,7 @@ const probeStatus = {
   'update-recommended': { reach: 'online', key: 'desktopHostSwitcher.status.updateRecommended' },
   incompatible: { reach: 'needs_update', key: 'desktopHostSwitcher.status.incompatible' },
   'wrong-service': { reach: 'refused', key: 'desktopHostSwitcher.status.wrongService' },
+  'other-machine': { reach: 'refused', key: 'connection.identity.status' },
   'relay-limit': { reach: 'unreachable', key: 'desktopHostSwitcher.status.relayLimit' },
   unreachable: { reach: 'unreachable', key: 'desktopHostSwitcher.status.unreachable' },
 } satisfies Record<HostProbeResult['status'], { reach: Machine['reach']; key: I18nKey }>;

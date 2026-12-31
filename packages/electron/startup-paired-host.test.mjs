@@ -18,6 +18,7 @@ if (!scenario) {
     ['a bundled launch opens a paired host directly once its identity is confirmed', 'bundled-confirmed'],
     ['a dev window falls back to Local behind the Vite proxy when the paired address is unconfirmed', 'hmr-unconfirmed'],
     ['a dev window keeps Local behind the Vite proxy at launch and after a trip to another host', 'hmr-local'],
+    ['no window gets the sign-in of a saved address that now answers as another computer', 'bundled-other-machine'],
   ]) {
     test(name, () => {
       const directory = mkdtempSync(path.join(os.tmpdir(), 'oc-paired-startup-'));
@@ -60,7 +61,7 @@ if (!scenario) {
     desktopMiniChatGlobalShortcut: '',
     desktopQuakeModeEnabled: false,
     desktopLocalClientToken: 'local-token',
-    desktopDefaultHostId: scenario === 'hmr-local' ? 'local' : 'paired',
+    desktopDefaultHostId: { 'hmr-local': 'local', 'bundled-other-machine': 'direct' }[scenario] ?? 'paired',
     desktopHosts: [{
       id: 'paired', label: 'Paired', url: PAIRED, apiUrl: PAIRED,
       clientToken: 'paired-token', requestHeaders: { 'X-Paired': 'paired-secret' },
@@ -71,6 +72,7 @@ if (!scenario) {
     }, {
       id: 'direct', label: 'Direct', url: 'https://direct.example.test', apiUrl: 'https://direct.example.test',
       clientToken: 'direct-token',
+      ...(scenario === 'bundled-other-machine' && { serverId: 'server-d' }),
     }],
   }));
 
@@ -92,7 +94,8 @@ if (!scenario) {
           compatibility: { apiVersion: 1, minClientApiVersion: 1, capabilities: ['api.runtime-url.v1'] },
         });
       }
-      return Response.json({ status: 'ok', ...(scenario === 'bundled-confirmed' && { serverId: 'server-a' }) });
+      const serverId = { 'bundled-confirmed': 'server-a', 'bundled-other-machine': 'server-other' }[scenario];
+      return Response.json({ status: 'ok', ...(serverId && { serverId }) });
     },
     onNavigate(_window, url) {
       if (url.includes('/index.html') || url.startsWith('http')) navigated.resolve(url);
@@ -103,8 +106,8 @@ if (!scenario) {
   ready.resolve();
   const page = await navigated.promise;
   const [window] = windows;
-  const readRuntime = () => {
-    const event = { sender: window.webContents, senderFrame: { parent: null, origin: bundled ? 'openchamber-ui://app' : HMR_UI } };
+  const readRuntime = (target = window) => {
+    const event = { sender: target.webContents, senderFrame: { parent: null, origin: bundled ? 'openchamber-ui://app' : HMR_UI } };
     electron.ipcMain.emit('openchamber:read-runtime-config', event);
     return event.returnValue;
   };
@@ -124,7 +127,17 @@ if (!scenario) {
   if (bundled) assert.equal(page, 'openchamber-ui://app/index.html');
   else assert.equal(new URL(page).origin, HMR_UI);
 
-  if (scenario === 'bundled-confirmed') {
+  if (scenario === 'bundled-other-machine') {
+    const invoke = (command, args = {}) => handlers.get('openchamber:invoke')({ sender: window.webContents }, command, args);
+    assert.equal(readRuntime().clientToken, '');
+    assert.deepEqual(await invoke('desktop_new_window_for_host', { hostId: 'direct' }), { otherMachine: true });
+    assert.equal(windows.length, 1);
+    await invoke('desktop_new_window');
+    assert.equal(windows.length, 2);
+    assert.equal(readRuntime(windows[1]).clientToken, 'local-token', 'the new window opens on this computer');
+    assert.deepEqual(await invoke('desktop_take_pending_host_actions'), [{ type: 'other-machine' }]);
+    assert.deepEqual(requests.filter(({ headers }) => headers.has('authorization')), []);
+  } else if (scenario === 'bundled-confirmed') {
     const version = pairedRequests.find(({ url }) => url === `${PAIRED}/api/version`);
     assert.equal(version.headers.get('authorization'), 'Bearer paired-token');
     assert.equal(readRuntime().apiBaseUrl, `${PAIRED}/`);
