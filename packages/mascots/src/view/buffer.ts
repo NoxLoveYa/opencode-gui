@@ -19,12 +19,13 @@ interface Renderer {
 export function createBuffer(renderer: Renderer) {
   let fitted = '';
   let held: Size = { width: 1, height: 1 };
+  let share = 1;
   let empty = false;
 
   return {
     held: () => held,
     empty: () => empty,
-    ratio: () => renderer.getPixelRatio() * Math.min(held.width, held.height),
+    ratio: () => renderer.getPixelRatio() * share,
     reset() {
       fitted = '';
       empty = false;
@@ -36,22 +37,23 @@ export function createBuffer(renderer: Renderer) {
       const side: number = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
       const [widest, tallest]: Int32Array = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
       let ratio = Math.min(wanted, Math.min(side, widest) / width, Math.min(side, tallest) / height);
-      let share = held;
+      let least = 0;
       for (let tries = 0; tries < MOST_TRIES; tries++) {
         renderer.setDrawingBufferSize(width, height, ratio);
-        share = { width: gl.drawingBufferWidth / renderer.domElement.width, height: gl.drawingBufferHeight / renderer.domElement.height };
-        const least = Math.min(share.width, share.height);
+        least = Math.min(gl.drawingBufferWidth / renderer.domElement.width, gl.drawingBufferHeight / renderer.domElement.height);
         if (!(least > 0 && least < 1)) break;
         ratio *= least;
       }
-      if (!(share.width > 0 && share.height > 0)) {
+      if (!(least > 0)) {
         if (gl.isContextLost()) return 'kept';
         empty = true;
         return 'empty';
       }
       fitted = next;
-      held = share;
-      renderer.setViewport(0, 0, width * held.width, height * held.height);
+      share = least;
+      held = { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+      const unit = renderer.getPixelRatio();
+      renderer.setViewport(0, 0, held.width / unit, held.height / unit);
       return 'sized';
     },
   };

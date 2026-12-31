@@ -47,11 +47,11 @@ describe('a drawing buffer the context can hold', () => {
   });
 
   test('a buffer that comes out smaller than asked is asked again at that size', () => {
-    const { buffer, asked } = context({ given: (width) => Math.min(width, 3000) });
+    const { buffer, asked, gl } = context({ given: (width) => Math.min(width, 3000) });
     buffer.fit(WIDE, 1.26);
     expect(asked).toHaveLength(2);
     expect(asked[1]).toBeLessThanOrEqual(3000);
-    expect(buffer.held()).toEqual({ width: 1, height: 1 });
+    expect(buffer.held()).toEqual({ width: asked[1], height: gl.drawingBufferHeight });
   });
 
   test('one that stays too small is drawn into as it is, and left alone after a few tries', () => {

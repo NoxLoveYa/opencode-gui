@@ -35,7 +35,7 @@ export function createSharpness() {
       const hard = late || (sharper && behind);
       if (!hard) grace = Math.min(GRACE, grace + seconds);
       else if (swapping && grace > 0) {
-        grace -= seconds;
+        grace = Math.max(0, grace - seconds);
         return null;
       }
       slow = hard ? slow + (long > 0 ? LONG_COUNTS : 1) : Math.max(0, slow - 2);
