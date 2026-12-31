@@ -61,7 +61,8 @@ mock.module('./ToolPart', () => ({ default: () => null }));
 const { createRoot } = await import('react-dom/client');
 const { SideRelayError } = await import('@/lib/relay/side-relay');
 const { SecretForgetCard, SecretRequestCard, SecretRunCard } = await import('./SecretRequestCard');
-const { resetGlobalBlockingRequests, useGlobalBlockingRequestsStore } = await import('@/sync/global-blocking-requests');
+const { applyGlobalBlockingRequestEvents, applyWaitingPageEvent, resetGlobalBlockingRequests, useGlobalBlockingRequestsStore } = await import('@/sync/global-blocking-requests');
+const { dropSecretDrafts, useSecretDraftStore } = await import('@/stores/useSecretDraftStore');
 
 afterAll(() => browser.close());
 
@@ -86,6 +87,7 @@ const renderCard = async (check: (container: HTMLDivElement) => void | Promise<v
   } finally {
     await act(async () => root.unmount());
     container.remove();
+    useSecretDraftStore.setState({ drafts: new Map() });
   }
 };
 
@@ -679,29 +681,6 @@ test('a Forget that fails while the card read after it hangs gives the buttons b
   }
 });
 
-test('Decline and a Run of saved secrets answer while a Forget is still under way, and Forget waits for its own to end', async () => {
-  directory = '/project';
-  answers.length = 0;
-  waitOnCall();
-  cardRead = savedKey;
-  forget = hangs;
-  try {
-    await renderCard(async (container) => {
-      await act(async () => button(container, 'chat.secretRun.forgetSaved')!.click());
-      expect(button(container, 'chat.secretRun.forgetSaved')!.disabled).toBe(true);
-      expect(button(container, 'chat.secretRun.submit')!.disabled).toBe(false);
-      expect(button(container, 'chat.secretRequest.decline')!.disabled).toBe(false);
-      await act(async () => button(container, 'chat.secretRequest.decline')!.click());
-      expect(answers).toEqual([{ sessionId: 'ses-1', callId: 'call-1', declined: true }]);
-    }, <SecretRunCard part={part} run={deployRun} />);
-  } finally {
-    forget = async () => null;
-    cardRead = null;
-    answers.length = 0;
-    resetGlobalBlockingRequests();
-  }
-});
-
 test('a Keep that fails while the card read after it hangs gives the buttons back at once, so Keep can be tried again', async () => {
   directory = '/project';
   answers.length = 0;
@@ -841,74 +820,158 @@ test('a card read that gets no answer is read again with a longer deadline, back
   }
 });
 
-test('Decline answers while a typed Save or Run is still in flight, and a second Save or Run waits for the first to end', async () => {
+test('one answer at a time: while Save, Run, Decline, Keep or Forget is in flight, no other action of the card can be pressed, in any copy of it', async () => {
   directory = '/project';
-  answers.length = 0;
   waitOnCall();
-  const hangs = () => new Promise<void>(() => undefined);
+  const cases = [
+    { card: <SecretRequestCard part={part} request={request} />, read: null, field: 'chat.secretRequest.inputLabel', press: 'chat.secretRequest.save', others: ['chat.secretRequest.decline'] },
+    { card: <SecretRequestCard part={part} request={request} />, read: null, field: 'chat.secretRequest.inputLabel', press: 'chat.secretRequest.decline', others: ['chat.secretRequest.save'] },
+    { card: <SecretRunCard part={part} run={deployRun} />, read: freshKey, field: 'API key', press: 'chat.secretRun.submit', others: ['chat.secretRequest.decline'] },
+    { card: <SecretRunCard part={part} run={deployRun} />, read: freshKey, field: 'API key', press: 'chat.secretRequest.decline', others: ['chat.secretRun.submit'] },
+    { card: <SecretRunCard part={part} run={deployRun} />, read: savedKey, field: null, press: 'chat.secretRun.forgetSaved', others: ['chat.secretRequest.decline', 'chat.secretRun.submit'] },
+    { card: <SecretForgetCard part={part} />, read: savedForForget, field: null, press: 'chat.secretForget.confirm', others: ['chat.secretForget.keep'] },
+    { card: <SecretForgetCard part={part} />, read: savedForForget, field: null, press: 'chat.secretForget.keep', others: ['chat.secretForget.confirm'] },
+  ];
   try {
-    answer = hangs;
-    await renderCard(async (container) => {
-      await typeInto(container.querySelector<HTMLInputElement>('input[aria-label="chat.secretRequest.inputLabel"]')!, 'fixture-not-a-secret');
-      await submitForm(container);
-      expect(button(container, 'chat.secretRequest.save')!.disabled).toBe(true);
-      expect(button(container, 'chat.secretRequest.decline')!.disabled).toBe(false);
-      answer = async () => undefined;
-      await act(async () => button(container, 'chat.secretRequest.decline')!.click());
-      expect(answers).toEqual([{ sessionId: 'ses-1', callId: 'call-1', value: 'fixture-not-a-secret' }, { sessionId: 'ses-1', callId: 'call-1', declined: true }]);
-    });
-
-    answers.length = 0;
-    cardRead = freshKey;
-    answer = hangs;
-    await renderCard(async (container) => {
-      await typeInto(container.querySelector<HTMLInputElement>('input[aria-label="API key"]')!, 'fixture-not-a-secret');
-      await act(async () => button(container, 'chat.secretRun.submit')!.click());
-      expect(button(container, 'chat.secretRun.submit')!.disabled).toBe(true);
-      expect(button(container, 'chat.secretRequest.decline')!.disabled).toBe(false);
-      answer = async () => undefined;
-      await act(async () => button(container, 'chat.secretRequest.decline')!.click());
-      expect(answers.length).toBe(2);
-      expect(answers.at(-1)).toEqual({ sessionId: 'ses-1', callId: 'call-1', declined: true });
-    }, <SecretRunCard part={part} run={deployRun} />);
+    for (const { card, read, field, press, others } of cases) {
+      cardRead = read;
+      answers.length = 0;
+      let sends = 0;
+      let finish: () => void = () => undefined;
+      const held = () => {
+        sends += 1;
+        return new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      };
+      answer = held;
+      forget = () => held().then(() => null);
+      // The second copy is the one on Stage beside the transcript's, or the one a view switch mounts.
+      await renderCard(async (container) => {
+        const [first, second] = [...container.querySelectorAll<HTMLDivElement>('[data-copy]')];
+        if (field) await typeInto(first.querySelector<HTMLInputElement>(`input[aria-label="${field}"]`)!, 'fixture-not-a-secret');
+        await act(async () => button(first, press)!.click());
+        for (const copy of [first, second]) {
+          for (const other of others) {
+            expect({ press, other, disabled: button(copy, other)!.disabled }).toEqual({ press, other, disabled: true });
+            await act(async () => button(copy, other)!.click());
+          }
+          if (field) await act(async () => {
+            copy.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+          });
+          // The wait is shown on the button that was pressed, and only there.
+          expect([...copy.querySelectorAll('button[aria-busy="true"]')].map((busy) => busy.textContent?.includes(press))).toEqual([true]);
+        }
+        expect(sends).toBe(1);
+        await act(async () => finish());
+      }, <><div data-copy="">{card}</div><div data-copy="">{card}</div></>);
+    }
   } finally {
     answer = async () => undefined;
+    forget = async () => null;
     cardRead = null;
     answers.length = 0;
     resetGlobalBlockingRequests();
   }
 });
 
-test('a Save, Run or Forget that fails after Decline or Keep has answered the call raises no error', async () => {
+// A card that comes and goes as a view switch mounts and unmounts it, without clearing what was typed.
+const mounted = async (card: React.ReactElement) => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(card));
+  return {
+    container,
+    leave: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+};
+
+const runField = (container: HTMLDivElement) => container.querySelector<HTMLInputElement>('input[aria-label="API key"]')!;
+const requestField = (container: HTMLDivElement) => container.querySelector<HTMLInputElement>('input[aria-label="chat.secretRequest.inputLabel"]')!;
+const announce = () => applyWaitingPageEvent(
+  { type: 'openchamber.page-waiting', properties: { sessionID: part.sessionID, directory, page: { id: part.callID, title: 'deploy' } } },
+  () => directory,
+);
+
+test('what is typed into a waiting card stays for the next copy of it, both ways, and is shared while two are on screen', async () => {
   directory = '/project';
-  waitOnCall();
-  const cases = [
-    { card: <SecretRequestCard part={part} request={request} />, read: null, field: 'chat.secretRequest.inputLabel', first: 'chat.secretRequest.save', then: 'chat.secretRequest.decline' },
-    { card: <SecretRunCard part={part} run={deployRun} />, read: freshKey, field: 'API key', first: 'chat.secretRun.submit', then: 'chat.secretRequest.decline' },
-    { card: <SecretForgetCard part={part} />, read: savedForForget, field: null, first: 'chat.secretForget.confirm', then: 'chat.secretForget.keep' },
-  ];
+  announce();
   try {
-    for (const { card, read, field, first, then } of cases) {
+    for (const { card, field, read } of [
+      { card: <SecretRequestCard part={part} request={request} />, field: requestField, read: null },
+      { card: <SecretRunCard part={part} run={deployRun} />, field: runField, read: freshKey },
+    ]) {
       cardRead = read;
-      toasts.length = 0;
-      let failFirst: () => void = () => undefined;
-      answer = () => new Promise<void>((_resolve, reject) => {
-        failFirst = () => reject(new Error('the answer timed out'));
-      });
-      await renderCard(async (container) => {
-        if (field) await typeInto(container.querySelector<HTMLInputElement>(`input[aria-label="${field}"]`)!, 'fixture-not-a-secret');
-        await act(async () => button(container, first)!.click());
-        answer = async () => undefined;
-        await act(async () => button(container, then)!.click());
-        await act(async () => failFirst());
-        expect(toasts).toEqual([]);
-      }, card);
+      const transcript = await mounted(card);
+      const board = await mounted(card);
+      await typeInto(field(board.container), 'fixture-half');
+      expect(field(transcript.container).value).toBe('fixture-half');
+      // Stage to Classic: the board's copy goes. Another server route empties the waiting list and reads it again.
+      await board.leave();
+      await transcript.leave();
+      await act(async () => resetGlobalBlockingRequests());
+      await act(async () => announce());
+      const again = await mounted(card);
+      expect(field(again.container).value).toBe('fixture-half');
+      await again.leave();
+      useSecretDraftStore.setState({ drafts: new Map() });
     }
   } finally {
-    answer = async () => undefined;
     cardRead = null;
+    useSecretDraftStore.setState({ drafts: new Map() });
+    resetGlobalBlockingRequests();
+  }
+});
+
+test('a draft is dropped when its request settles, its answer is taken, its session is deleted or the server changes', async () => {
+  directory = '/project';
+  const card = <SecretRequestCard part={part} request={request} />;
+  const half = async () => {
+    await act(async () => announce());
+    const copy = await mounted(card);
+    await typeInto(requestField(copy.container), 'fixture-half');
+    await copy.leave();
+    expect(useSecretDraftStore.getState().drafts.size).toBe(1);
+  };
+  const held = () => JSON.stringify([...useSecretDraftStore.getState().drafts.values()]);
+  try {
+    await half();
+    // Answered or withdrawn, in this window or another.
+    await act(async () => applyWaitingPageEvent({ type: 'openchamber.page-settled', properties: { sessionID: part.sessionID, pageID: part.callID } }, () => directory));
+    expect(held()).toBe('[]');
+
+    await half();
+    await act(async () => applyGlobalBlockingRequestEvents(directory, [{ type: 'session.deleted', properties: { sessionID: part.sessionID } }]));
+    expect(held()).toBe('[]');
+
+    await half();
+    await act(async () => dropSecretDrafts(part.sessionID));
+    expect(held()).toBe('[]');
+
+    await half();
+    const ended = await mounted(<SecretRequestCard part={{ ...part, state: { status: 'error', input: {}, error: 'cancelled', time: { start: 1, end: 2 } } }} request={request} />);
+    await act(async () => resetGlobalBlockingRequests());
+    expect(held()).toBe('[]');
+    await ended.leave();
+
+    await half();
+    const saved = await mounted(card);
+    await submitForm(saved.container);
+    expect(held()).toBe('[]');
+    await saved.leave();
+
+    await half();
+    await act(async () => {
+      browser.dispatchEvent(new browser.CustomEvent('openchamber:runtime-endpoint-changed', { detail: { runtimeKey: 'host:other', previousRuntimeKey: 'local' } }));
+    });
+    expect(held()).toBe('[]');
+  } finally {
     answers.length = 0;
-    toasts.length = 0;
+    useSecretDraftStore.setState({ drafts: new Map() });
     resetGlobalBlockingRequests();
   }
 });

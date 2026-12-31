@@ -38,7 +38,14 @@ const markSettled = (key: string): void => {
   settledRequests.set(key, ++settledCount);
 };
 const pageSnapshotObservers = new Set<(event: WaitingPageEvent) => void>();
+const settledPageListeners = new Set<(keys: readonly string[]) => void>();
 let hostPendingSnapshotObserved = false;
+
+// Waits that were answered or withdrawn, as `session:page`. A reset for another route or server is not one.
+export const subscribeSettledPages = (listener: (keys: readonly string[]) => void): (() => void) => {
+  settledPageListeners.add(listener);
+  return () => settledPageListeners.delete(listener);
+};
 
 export const hasHostBlockingSnapshot = (): boolean => hostPendingSnapshotObserved;
 
@@ -163,7 +170,10 @@ class Reducer {
   }
 
   publish(): void {
-    if (this.draft) useGlobalBlockingRequestsStore.setState({ bySession: this.draft });
+    if (!this.draft) return;
+    const settled = settledPageListeners.size > 0 ? settledPageKeys(this.state.bySession, this.draft) : [];
+    useGlobalBlockingRequestsStore.setState({ bySession: this.draft });
+    if (settled.length > 0) for (const listener of settledPageListeners) listener(settled);
   }
 }
 
