@@ -94,6 +94,14 @@ describe('what she says about a session', () => {
         expect(said(director(busy('Timings follow.\n\n| name | ms |')))).toEqual(['Timings follow.']);
     });
 
+    test('says a held sentence as soon as a tool call follows it', () => {
+        const director = listening();
+        const words = 'Opening the Zyxomma panel.';
+        expect(said(director(busy(words)))).toEqual([]);
+        const scene = director(input([user, reply([text(words), tool], false)], { status: { type: 'busy' }, working: true }));
+        expect(said(scene)).toEqual([words]);
+    });
+
     test('keeps only the latest words between tool calls', () => {
         const director = listening();
         const scene = director(input([user, reply([text('Reading the config. Then the tests. Then more.'), tool], false)],

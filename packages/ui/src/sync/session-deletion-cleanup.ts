@@ -5,6 +5,7 @@ import { retireQueuedRows } from '@/stores/messageQueuePanels';
 import { createInputHistoryIdentity, useInputHistoryStore } from '@/stores/useInputHistoryStore';
 import { useSessionFoldersStore } from '@/stores/useSessionFoldersStore';
 import { useInlineCommentDraftStore } from '@/stores/useInlineCommentDraftStore';
+import { dropSecretDrafts } from '@/stores/useSecretDraftStore';
 import { useSessionMultiSelectStore } from '@/stores/useSessionMultiSelectStore';
 import { useSessionTabsStore } from '@/stores/useSessionTabsStore';
 import { forgetCachedTranscript } from './transcript-cache';
@@ -26,6 +27,7 @@ export const cleanupPersistedSessionState = (identity: {
   }
   useSessionFoldersStore.getState().removeSessionEverywhere(identity.runtimeKey, identity.sessionId);
   useSessionMultiSelectStore.getState().removeMany([identity.sessionId]);
+  dropSecretDrafts(identity.sessionId);
   useSessionTabsStore.getState().removeTabs([identity.sessionId], identity.runtimeKey);
   useInlineCommentDraftStore.getState().clearSessionDrafts(identity.runtimeKey, identity.directory, identity.sessionId);
   const inputHistoryIdentity = createInputHistoryIdentity(identity.runtimeKey, identity.directory, identity.sessionId);

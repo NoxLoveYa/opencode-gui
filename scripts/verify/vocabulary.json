@@ -88,6 +88,7 @@
   "chat.stageSecretInput": {"selector": "[data-stage-board] [data-secret-request-status=\"waiting\"] input", "means": "The secret field of the card on the Stage board."},
   "chat.stageSecretSave": {"selector": "[data-stage-board] [data-secret-request-status=\"waiting\"] button[type=\"submit\"]", "means": "Save on the secret request card on the Stage board."},
   "chat.secretCard": {"selector": "[data-message-id] [data-secret-request-status=\"waiting\"]", "means": "A waiting secret request card in the transcript."},
+  "chat.secretInput": {"selector": "[data-message-id] [data-secret-request-status=\"waiting\"] input[type=\"password\"]", "means": "The masked secret field of a waiting request card in the transcript; index 0 is the first request."},
   "chat.stageCaption": {"selector": "[data-mascot-layer=\"stage\"] [data-mascot-caption]", "means": "Her words on Stage."},
   "chat.stageReplyAction": {"selector": "[data-stage-reply-actions] button", "means": "The reply's actions under her words on Stage; the first copies the reply."},
   "chat.stageNotice": {"selector": "[data-mascot-layer=\"stage\"] .stage-notice [role=\"status\"]", "means": "The session's error notice above her words on Stage."},

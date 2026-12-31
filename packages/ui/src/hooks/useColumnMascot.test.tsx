@@ -8,7 +8,7 @@ import { I18nProvider } from '@/lib/i18n';
 import { useMascotVoiceOwner } from '@/lib/mascot/voiceOwner';
 import type { LatestReplyRecord } from '@/lib/messages/latestReply';
 import type { Session } from '@/lib/opencode/model';
-import { activeReadingKey, stopActiveReading } from '@/lib/voice/activeReading';
+import { activeReadingKey, startReading, stopActiveReading } from '@/lib/voice/activeReading';
 import { browserVoiceService } from '@/lib/voice/browserVoiceService';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useUIStore } from '@/stores/useUIStore';
@@ -191,6 +191,36 @@ describe('her voice and auto read-aloud', () => {
             expect(readers.filter((reader) => reader === 'msg_reply')).toEqual([]);
         });
     }
+
+    for (const chatPresence of ['companion', 'stage'] as const) {
+        test(`stops an automatic reading that is running when the window hides beside her (${chatPresence})`, async () => {
+            useUIStore.setState({ chatPresence, mascotVoice: false });
+            await finishOneReply();
+            expect(activeReadingKey()).toBe('msg_reply');
+            await windowShown(false);
+            expect(activeReadingKey()).toBeUndefined();
+        });
+    }
+
+    test('leaves a reading the user started, and every reading in Classic, when the window hides', async () => {
+        useUIStore.setState({ chatPresence: 'companion', mascotVoice: false });
+        await finishOneReply();
+        // The play button of the same message.
+        await act(async () => {
+            startReading('msg_reply', () => undefined);
+        });
+        await windowShown(false);
+        expect(activeReadingKey()).toBe('msg_reply');
+
+        await windowShown(true);
+        await act(async () => stopActiveReading());
+        await act(async () => useUIStore.setState({ chatPresence: 'classic' }));
+        await show([user], true);
+        const next = { ...reply, info: { ...reply.info, id: 'msg_next' } };
+        await show([user, next], false);
+        await windowShown(false);
+        expect(activeReadingKey()).toBe('msg_next');
+    });
 
     test('drops a reading still waiting to start when the window hides beside her', async () => {
         useUIStore.setState({ chatPresence: 'companion', mascotVoice: false });

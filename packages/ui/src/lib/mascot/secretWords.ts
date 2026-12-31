@@ -71,7 +71,7 @@ const SPACED_NAMES = words(`
 `);
 
 const GLUED_NAMES = words(`
-    كلمة\\s(?:المرور|السر)
+    كلمة\\s(?:ال)?(?:مرور|سر)(?:كم|ك)?
     رمز\\s(?:الدخول|التحقق|المرور)
     المفتاح\\s(?:السري|الخاص)
     مفتاح\\s?API
@@ -315,7 +315,37 @@ export const PREDICATE = new RegExp(`^(?:${words(`
     erforderlich
 `)})$`, 'iu');
 
-export const PURPOSE = /^(?:make|avoid|keep|get|let|fix|match|prevent|stop|allow|support|improve|reflect|be|use|show|hide|follow|include|handle)$/i;
+export const PURPOSE = /^(?:make|avoid|keep|get|let|fix|match|prevent|stop|allow|support|improve|reflect|be|use|show|hide|follow|include|handle|rotate|reset|change|update|revoke|renew|regenerate|generate|create|delete|remove|replace|refresh|manage|view|copy|sign|log|authenticate|connect|verify|confirm)$/i;
+
+export const HEAD_NOUN = /^[\s-]*(?:(?:fields?|page|form|input|box|reset|resets|refresh|rotation|endpoints?|storage|store|cache|file|files|manager|managers|logic|flow|checks?|check(?:ing)?|service|parser|bucket|usage|counts?|limit|budget|window|rate|cost|estimate|length|policy|policies|rules?|strength|meter|prompt|screen|dialog|generator|column|settings?|options?|hint|link|email|attempts?|support|encryption|hashing|hash|hashes|validation|requirements?|changes?|recovery|expiry|expiration|table|database|vault|protection|authentication|auth|login|logins|sign|helper|handler|middleware|provider|scope|scopes|header|headers|cookie|cookies|variable|variables|name|names|type|types|error|errors|test|tests|point|part|thing|difference|insight|factory|class|function|method|module|component|hook|server|client|job|scanner|step|pair|ring|press|event|shortcut|binding|value|dashboard)(?![\p{L}])|の|的|页|頁|欄|フィールド|ページ|画面|화면|페이지|필드|재설정)/iu;
+
+export const ORDINARY_AFTER_NAME = /^(?:is|are|was|were|will|would|can|could|should|must|may|might|has|have|had|does|did|do|not|never|still|also|just|gets?|got|goes|comes|stays?|remains?|lives?|needs?|matches|match|fails?|failed|works?|worked|returns?|expires?|includes?|grants?|allows?|lets|contains?|starts?|ends?|looks?|comes|into|onto|over|out|off|up|down|and|or|but|so|if|then|than|that|which|who|because|since|until|when|while|after|before|every|on|in|at|by|for|from|of|to|with|without|as|per|via|under|inside|you|we|i|they|it|he|she|there|here|now|again|below|above|instead|please|once|twice|first|only|too|yet|today|tomorrow|yesterday|pour|dans|avec|sur|et|ou|est|sont|sera|pas|ne|qui|que|para|por|y|o|con|no|se|ya|und|oder|f[üu]r|im|ist|sind|mit|zu|nicht|wird|muss|van|voor|met|niet|wordt|moet|per|e|non|[èé]|com|em|n[ãa]o|nem|w|z|i|na|dla|nie|jest|oraz|albo)$/iu;
+
+export const BEFORE_A_VERB = /^\s+[^\s,;:()"'`]+\s+(?:has|is|was|will|should|does|did|expired|expires|still|no longer)(?!\p{L})/iu;
+
+export const BARE_NOUN = String.raw`(?<!\p{L})(?:keys?|codes?|pin|cl[ée]|schl[üu]ssel|chiave|codice|chave|c[óo]digo|sleutel|klucz|kod|kodunuz|anahtar(?:[ıi]n[ıi]z)?|ключ|код)(?!\p{L})|مفتاح(?:ك|كم)?|رمز(?:ك|كم)?|מפתח|קוד|キー|鍵|コード|钥匙|鑰匙|키|코드`;
+
+export const OWNED = /(?<!\p{L})(?:your|my|our|their|this|that|these|those|dein\p{L}{0,2}|ihr\p{L}{0,2}|votre|ton|ta|tu|su|sua|seu|teu|tua|tuo|jouw|je|uw|tw[óo]j\p{L}{0,2}|wasz\p{L}{0,2}|ваш\p{L}{0,2}|твій|твоя|твоє|senin|sizin)(?!\p{L})|[ıi]n[ıi]z|kodunuz|你的|您的|あなたの|당신의|مفتاحك|رمزك|שלך/iu;
+
+const COPULA = 'is|are|was|were|be|est|sera|es|son|ser[áa]|ist|sind|wird|zijn|wordt|é|são|è|sono|sar[àa]|jest|będzie|є|буде';
+const LINK = `${COPULA}|will|would|should|can|may|as|for|serves|works|acts|counts|what|you|use|using|ll|s|one|value|string|word|also|now|then|indeed|actually|basically|only|the|a|an|your|my|our|their|his|her|new|current|temporary|admin|old|default|main|actual|real|secret|private|dein|deine|ihr|ihre|euer|der|die|das|neue|neues|neuer|dann|auch|als|für|votre|ton|ta|le|la|les|un|une|mon|ma|nouveau|nouvelle|comme|pour|tu|su|el|una|mi|nuestro|nueva|nuevo|como|para|o|os|as|um|uma|sua|seu|teu|nova|novo|il|lo|tua|tuo|suo|nuova|nuovo|come|per|je|jouw|uw|het|de|een|voor|nieuwe|jako|twoje|twój|wasze|wasz|nowe|nowy|ваш|ваша|твій|твоя|новий|нова|це|sizin|senin|yeni|geçici`;
+const LINKED = String.raw`(?:[\s'’*_-]*(?:${LINK})(?![\p{L}]))*[\s'’*_("«“-]*$`;
+
+export const POINTING = new RegExp(
+    String.raw`(?<!\p{L})(?:this|that|it|here|these|those|ceci|cela|ça|c(?=['’])|voici|voilà|ce|dies(?:es|er|e)?|es|hier|esto|eso|esta|este|esa|ese|aquí|isto|isso|essa|esse|aqui|iso|questo|questa|quello|quella|ecco|dit|dat|deze|oto|це|ось|цей|ця|bu|şu|işte)(?!\p{L})${LINKED}`,
+    'iu',
+);
+export const POINTING_BEFORE_COPULA = new RegExp(
+    String.raw`(?<!\p{L})(?:das|het|o|to)\s+(?:${COPULA}|twoje|twój|wasze|wasz|sizin|senin)(?![\p{L}])${LINKED}`,
+    'iu',
+);
+export const CJK_POINTING = /(?:这|那|這|它|以上|これ|それ|こちら|そちら|이것|그것|이게|그게|이건|그건|이거|그거|여기|هذا|هذه|ذلك|تلك|إنها|إنه|זה|זו|זאת|זוהי|זהו|הנה)(?:\s|-|は|が|も|こそ|の|あなた|新しい|です|就是|便是|是|就|即|你|您|我|新|个|個|的|이|가|은|는|바로|당신의|새|귀하의|هي|هو|היא|הוא|[והב])*$/u;
+export const POINTING_AFTER = /^[\s:]*(?:(?:is|est|ist|es|é|è|jest|は|が|就是|是|는|은)\s*)(?:(?:that|this|it|cela|ça|das|eso|esa|isso|essa|quello|quella|dat)(?!\p{L})|これ|それ|这个|那个|這個|那個|이것|그것)/iu;
+
+export const VALUE_CUE = /^(?:use|using|used|enter|entered|type|typed|try|paste|with|chose|choose|chosen|picked|set|to|is|as|utilisez|utilise|tapez|saisissez|avec|est|usa|utiliza|escribe|introduce|con|es|verwende|nutze|benutze|gib|mit|ist|gebruik|typ|met|utilize|digite|com|é|inserisci|digita|è|użyj|wpisz|jako|jest|введіть|використайте|є|إستخدم|استخدم|أدخل|اكتب|הקלד|השתמש|הזן)$/iu;
+export const VALUE_CUE_AFTER = /^(?:kullan\p{L}*|yaz[ıi]n\p{L}*|girin\p{L}*)$/iu;
+
+export const STARTER = /^(?:i|we|you|it|use|enter|type|try|paste|set|open|run|click|log|sign|now|then|here|there|please|done|ok|okay|yes|no|sure|keep|note|also|first|next|finally|after|before|when|if|to|for|in|on|at|with|sie|du|ihr|wir|ich|vous|nous|je|tu|il|elle|yo|usted|voc[êe]|eu|io|lei|ik|jij|ty)$/i;
 
 export const ADVERB = /^(?:not|now|still|also|already|always|never|only|no|longer|yet|then|currently|correctly|properly|again|just|being|been|automatically|either|both|likely|probably|actually|really|too|very|even|so|fully|safely|securely|short|long|case|pas|plus|encore|ya|nicht|jetzt|noch|non|n[ãa]o)$/i;
 

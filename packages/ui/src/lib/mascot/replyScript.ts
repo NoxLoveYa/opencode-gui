@@ -1,7 +1,8 @@
 import type { Code, List, Paragraph, PhrasingContent, RootContent } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 
-import { CLEAR_SCAN, scanBlock, scanWhole, showHidden, type ScanMemo, type ScanState } from './secretScanner';
+import type { Pointing } from './secretPointers';
+import { CLEAR_SCAN, openingPointing, scanBlock, scanWhole, showHidden, type ScanMemo, type ScanState } from './secretScanner';
 import { beatChunks, countWords } from './speechText';
 import type { MascotBoardItem } from './types';
 
@@ -78,16 +79,42 @@ interface Reading extends ReplyScript {
     heading: string;
     section: string;
     scan: ScanState;
+    heldAt?: number;
 }
 
+type Follows = () => Pointing | null;
+
+const openingOf = (node: RootContent): string | undefined => {
+    if (node.type === 'paragraph' || node.type === 'heading') return plainText(node.children);
+    if (node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote') {
+        return node.children[0] ? openingOf(node.children[0]) : undefined;
+    }
+    return undefined;
+};
+
+const pointingOfBlock = (node: RootContent, sealed: boolean, final: boolean): Pointing | null => {
+    if (node.type === 'code') return 0;
+    const opening = openingOf(node);
+    if (opening?.startsWith('|')) return 0;
+    if (opening === undefined) return final ? 0 : null;
+    return openingPointing(opening, sealed);
+};
+
+const leafOf = (node: RootContent): RootContent => (
+    (node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote') && node.children[0] ? leafOf(node.children[0]) : node
+);
+
+const OPENING_ENDED = /\n[ \t>]*[\n\S]/;
+
 const readBlocks = (
-    before: Reading, markdown: string, children: readonly RootContent[], endsAt: number, { complete, programQuestions, memo }: ReadOptions,
+    before: Reading, markdown: string, children: readonly RootContent[], [from, to]: [number, number], { complete, programQuestions, memo }: ReadOptions,
 ): Reading => {
     const script: ReplyScript = {
         lines: before.lines.map((line) => ({ ...line })), board: [...before.board], questions: [...before.questions], more: before.more,
     };
     const unplaced = [...before.unplaced];
-    let { heading, section, scan } = before;
+    let { heading, section, scan, heldAt } = before;
+    let block = from;
 
     const say = (sentence: string) => {
         for (const chunk of beatChunks(sentence)) {
@@ -110,27 +137,40 @@ const readBlocks = (
         else unplaced.push(index);
     };
 
-    const readProse = (text: string, sealed: boolean): string[] => {
-        const read = scanBlock(scan, text, { sealed, memo });
+    const readProse = (text: string, sealed: boolean, follows: Follows): string[] => {
+        const read = scanBlock(scan, text, { sealed, memo, follows });
         scan = read.state;
+        if (read.held && sealed) heldAt ??= block;
         return read.sentences;
     };
 
-    const sayProse = (text: string, sealed: boolean) => {
-        if (!script.more) readProse(text, sealed).forEach(say);
+    const sayProse = (text: string, sealed: boolean, follows: Follows) => {
+        if (!script.more && heldAt === undefined) readProse(text, sealed, follows).forEach(say);
+    };
+
+    const followsBlock = (at: number): Follows => () => {
+        for (let next = at + 1; next < children.length; next += 1) {
+            const node = children[next];
+            if (node.type === 'thematicBreak' || node.type === 'html' || node.type === 'definition') continue;
+            const final = complete || next < children.length - 1;
+            const after = markdown.slice(leafOf(node).position?.end.offset ?? markdown.length);
+            const sealed = final || (node.type === 'heading' ? after.includes('\n') : OPENING_ENDED.test(after));
+            return pointingOfBlock(node, sealed, final);
+        }
+        return complete ? 0 : null;
     };
 
     const taken = (sealed: boolean) => {
         if (sealed) scan = { ...scan, expects: false };
     };
 
-    const paragraph = (node: Paragraph, source: string, sealed: boolean) => {
+    const paragraph = (node: Paragraph, source: string, sealed: boolean, follows: Follows) => {
         const written = sourceOf(source, node);
         if (written.startsWith('$$')) return;
         const table = findTable(written);
         if (table) {
             for (const child of fromMarkdown(table.prose).children) {
-                if (child.type === 'paragraph') paragraph(child, table.prose, true);
+                if (child.type === 'paragraph') paragraph(child, table.prose, true, () => 0);
             }
             taken(sealed);
             show({ kind: 'table', title: section || table.header, markdown: table.markdown });
@@ -139,11 +179,11 @@ const readBlocks = (
         const typedTable = sealed ? -1 : written.search(/(?:^|\n)\s*\|/);
         if (typedTable >= 0) {
             for (const child of fromMarkdown(written.slice(0, typedTable)).children) {
-                if (child.type === 'paragraph') sayProse(plainText(child.children), false);
+                if (child.type === 'paragraph') sayProse(plainText(child.children), false, follows);
             }
             return;
         }
-        sayProse(plainText(node.children), sealed);
+        sayProse(plainText(node.children), sealed, follows);
         for (const image of imagesOf(node.children)) {
             show({ kind: 'image', title: image.alt || section, markdown: sourceOf(source, image) });
         }
@@ -163,39 +203,46 @@ const readBlocks = (
         show({ kind, title: section || node.meta || '', markdown: sourceOf(source, node) });
     };
 
-    const list = (node: List, sealed: boolean) => {
+    const list = (node: List, sealed: boolean, follows: Follows) => {
         const items = node.children.map(blockText);
         const long = items.length > SHORT_LIST_ITEMS
             || countWords(items.join(' ')) > SHORT_LIST_WORDS
             || node.children.some((item) => item.children.some((child) => child.type !== 'paragraph'));
         if (long) show({ kind: 'list', title: section, markdown: sourceOf(markdown, node) });
         if (scan.expects) taken(sealed);
-        else if (!long && sealed) for (const item of items) sayProse(item, true);
-    };
-
-    const block = (node: RootContent, last: boolean) => {
-        if (scan.expects) heading = '';
-        if (node.type === 'heading') {
-            section = showHidden(readProse(plainText(node.children), true).join(' ')).replaceAll('`', '');
-            heading = section;
-        } else if (node.type === 'paragraph') {
-            const after = markdown.slice(node.position?.end.offset ?? markdown.length);
-            paragraph(node, markdown, complete || !last || /\n[ \t]*\n/.test(after));
-        } else if (node.type === 'code') {
-            code(node, markdown, complete || !last);
-        } else if (node.type === 'list') {
-            list(node, complete || !last);
-        } else if (node.type === 'blockquote') {
-            const announced = scan.expects;
-            for (const [index, child] of node.children.entries()) {
-                if (announced) scan = { ...scan, expects: true };
-                block(child, last && index === node.children.length - 1);
+        else if (!long && sealed) {
+            for (const [index, item] of items.entries()) {
+                const next = items[index + 1];
+                sayProse(item, true, next === undefined ? follows : () => openingPointing(next, true));
             }
         }
     };
 
-    for (const [index, child] of children.entries()) block(child, index === endsAt);
-    return { ...script, unplaced, heading, section, scan };
+    const walk = (node: RootContent, last: boolean, follows: Follows) => {
+        if (scan.expects) heading = '';
+        if (node.type === 'heading') {
+            section = showHidden(readProse(plainText(node.children), true, follows).join(' ')).replaceAll('`', '');
+            heading = section;
+        } else if (node.type === 'paragraph') {
+            const after = markdown.slice(node.position?.end.offset ?? markdown.length);
+            paragraph(node, markdown, complete || !last || /\n[ \t]*\n/.test(after), follows);
+        } else if (node.type === 'code') {
+            code(node, markdown, complete || !last);
+        } else if (node.type === 'list') {
+            list(node, complete || !last, follows);
+        } else if (node.type === 'blockquote') {
+            const announced = scan.expects;
+            for (const [index, child] of node.children.entries()) {
+                if (announced) scan = { ...scan, expects: true };
+                const next = node.children[index + 1];
+                const final = complete || !last || index + 2 < node.children.length;
+                walk(child, last && !next, !next ? follows : () => pointingOfBlock(next, final, final));
+            }
+        }
+    };
+
+    for (block = from; block < to; block += 1) walk(children[block], block === children.length - 1, followsBlock(block));
+    return { ...script, unplaced, heading, section, scan, heldAt };
 };
 
 const scanSection = (title: string): string => showHidden(scanWhole(title).join(' ')).replaceAll('`', '');
@@ -213,11 +260,14 @@ export const createReplyReader = () => {
         const { children } = fromMarkdown(open);
         const last = children.length - 1;
         const read = { ...options, memo };
-        const reading = readBlocks(settled.reading, open, children.slice(0, last), last, read);
-        const lastAt = children[last]?.position?.start.offset ?? 0;
-        if (lastAt > 0) memo.clear();
-        settled = { ...settled, text: settled.text + open.slice(0, lastAt), reading };
-        const { lines, board, questions, more } = readBlocks(reading, open, children.slice(last), 0, read);
+        const end = Math.max(0, last);
+        const reading = readBlocks(settled.reading, open, children, [0, end], read);
+        const stable = reading.heldAt ?? end;
+        const stableAt = children[stable]?.position?.start.offset ?? 0;
+        const kept = stable === end ? reading : readBlocks(settled.reading, open, children, [0, stable], read);
+        if (stableAt > 0) memo.clear();
+        settled = { ...settled, text: settled.text + open.slice(0, stableAt), reading: kept };
+        const { lines, board, questions, more } = readBlocks(reading, open, children, [end, children.length], read);
         return { lines, board, questions, more };
     };
 };

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Message, Part } from '@/lib/opencode/model';
 import { useConfigStore } from '@/stores/useConfigStore';
-import { useMessageTTS } from '@/hooks/useMessageTTS';
+import { useAutomaticReading } from '@/hooks/useAutomaticReading';
 import { useAutoReadAloud } from '@/hooks/useAutoReadAloud';
 import { useWindowShown } from '@/hooks/useWindowShown';
 import { findLatestCompletedReply } from '@/lib/messages/latestReply';
@@ -34,10 +34,10 @@ export const useColumnAutoReadAloud = ({
         [sessionMessages],
     );
     const autoReadAloudEnabled = useConfigStore((state) => state.autoReadAloudEnabled);
-    const { play: playAutoReadAloud } = useMessageTTS(latestCompletedReply?.messageId);
     const mascotReadsReplies = useMascotVoiceOwner((state) => currentSessionId !== null && state.readsSession === currentSessionId);
     const characterShown = useMascotVoiceOwner((state) => currentSessionId !== null && state.characterSession === currentSessionId);
     const hiddenCharacter = !useWindowShown(characterShown);
+    const playAutoReadAloud = useAutomaticReading(latestCompletedReply?.messageId, hiddenCharacter);
     const sessionIsActive = sessionIsWorking
         || sessionStatusType === 'busy'
         || sessionStatusType === 'retry';

@@ -141,6 +141,7 @@ transcript appears or leaves (`components/chat/lib/scroll/DOCUMENTATION.md`).
 
 - Every finished answer present when a session opens belongs to the baseline. Opening a conversation never starts playback, and trimming back to an older answer does not read it for the first time.
 - A reply claimed in one window is not read by another.
+- `useAutomaticReading` plays for the chat column and stops that one reading when the window hides beside a mascot. A reading the user started under the same message goes on: the two are told apart by their reading token.
 
 ### Routing
 
