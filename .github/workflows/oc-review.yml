@@ -147,6 +147,7 @@ jobs:
               node scripts/run-isolated-tests.mjs scripts
               bun run --cwd packages/sdk test
               bun run --cwd packages/account-core test
+              bun run --cwd packages/mascots test
               bun run --cwd packages/vscode test
               bun run --cwd packages/electron test
               bun run --cwd packages/electron test:architecture

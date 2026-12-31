@@ -33,7 +33,7 @@ export const createMainWindowOpening = ({
       return activateMainWindow(initialUrl, localOrigin, bootOutcome, { apiBaseUrl, clientToken, requestHeaders });
     }
 
-    const localUiUrl = packagedPageUrl() ?? (state.localUiUrl || state.localOrigin || state.sidecarUrl);
+    const localUiUrl = packagedPageUrl() ?? (state.localOrigin || state.sidecarUrl);
     const openThisComputer = () => {
       const localAvailable = Boolean(state.sidecarUrl);
       const sshStartupFallbackHostId = state.bootOutcome?.sshStartupFallbackHostId;
