@@ -109,7 +109,7 @@ describe('createArchiveStore', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const store = createArchiveStore({ dataDir, fsPromises });
-    await expect(store.forget(['ses_1'])).resolves.toEqual({ failedIds: [] });
+    await expect(store.forget(['ses_1'])).resolves.toEqual({ failedIds: ['ses_1'] });
     expect(JSON.parse(readFile(dataDir))).toEqual({ ses_1: 1 });
   });
 

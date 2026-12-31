@@ -87,7 +87,8 @@ const withHub = async (machine, method, run) => {
     const url = `http://127.0.0.1:${server.address().port}`;
     const pairingLink = async () => {
       const { pairing: session } = await pairing.createPairingSession({ allowedClientKinds: ['hub'] });
-      return `openchamber://connect?${new URLSearchParams({ v: '3', i: session.id, s: session.secret, l: url })}`;
+      const payload = { v: 2, pairingId: session.id, secret: session.secret, serverId: MACHINE, candidates: [{ type: 'lan', url }] };
+      return `openchamber://connect?v=2&p=${Buffer.from(JSON.stringify(payload)).toString('base64url')}`;
     };
     const { node } = await host.add(method === 'pairing' ? { method, link: await pairingLink() } : { method, url, password: null });
     await run((verb, route, body) => callNodeJson(host.request, node.id, verb, route, body));
