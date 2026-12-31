@@ -530,11 +530,9 @@ describe('readings kept across a restart', () => {
   });
 });
 
-/** Failover as it runs: the login moves, its plugin activates the row and reports it. */
-const failoverMoves = async ({ runtime, openCode }, id) => {
+/** Failover as it runs: the server moves the selection and the login. */
+const failoverMoves = async ({ runtime }, id) => {
   await runtime.failover.switchTo(id);
-  for (const row of openCode.rows) row.active = row.id === id;
-  runtime.failover.confirm(id);
 };
 
 describe('next to limit failover', () => {
@@ -567,7 +565,8 @@ describe('next to limit failover', () => {
     // Its swap to b is refused for a login that is no longer a's; it reads again from c, which is fine.
     expect(await round).toMatchObject({ outcome: 'below' });
     expect(liveToken()).toBe(login('c').accessToken);
-    expect(openCode.client.credential.activate).not.toHaveBeenCalled();
+    // Failover selected c itself; the guard selected nothing.
+    expect(openCode.client.credential.activate.mock.calls.map(([input]) => input.credentialID)).toEqual(['crd_c']);
     expect(events).toEqual([]);
   });
 

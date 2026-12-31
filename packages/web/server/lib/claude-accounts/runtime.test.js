@@ -63,14 +63,13 @@ const createChild = () => {
 };
 
 /** OpenCode as the runtime sees it: Claude Agent rows plus a row of another provider that holds a secret. */
-const createOpenCode = ({ newRowsBecomeActive = true } = {}) => {
+const createOpenCode = () => {
   const rows = [
     { id: 'crd_a', label: 'Perso', active: true },
     { id: 'crd_b', label: 'Work', active: false },
   ];
-  let counter = 0;
-  /** Set `failConnects` to make the next calls of `connect.external` fail. */
-  const state = { failConnects: 0 };
+  /** Set `failCreates` to make the next calls of `credential.create` fail. */
+  const state = { failCreates: 0 };
   const client = {
     credential: {
       list: vi.fn(async () => [
@@ -80,22 +79,16 @@ const createOpenCode = ({ newRowsBecomeActive = true } = {}) => {
       activate: vi.fn(async ({ credentialID }) => {
         for (const row of rows) row.active = row.id === credentialID;
       }),
+      create: vi.fn(async ({ id, label, activate }) => {
+        if (state.failCreates > 0) {
+          state.failCreates -= 1;
+          throw new Error('503 from OpenCode');
+        }
+        rows.push({ id, label, active: activate !== false || rows.length === 0 });
+      }),
       remove: vi.fn(async ({ credentialID }) => {
         rows.splice(rows.findIndex((row) => row.id === credentialID), 1);
       }),
-    },
-    integration: {
-      connect: {
-        external: vi.fn(async ({ label }) => {
-          if (state.failConnects > 0) {
-            state.failConnects -= 1;
-            throw new Error('503 from OpenCode');
-          }
-          counter += 1;
-          if (newRowsBecomeActive) for (const row of rows) row.active = false;
-          rows.push({ id: `crd_new${counter}`, label, active: newRowsBecomeActive });
-        }),
-      },
     },
   };
   return { rows, client, state };
@@ -114,7 +107,6 @@ const createHarness = ({ enterprise = false, managed = true, openCode = createOp
     isManagedOpenCode: () => managed,
     getLaunchEnv: () => ({}),
     getOpenCodeClient: () => openCode.client,
-    getDefaultDirectory: () => '/work',
     isEnterpriseMode: () => enterprise,
     logger,
     cli,
@@ -155,13 +147,18 @@ describe('adding an account', () => {
     await finishSignIn(harness, { blob: login('n', 9_000), oauthAccount: account('n') });
     await vi.waitFor(() => expect(runtime.getLogin(loginId).state).toBe('done'));
 
-    // The row is named after the account that signed in.
-    expect(openCode.client.integration.connect.external).toHaveBeenCalledWith({ integrationID: 'claude-agent', methodID: 'claude-login', label: 'n@example.com' }, expect.anything());
+    // The row is named after the account that signed in, and adding it does not select it.
+    expect(openCode.client.credential.create).toHaveBeenCalledWith({
+      id: expect.any(String),
+      integrationID: 'claude-agent',
+      label: 'n@example.com',
+      value: { type: 'external', methodID: 'claude-login' },
+      activate: false,
+    }, expect.anything());
     const created = openCode.rows.find((row) => row.label === 'n@example.com');
     expect(runtime.getLogin(loginId)).toMatchObject({ state: 'done', credentialId: created.id });
     expect(store.readLogin(created.id).claudeAiOauth).toEqual(login('n', 9_000));
-    // OpenCode made the new row active; adding must not switch, so the previous row is active again.
-    expect(openCode.client.credential.activate).toHaveBeenCalledWith({ credentialID: 'crd_a' }, expect.anything());
+    expect(openCode.client.credential.activate).not.toHaveBeenCalled();
     expect(openCode.rows.find((row) => row.active).id).toBe('crd_a');
     // The live login never moved.
     expect(readLiveToken()).toBe(login('a', 1_000).accessToken);
@@ -170,14 +167,14 @@ describe('adding an account', () => {
   });
 
   it('uses the label the user typed', async () => {
-    const harness = createHarness({ openCode: createOpenCode({ newRowsBecomeActive: false }) });
+    const harness = createHarness();
     seedSaved(harness.store, 'crd_a', 'a', 1_000);
     writeLive(configDir, login('a', 1_000), account('a'));
     const { loginId } = await harness.runtime.startLogin({ label: 'Side project' });
     await finishSignIn(harness, { blob: login('n', 9_000), oauthAccount: account('n') });
     await vi.waitFor(() => expect(harness.runtime.getLogin(loginId).state).toBe('done'));
 
-    expect(harness.openCode.client.integration.connect.external).toHaveBeenCalledWith(expect.objectContaining({ label: 'Side project' }), expect.anything());
+    expect(harness.openCode.client.credential.create).toHaveBeenCalledWith(expect.objectContaining({ label: 'Side project' }), expect.anything());
     expect(harness.openCode.client.credential.activate).not.toHaveBeenCalled();
   });
 
@@ -190,7 +187,7 @@ describe('adding an account', () => {
     await vi.waitFor(() => expect(harness.runtime.getLogin(loginId).state).toBe('failed'));
 
     expect(harness.runtime.getLogin(loginId).error).toMatchObject({ code: 'duplicate-account', label: 'Perso', message: 'Same account as Perso.' });
-    expect(harness.openCode.client.integration.connect.external).not.toHaveBeenCalled();
+    expect(harness.openCode.client.credential.create).not.toHaveBeenCalled();
     expect(harness.store.readLogin('crd_a').claudeAiOauth.expiresAt).toBe(1_000);
     expect(tmpFolders()).toEqual([]);
   });
@@ -217,7 +214,7 @@ describe('adding an account', () => {
     await vi.waitFor(() => expect(harness.runtime.getLogin(loginId).state).toBe('done'));
 
     expect(harness.store.readLogin('crd_b').claudeAiOauth).toEqual(login('w', 7_000));
-    expect(harness.openCode.client.integration.connect.external).not.toHaveBeenCalled();
+    expect(harness.openCode.client.credential.create).not.toHaveBeenCalled();
     expect(harness.runtime.getLogin(loginId).credentialId).toBe('crd_b');
   });
 
@@ -388,7 +385,7 @@ describe('state', () => {
     expect(await runtime.getState()).toMatchObject({ available: false, reason: 'external-opencode', canAdd: false });
     expect(await runtime.isClaudeRow('crd_a')).toBe(false);
     await expect(runtime.startLogin({})).rejects.toMatchObject({ code: 'unavailable' });
-    await expect(runtime.switchTo('crd_a')).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(runtime.switchForUser('crd_a')).rejects.toMatchObject({ code: 'unavailable' });
   });
 });
 
@@ -405,7 +402,7 @@ describe('startup', () => {
     expect(readLiveToken()).toBe(before);
     expect(store.readLogin('crd_b').claudeAiOauth.expiresAt).toBe(6_000);
     expect(openCode.client.credential.activate).not.toHaveBeenCalled();
-    expect(openCode.client.integration.connect.external).not.toHaveBeenCalled();
+    expect(openCode.client.credential.create).not.toHaveBeenCalled();
   });
 });
 
@@ -422,7 +419,7 @@ describe('enterprise mode', () => {
     expect(harness.spawn).not.toHaveBeenCalled();
     expect((await harness.runtime.getState()).canAdd).toBe(false);
 
-    await harness.runtime.switchTo('crd_b');
+    await harness.runtime.switchForUser('crd_b');
     expect(readLiveToken()).toBe(login('b', 5_000).accessToken);
   });
 
@@ -431,7 +428,7 @@ describe('enterprise mode', () => {
     writeLive(configDir, login('c', 9_000), account('c'));
 
     await expect(harness.runtime.saveLiveAsNewAccount()).rejects.toMatchObject({ code: 'enterprise_mode', status: 403 });
-    expect(harness.openCode.client.integration.connect.external).not.toHaveBeenCalled();
+    expect(harness.openCode.client.credential.create).not.toHaveBeenCalled();
   });
 });
 
@@ -443,7 +440,7 @@ describe('macOS', () => {
 
     expect(await harness.runtime.getState()).toMatchObject({ available: false, reason: 'unsupported-platform', canAdd: false });
     expect(await harness.runtime.isClaudeRow('crd_b')).toBe(false);
-    await expect(harness.runtime.switchTo('crd_b')).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(harness.runtime.switchForUser('crd_b')).rejects.toMatchObject({ code: 'unavailable' });
     await expect(harness.runtime.startLogin({})).rejects.toMatchObject({ code: 'unavailable' });
     expect(harness.runtime.failover.isAvailable()).toBe(false);
     expect(readLiveToken()).toBe(login('a', 1_000).accessToken);
@@ -457,7 +454,7 @@ describe('a live login nobody saved', () => {
     seedSaved(harness.store, 'crd_b', 'b', 5_000);
     writeLive(configDir, login('c', 9_000), account('c'));
 
-    await expect(harness.runtime.switchTo('crd_b')).rejects.toMatchObject({ code: 'live-login-unsaved', status: 409 });
+    await expect(harness.runtime.switchForUser('crd_b')).rejects.toMatchObject({ code: 'live-login-unsaved', status: 409 });
     expect(readLiveToken()).toBe(login('c', 9_000).accessToken);
 
     await harness.runtime.replaceLive('crd_b');
@@ -474,14 +471,14 @@ describe('a live login nobody saved', () => {
     const { credentialId } = await harness.runtime.saveLiveAsNewAccount();
 
     expect(harness.spawn).not.toHaveBeenCalled();
-    expect(harness.openCode.client.integration.connect.external).toHaveBeenCalledWith(expect.objectContaining({ label: 'c@example.com' }), expect.anything());
+    expect(harness.openCode.client.credential.create).toHaveBeenCalledWith(expect.objectContaining({ label: 'c@example.com', activate: false }), expect.anything());
     expect(harness.store.readLogin(credentialId).claudeAiOauth).toEqual(login('c', 9_000));
     expect(harness.openCode.rows.find((row) => row.active).id).toBe('crd_a');
     const state = await harness.runtime.getState();
     expect(state).toMatchObject({ liveCredentialId: credentialId });
     expect(state.warnings.find((warning) => warning.code === 'live-unknown')).toBeUndefined();
     // And Use now works in both directions.
-    await harness.runtime.switchTo('crd_a');
+    await harness.runtime.switchForUser('crd_a');
     expect(readLiveToken()).toBe(login('a', 1_000).accessToken);
   });
 
@@ -496,15 +493,15 @@ describe('a live login nobody saved', () => {
 
     fs.rmSync(path.join(configDir, '.credentials.json'));
     await expect(harness.runtime.saveLiveAsNewAccount()).rejects.toMatchObject({ code: 'no-live-login' });
-    expect(harness.openCode.client.integration.connect.external).not.toHaveBeenCalled();
+    expect(harness.openCode.client.credential.create).not.toHaveBeenCalled();
   });
 
   it('leaves no row behind when saving fails after the row was created', async () => {
     const harness = createHarness();
     writeLive(configDir, login('c', 9_000), account('c'));
     // The account turns out to be held by a row between the check and the save.
-    const original = harness.openCode.client.integration.connect.external.getMockImplementation();
-    harness.openCode.client.integration.connect.external.mockImplementation(async (input) => {
+    const original = harness.openCode.client.credential.create.getMockImplementation();
+    harness.openCode.client.credential.create.mockImplementation(async (input) => {
       await original(input);
       seedSaved(harness.store, 'crd_a', 'c', 1_000);
     });
@@ -538,7 +535,7 @@ describe('a captured login whose row could not be created', () => {
 
   it('is kept in a user-only file and created again on retry, without a new sign-in', async () => {
     const harness = createHarness();
-    harness.openCode.state.failConnects = 1;
+    harness.openCode.state.failCreates = 1;
 
     const { loginId } = await harness.runtime.startLogin({});
     await finishSignIn(harness, { blob: login('n', 9_000), oauthAccount: account('n') });
@@ -694,8 +691,9 @@ describe('a sign-in that makes its login live (the live test: Claude Code said i
   });
 
   describe('adding an account', () => {
-    it('makes the first one live and OpenCode\'s active row when no login is live and no active row has a saved login (a fresh setup)', async () => {
+    it('makes the first account ever added live: OpenCode selects it', async () => {
       const harness = createHarness();
+      harness.openCode.rows.splice(0);
 
       const loginId = await signIn(harness);
 
@@ -704,6 +702,15 @@ describe('a sign-in that makes its login live (the live test: Claude Code said i
       expect(globalConfig().oauthAccount).toEqual(account('n'));
       expect(harness.openCode.rows.find((row) => row.active).id).toBe(created);
       expect((await harness.runtime.getState()).liveCredentialId).toBe(created);
+    });
+
+    it('selects nothing and signs nothing in when a row exists already, even one nobody signed in on', async () => {
+      const harness = createHarness();
+
+      await signIn(harness);
+
+      expect(hasLiveLogin()).toBe(false);
+      expect(harness.openCode.rows.find((row) => row.active).id).toBe('crd_a');
     });
 
     it('stays inactive when the active row already has a saved login', async () => {
@@ -737,15 +744,6 @@ describe('a sign-in that makes its login live (the live test: Claude Code said i
       expect(harness.openCode.rows.find((row) => row.active).id).toBe('crd_a');
     });
 
-    it('still finishes when OpenCode does not take the row, and says so', async () => {
-      const harness = createHarness({ openCode: createOpenCode({ newRowsBecomeActive: false }) });
-      harness.openCode.client.credential.activate.mockRejectedValue(new Error('503'));
-
-      const loginId = await signIn(harness);
-
-      expect(harness.runtime.getLogin(loginId).state).toBe('done');
-      expect(harness.logger.warn).toHaveBeenCalledWith(expect.stringContaining('activate-failed'));
-    });
   });
 });
 
@@ -757,9 +755,8 @@ describe('the active row right after a switch (the live test: a warning that wen
     writeLive(configDir, login('a', 1_000), account('a'));
     expect(await harness.runtime.getState()).toMatchObject({ activeCredentialId: 'crd_a', liveCredentialId: 'crd_a' });
 
-    // Use on b: the login moves, then OpenCode makes the row active. The page asks for the state at once.
-    await harness.runtime.switchTo('crd_b');
-    await harness.openCode.client.credential.activate({ credentialID: 'crd_b' });
+    // The page asks for the state at once after Use.
+    await harness.runtime.switchForUser('crd_b');
     const state = await harness.runtime.getState();
 
     expect(state).toMatchObject({ activeCredentialId: 'crd_b', liveCredentialId: 'crd_b' });

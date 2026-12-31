@@ -21,9 +21,10 @@ This module attaches a saved login to a row id.
 | `usage-guard.ts` | The usage guard's decisions: what is over a threshold, who is eligible, when to read again, when to stay still. Pure; reading usage, switching, announcing and keeping readings are injected. |
 | `usage-scheduler.ts` | When the guard looks: once as a Claude Agent session goes idle → busy, then every 60 s while one stays busy (a round that has nothing to read does nothing), and not at all otherwise. |
 | `exhaustion.ts` | What the guard and limit failover tell each other: which accounts are out until when, and which one was just switched to. |
-| `account-switch.ts` | One account change (the login, then OpenCode's active row), the journal between the two writes, and how they are made to agree again. |
+| `account-switch.ts` | The only account switch: OpenCode's selected row, then the login (*The invariant*). |
+| `mismatch-notice.ts` | Warns when the selected row and the live login are not the same account. |
 | `runtime.ts` | The state the page reads, sign-in flows, adopting or saving the live login, and the interface limit failover uses. |
-| `routes.ts` | `/api/openchamber/claude-accounts/*`, plus the handlers in front of OpenCode's `POST /api/credential/:id/activate` (moves the login, then activates the row itself) and `DELETE /api/credential/:id` (drops the saved login). Registered before the generic OpenCode proxy (`../opencode/feature-routes-runtime.js`). |
+| `routes.ts` | `/api/openchamber/claude-accounts/*`, plus the handlers in front of OpenCode's `POST /api/credential/:id/activate` (selects the row itself, then moves the login) and `DELETE /api/credential/:id` (drops the saved login). Registered before the generic OpenCode proxy (`../opencode/feature-routes-runtime.js`). |
 | `errors.ts` | The redactor and the error type routes answer with. |
 
 Neighbours: `../limit-failover` calls `runtime.failover` before it answers the
@@ -43,15 +44,94 @@ side's Claude login (also `external-opencode`), and macOS
 mode adding an account, signing in again, adopting and saving the live login
 answer 403 `enterprise_mode`; Use and limit failover stay allowed.
 
+## The invariant
+
+A Claude account is two writes: the row OpenCode has **selected** and the **live
+login**, which is what Claude runs and bills on. Three rules hold:
+
+1. A success is reported only for an account the row was confirmed on and the
+   login was then written for.
+2. Only an explicit switch (Use, Replace, an extension's switch) or a configured
+   failover (limit failover, the usage guard) moves the login to another
+   account. The first account ever added goes live where no login is. Adding,
+   signing in again, saving, reading, restarting and recovering from a failure
+   never do.
+3. Once everything has settled the row and the login agree, or the user is told,
+   and told again whenever a Claude Agent session starts working.
+
+There is one writer, `account-switch.ts`, inside one queue. It selects the row,
+confirms it by reading it, and only then writes the login. So an answer that is
+late, lost or missing can move the row but never the login. Nothing is stored
+about a switch in progress: there is no journal, no recovery and nothing to
+resume after a restart. When a write cannot be completed, the previous row is
+selected again, once; if that fails too, the two disagree and the user is told.
+
+### States at rest
+
+| Selected row | Live login | What it means | What the app does |
+| --- | --- | --- | --- |
+| A | A's | Agree | Nothing. |
+| any | none | Claude is signed in nowhere, so nothing is billed | Nothing. Use signs in. |
+| none (no rows) | any | Nothing is selected to differ from | Nothing. |
+| A, no saved login | not saved | A names no account | The page warns that the login is unknown. |
+| A, saved | B's | Disagree | Warning naming both (`mismatch-notice.ts`); Use on A or on B. |
+| A, saved | not saved | Disagree | Warning; Use on A offers to save or replace the login. |
+| A, no saved login | B's | Disagree | Warning naming both. |
+
+The warning is the `openchamber:claude-account-mismatch` event, a toast in the
+app, and the `active-mismatch` or `live-unknown` line on the Claude Agent page.
+The server looks after every switch attempt, when OpenCode says its selection
+moved (`credential.switched`, which is how a late answer shows), and when a
+Claude Agent session goes from idle to busy. It repairs nothing by itself. A
+`switch.json` an unreleased build left behind is ignored.
+
+### A switch from A to B, step by step
+
+"(B, A)" is row B with A's login. Every step runs in the account queue.
+
+| Step | Refused or failed | Reply lost (it was done) | Hangs, or answers late | OpenChamber restarts here | OpenCode restarts here |
+| --- | --- | --- | --- | --- | --- |
+| 1. Check the saved login and the live one | Nothing written | — | Past the deadline: nothing written | (A, A) | No effect |
+| 2. Read the selected row | Nothing written | — | Deadline, nothing written | (A, A) | As refused |
+| 3. Select B | Row read: not B, so refused, (A, A) | Row read: B, so it goes on | Deadline, row read: not B, refused (A, A). If it lands later: (B, A), warned on `credential.switched` | (A, A) or (B, A), warned when Claude next works | As refused or lost |
+| 4. Write the login (Claude's lock, `oauthAccount`, token) | Select A again: (A, A). If that fails: (B, A), warned | — | Lock held: as refused | Between the two files the token still says A: (B, A), warned | Not involved |
+| 5. Select A again (only after 4 failed) | (B, A), warned | (A, A) | (B, A) until it lands, warned | (A, A) or (B, A), warned | (A, A) or (B, A), warned |
+| 6. Read the row once more | Read fails: success, step 3 confirmed it. Another row: failure, (X, B), warned | — | As failed | (B, B) | (B, B) |
+| After: a request given up on earlier lands | (X, B), warned on `credential.switched` | | | | |
+
+A second operation at any step waits for the queue, then starts from what it
+reads: it never acts on a row or login read before the queue. Failover's 5
+seconds include that wait, so it may answer `none` without writing. Outside the
+queue only the saved logins change (Remove, saving a sign-in, the live → store
+sync), never the row or the login; Remove during a switch ends in a refused
+switch or in a warned disagreement.
+
+### Who is acting
+
+| Operation | Writes | When it cannot finish |
+| --- | --- | --- |
+| Use, Replace, an extension's switch | Row, then login | The request fails. A client that leaves before the login is written gets both back; after it, both stay on B. |
+| Limit failover | The same, only while the selected row is still the account that hit the limit and the login is that one or none | `none`, and no announcement. Another row selected by now: `retry` without a write. |
+| Usage guard | The same, only while the login is the one whose usage it read | Waits and tries again. |
+| Add account, save the live login | A new row with `activate: false`, so the selection stays | No row: the sign-in can be retried with the same id. A row that arrives late has no login and is not selected. |
+| The first account ever | OpenCode selects it; the login goes live only if none is, or it is that account's | Warned. |
+| Sign in again | The saved login of its row. The live login only when that row is selected and no other account's is live | Warned. |
+| Remove | OpenCode's row (it picks another when the selected one goes), then the saved login | The login stays; warned. |
+| Restart of OpenChamber | Nothing | Warned when Claude next works. |
+
+`account-model.test.js` runs these operations alone, in pairs and in random
+sequences against a fake OpenCode whose every call can be refused, lost, hung or
+late, and checks the three rules. After changing how an account is switched, run
+it with `CLAUDE_ACCOUNT_MODEL=full`.
+
 ## Invariants
 
 - One shared Claude config folder. `CLAUDE_CONFIG_DIR` is read from the managed
   OpenCode's environment, else `~/.claude`; nothing is linked or moved. Only
   `claudeAiOauth` of `.credentials.json` and `oauthAccount` of `.claude.json`
   change, and every other key of both files stays.
-- A switch is `switchTo(rowId)`. Nothing swaps at startup, on a list read, or
-  when an account is added. A pending switch does not exist, so none outlives
-  OpenChamber.
+- Nothing swaps at startup, on a list read, or when a row is added to others. A
+  pending switch does not exist, so none outlives OpenChamber.
 - Which saved account the live login belongs to is decided by its token first:
   the fingerprint (a hash of the refresh token) is compared with the one
   recorded for each saved account and for the token OpenChamber last wrote.
@@ -81,12 +161,11 @@ answer 403 `enterprise_mode`; Use and limit failover stay allowed.
   `live-write-failed`) when the rename keeps failing. It is never copied over
   in place. The write always moves the mtime, because Claude Code notices a new
   login only through it.
-- A swap started by failover has one budget (about 2.5 seconds) for every lock
-  wait together, the sync before it included. Past it nothing is written and
+- A switch started by failover has one budget (5 seconds) for the queue, the
+  sync, OpenCode and every lock wait together. Past it no login is written and
   the answer is `none`.
 - The usage guard (off by default) never switches on its own authority: it uses
-  the same swap as Use, behind the same queue, lock and unsaved-live refusal, and
-  then makes OpenCode's row active (the login goes back when OpenCode refuses).
+  the same switch as Use, behind the same queue, lock and unsaved-live refusal.
   It passes `onlyIfLiveCredentialId`, so a switch another caller made in between
   is not undone; the swap is refused inside the queue and the guard looks again.
 - The guard reads usage itself, with an access token, and never refreshes one
@@ -151,47 +230,29 @@ answer 403 `enterprise_mode`; Use and limit failover stay allowed.
   exited, and a leftover from a crash is swept at the next start. The process is
   stopped when the server exits. The live folder is never touched by a capture.
 - One sign-in runs at a time, decided before the first await of a start.
-- Adding an account never switches. If OpenCode makes the new row active, the
-  previously active row is activated again.
+- Adding an account never switches: the row is created with `activate: false`,
+  which the pinned OpenCode and the oldest supported one both honour. Should one
+  select it anyway, the previous row is selected again and the new login stays
+  out of the live files.
 - A captured login whose row could not be created stays in a user-only file and
   the sign-in reports it as retryable; creating the row again needs no second
   sign-in. A row whose login could not be stored is removed again.
 - "Use" on a Claude row is answered by this server, not proxied, so a client that
-  goes away cannot cut the activation off with its outcome unknown. The route
-  watches for that close before its first await, because a close during an await
-  is not replayed. "Replace anyway" is one request too (`replace-live`): it backs
-  the unsaved login up, swaps and activates. An older app's second activation of
-  the same row changes nothing.
+  goes away cannot cut the switch off unobserved. The route watches for that close
+  before its first await, because a close during an await is not replayed.
+  "Replace anyway" is one request too (`replace-live`): it backs the unsaved
+  login up and switches. An older app's second activation of the same row changes
+  nothing.
 - Every write of the login or of OpenCode's active row runs in one queue
   (`../shared/account-queue.ts`), shared with limit failover and extensions: Use,
   Replace, the usage guard, a new sign-in or saved login, and failover. Every
   call to OpenCode in it has a deadline, and a request whose client has left is
   not queued.
-- A switch is written to `claude-accounts/switch.json` before the login moves:
-  the target, the login and row that were there, and the backup of a replaced
-  unsaved login. It is removed once OpenCode has the target active. Otherwise it
-  is settled: the server reads the row OpenCode really has active and moves the
-  login to it, only between the two logins the switch knew, so a terminal sign-in
-  made since is left alone. This covers a refused activation, a lost reply, a
-  timeout, a server that stopped half way, and a failover plugin that never
-  reported. A lost reply for a switch OpenCode did take is a success.
-- When the active row cannot be read, the login stays on the account being
-  switched to, which is the one asked for, the request answers
-  `switch-unconfirmed`, the state carries that warning, and the switch is settled
-  on the next successful read (the page, a session event, or the next start). An
-  activation given up on can still land, so a switch stays open for 35 seconds.
-- A client that goes away during "Use" leaves both as they were. Before the write
-  (also while waiting for Claude's lock) nothing is written. After the write the
-  login is swapped back and nothing is activated. While OpenCode is taking the
-  account, both the login and the previously active row are put back. When
-  OpenCode does not take the old row back, both end on the new account, so the
-  row and the login agree.
 - A client that goes away while "replace the live login" waits for the lock leaves
   the unsaved login in place.
-- Not covered: removing the active row lets OpenCode pick another one while the
-  removed account's login stays live (the page then reports an unknown login),
-  and a writer that bypasses this server, such as OpenCode's own CLI, moves the
-  row alone (the page reports the mismatch).
+- Not covered: a writer that bypasses this server, such as OpenCode's own CLI,
+  moves the row alone (warned, not repaired), and a Claude session started
+  outside OpenChamber starts no look.
 
 ## Decisions
 
@@ -476,9 +537,9 @@ a sign-in is saved, the login is written live through the same swap as Use (lock
 
 - Signing in again on the row OpenCode has active: when no login is live, or the
   live one is that same account's (an older token of it, which the swap renews).
-- Adding an account: only when no login is live and no active row has a saved
-  login (a fresh setup). The new row then becomes OpenCode's active row too. Every
-  other new account stays inactive, as before.
+- Adding the first account ever: OpenCode selects it, and the login goes live
+  when none is. Every other new account stays unselected and its login stays out
+  of the live files, also in a setup whose selected row has no saved login.
 
 A live login that belongs to another saved account, that nobody saved, or whose
 owner is uncertain is never replaced, and no backup is made: the swap is asked to
@@ -520,27 +581,45 @@ are scoped to a directory and start every MCP server configured for it
 (`opencode-v2`, *Every directory-scoped read starts a location*). The row ids
 and the active flag are in the credential list, so the interception, the page and
 the duplicate check read it. Creating a row has no global route: it uses
-`integration.connect.external` in the default directory, and compares the
-credential list before and after to learn the new id.
+global `credential.create` too, with an id chosen here, so a row whose reply
+was lost is found again in the list. No directory is resolved, so a stalled
+filesystem cannot hold the account queue.
 
 ### Why "Use" is intercepted at the proxy
 
 The UI's Use button calls `credential.activate`, which reaches OpenCode through
-the generic proxy. A route before the proxy answers it for Claude rows: it moves
-the login, activates the row itself and settles the two if that does not end
-cleanly. A row without a saved login answers 409 `claude-login-missing` and
-nothing is forwarded. Remove drops the saved login only after OpenCode answered
-2xx; the live login stays.
+the generic proxy. A route before the proxy answers it for Claude rows: it
+selects the row itself, then moves the login (*The invariant*). A row without a
+saved login answers 409 `claude-login-missing` and nothing is forwarded. Remove
+drops the saved login only after OpenCode answered 2xx; the live login stays.
+
+### Why the row first, and no journal
+
+Writing the login first meant that every refused, late or lost answer from
+OpenCode left the login on an account nobody had confirmed, to be undone by a
+journal, a settle step and a lease on the failover plugin. Each of those had its
+own late answer: a failover slower than its lease was announced for B after the
+login had been put back to A. With the row first, a late answer can only move the
+row, which OpenCode reports and the user is told. The login is written by one
+call, after the confirmation, and is never rolled back. The cost is that a switch
+needs OpenCode to answer: a login is not moved while it does not.
+
+For the same reason the server does the whole failover switch before it answers
+the plugin, which only retries. There is no write left for a plugin to make late.
+
+### Why nothing repairs a mismatch
+
+A repair has to choose between moving the login and moving the selection, and
+either can be the thing the user did not choose. A terminal sign-in, a removed
+row and a late answer look alike from here. The user is told which account runs,
+and picks.
 
 ### Why failover gets a time budget
 
-The plugin gives the server 10 seconds. A swap can wait on Claude Code's lock
-(5 seconds per lock in the plain path) and the plugin then gives up while the
-server still writes; the activation fails and nothing undoes the swap. One
-deadline of about 2.5 seconds covers the sync and both refresh locks and the
-config lock, so the server answers `none` early and writes nothing. A switch
-whose plugin never reported is settled to OpenCode's active row when its hold on
-the queue ends.
+The plugin gives the server 10 seconds. A switch can wait for the account queue,
+OpenCode and Claude Code's lock (5 seconds per lock in the plain path). One
+deadline of 5 seconds covers all of them, so the server answers `none` while the
+plugin still listens.
 
 ### Why macOS is unavailable
 
@@ -559,6 +638,9 @@ the swap retries the rename for a few hundred milliseconds and then fails with
 unchanged.
 
 ## Unverified in a live runtime
+
+That OpenCode honours `activate: false` and publishes `credential.switched` was
+read in the 2.2.4 and 2.6.7 sources, and the model test fakes both.
 
 Written against the Claude Code 2.1.318 binary's strings and OpenCode's
 documented routes, and covered by tests with temporary folders and mocked

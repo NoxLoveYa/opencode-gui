@@ -571,36 +571,6 @@ describe('switching only from the account the caller saw', () => {
   });
 });
 
-describe('swapping back only while the live token is the one that was written', () => {
-  it('does nothing once the live token is another one', async () => {
-    const { store, swapper } = createHarness();
-    seedSaved(store, 'crd_a', 'a', 1_000);
-    seedSaved(store, 'crd_b', 'b', 5_000);
-    seedLive(login('a', 1_000), account('a'));
-    const written = (await swapper.switchTo('crd_b')).writtenFingerprint;
-    // The user signs in with another account in a terminal.
-    seedLive(login('d', 9_500), account('d'));
-
-    const result = await swapper.switchTo('crd_a', { onlyIfLiveFingerprint: written });
-
-    expect(result.skipped).toBe(true);
-    expect(liveToken()).toBe(login('d', 9_500).accessToken);
-  });
-
-  it('swaps back while the token is still the one written', async () => {
-    const { store, swapper } = createHarness();
-    seedSaved(store, 'crd_a', 'a', 1_000);
-    seedSaved(store, 'crd_b', 'b', 5_000);
-    seedLive(login('a', 1_000), account('a'));
-    const written = (await swapper.switchTo('crd_b')).writtenFingerprint;
-
-    const result = await swapper.switchTo('crd_a', { onlyIfLiveFingerprint: written });
-
-    expect(result.skipped).toBe(false);
-    expect(liveToken()).toBe(login('a', 1_000).accessToken);
-  });
-});
-
 describe('peekLiveAccess', () => {
   it('hands the runtime the live access token and who it belongs to, from the folder the swaps write to', async () => {
     const { store, swapper } = createHarness();

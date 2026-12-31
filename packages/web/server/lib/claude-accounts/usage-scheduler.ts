@@ -43,6 +43,7 @@ export type UsagePayload = z.infer<typeof payloadSchema>;
 
 export interface UsageSchedulerOptions {
   tick: () => Promise<{ polling: boolean; nextPollMs?: number | undefined }>;
+  onSessionStart?: () => void;
   setTimer?: (callback: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimer?: (timer: ReturnType<typeof setTimeout>) => void;
   now?: () => number;
@@ -51,12 +52,13 @@ export interface UsageSchedulerOptions {
 }
 
 export interface UsageEventHub {
-  subscribeEvent: (listener: (event: { translated?: () => UsagePayload[] } | undefined) => void) => () => void;
+  subscribeEvent: (listener: (event: { translated?: () => UsagePayload[]; payload?: unknown } | undefined) => void) => () => void;
   subscribeStatus?: ((listener: (status: { type?: string } | undefined) => void) => () => void) | undefined;
 }
 
 export const createUsageScheduler = ({
   tick,
+  onSessionStart = () => {},
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   now = Date.now,
@@ -128,6 +130,7 @@ export const createUsageScheduler = ({
     const known = busy.has(sessionId);
     busy.set(sessionId, now());
     if (known || !usesClaude(sessionId)) return;
+    onSessionStart();
     stopTimer();
     void round();
   };

@@ -53,15 +53,6 @@ const loginSchema = z.object({
   oauthAccount: objectSchema.nullable(),
 });
 
-const pendingSwitchSchema = z.object({
-  target: credentialIdSchema,
-  from: credentialIdSchema.nullable(),
-  previousRow: z.string().nullable(),
-  backup: z.string().regex(/^\d+-[a-z0-9]+\.json$/).nullable(),
-  at: z.number(),
-});
-export type PendingSwitch = z.infer<typeof pendingSwitchSchema>;
-
 export type AccountIndex = z.infer<typeof indexSchema>;
 export type SavedAccount = AccountIndex['accounts'][string];
 export interface StoredLogin {
@@ -130,13 +121,12 @@ export const createClaudeAccountStore = ({ dataDir, platform = process.platform,
   const loginsDir = path.join(accountsDir, 'logins');
   const backupsDir = path.join(accountsDir, 'backups');
   const pendingDir = path.join(accountsDir, 'pending');
-  const switchPath = path.join(accountsDir, 'switch.json');
   const idPath = (directory: string, id: string): string => {
     if (!isValidCredentialId(id)) throw new ClaudeAccountError('invalid-credential-id', 'Invalid account id.', { status: 400 });
     return path.join(directory, `${id}.json`);
   };
 
-  const writePrivateJson = (file: string, value: AccountIndex | StoredLogin | PendingSwitch): void => {
+  const writePrivateJson = (file: string, value: AccountIndex | StoredLogin): void => {
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     if (platform !== 'win32' && !fs.existsSync(file)) fs.writeFileSync(file, '', { mode: 0o600 });
     writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
@@ -157,8 +147,13 @@ export const createClaudeAccountStore = ({ dataDir, platform = process.platform,
     const index = readIndex();
     readLogin(credentialId);
     writePrivateJson(idPath(loginsDir, credentialId), { claudeAiOauth, oauthAccount: oauthAccount ?? null });
-    if (index.accounts[credentialId] && index.accounts[credentialId].identity.accountUuid !== identity.accountUuid) {
+    const previous = index.accounts[credentialId];
+    if (previous && !sameAccount(previous.identity, identity)) {
       delete index.usage[credentialId];
+      if (index.liveCredentialId === credentialId) {
+        index.liveCredentialId = null;
+        index.liveFingerprint = null;
+      }
     }
     const savedAt = now();
     const refreshTokenExpiresAt = z.number().finite().safeParse(claudeAiOauth.refreshTokenExpiresAt).data ?? savedAt + REFRESH_TOKEN_LIFETIME_MS;
@@ -214,18 +209,6 @@ export const createClaudeAccountStore = ({ dataDir, platform = process.platform,
     return name;
   };
 
-  const readBackup = (name: string): StoredLogin | null => readJsonFile(path.join(backupsDir, path.basename(name)), loginSchema);
-
-  const readSwitch = (): PendingSwitch | null => {
-    try {
-      return readJsonFile(switchPath, pendingSwitchSchema);
-    } catch {
-      return null;
-    }
-  };
-  const writeSwitch = (pending: PendingSwitch): void => writePrivateJson(switchPath, pending);
-  const clearSwitch = (): void => fs.rmSync(switchPath, { force: true });
-
   const writePending = (loginId: string, captured: StoredLogin): void => writePrivateJson(idPath(pendingDir, loginId), {
     claudeAiOauth: captured.claudeAiOauth,
     oauthAccount: captured.oauthAccount ?? null,
@@ -265,10 +248,6 @@ export const createClaudeAccountStore = ({ dataDir, platform = process.platform,
     findMatch,
     findByFingerprint,
     backupLogin,
-    readBackup,
-    readSwitch,
-    writeSwitch,
-    clearSwitch,
     writePending,
     readPending,
     removePending,

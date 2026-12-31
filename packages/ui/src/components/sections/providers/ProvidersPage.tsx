@@ -65,7 +65,7 @@ import {
   adoptClaudeLogin,
   CLAUDE_AGENT_PROVIDER_ID,
   countSavedClaudeLogins,
-  findAdoptTarget,
+  findRowTargets,
   hasUnsavedLiveLogin,
   isOverUsageThreshold,
   saveLiveClaudeLoginAsNewAccount,
@@ -335,13 +335,13 @@ export const ProvidersPage: React.FC = () => {
     setProviderSourcesRevision((revision) => revision + 1);
   }, []);
 
-  // The server switched the Claude account (the usage guard, or limit failover), or the guard found no account
-  // left: OpenCode's list, the rows and their usage are all read again.
+  // The server switched the Claude account (the usage guard, or limit failover), found that the selection and the
+  // login differ, or the guard found no account left: OpenCode's list, the rows and their usage are all read again.
   React.useEffect(() => subscribeOpenchamberEvents((event) => {
     const claudeSwitch = event.type === 'limit-failover'
       && event.failover.kind === 'account'
       && event.failover.providerId === CLAUDE_AGENT_PROVIDER_ID;
-    if (event.type !== 'claude-usage-guard' && !claudeSwitch) return;
+    if (event.type !== 'claude-usage-guard' && event.type !== 'claude-account-mismatch' && !claudeSwitch) return;
     markClaudeSettling();
     refreshIntegrations();
     refreshClaude();
@@ -442,7 +442,7 @@ export const ProvidersPage: React.FC = () => {
   // login's account unknown): the refusal carries no body here, so the state says it.
   const recoverClaudeActivateFailure = async (account: CredentialConnection) => {
     if (selectedProviderId !== CLAUDE_AGENT_PROVIDER_ID || !claudeLocal) return false;
-    const reason = await explainClaudeActivateFailure(t);
+    const reason = await explainClaudeActivateFailure();
     if (!reason) return false;
     if (reason === 'unsaved-login') setUnsavedPrompt(account);
     refreshClaude();
@@ -701,7 +701,7 @@ export const ProvidersPage: React.FC = () => {
   const claudeRows: ClaudeRowsInfo | null = claudeState && {
     accounts: claudeState.accounts,
     now: Date.now(),
-    adoptTargetId: findAdoptTarget(claudeState, activeAccountId),
+    ...findRowTargets(claudeState, activeAccountId),
     canSignIn: claudeState.canAdd,
     onSignIn: (account) => setClaudeFlow({ credentialId: account.id }),
     onAdopt: (account) => void handleAdoptClaudeLogin(account),

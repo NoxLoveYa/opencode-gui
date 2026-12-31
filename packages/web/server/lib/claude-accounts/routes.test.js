@@ -76,20 +76,16 @@ const createUpstream = () => {
         if (upstream.answer >= 400 || upstream.refused.has(credentialID)) throw new Error('OpenCode refused');
         for (const row of upstream.rows) if (row.integrationID === 'claude-agent') row.active = row.id === credentialID;
       }),
+      create: vi.fn(async ({ id, label }) => {
+        upstream.rows.push({ id, integrationID: 'claude-agent', label, active: false });
+      }),
       remove: vi.fn(),
-    },
-    integration: {
-      connect: {
-        external: vi.fn(async ({ label }) => {
-          upstream.rows.push({ id: 'crd_new', integrationID: 'claude-agent', label, active: false });
-        }),
-      },
     },
   };
   return { upstream, client };
 };
 
-const createApp = ({ enterprise = false, managed = true, cli, createFiles } = {}) => {
+const createApp = ({ enterprise = false, managed = true, cli, createFiles, broadcastUiEvent } = {}) => {
   const { upstream, client } = createUpstream();
   const logger = { warn: vi.fn() };
   const runtime = createClaudeAccountsRuntime({
@@ -99,7 +95,7 @@ const createApp = ({ enterprise = false, managed = true, cli, createFiles } = {}
     isManagedOpenCode: () => managed,
     getLaunchEnv: () => ({}),
     getOpenCodeClient: () => client,
-    getDefaultDirectory: () => '/work',
+    broadcastUiEvent,
     isEnterpriseMode: () => enterprise,
     logger,
     cli: cli ?? { startLogin: vi.fn(), status: vi.fn() },
@@ -213,7 +209,7 @@ describe('page routes', () => {
 });
 
 describe('Use interception', () => {
-  it('swaps the login first, then lets OpenCode record the active row', async () => {
+  it('selects the account in OpenCode first, and moves the login only once OpenCode took it', async () => {
     const { app, store, upstream } = createApp();
     seedSaved(store, 'crd_a', 'a', 1_000);
     seedSaved(store, 'crd_b', 'b', 5_000);
@@ -223,8 +219,7 @@ describe('Use interception', () => {
 
     expect(response.status).toBe(204);
     expect(upstream.activations).toEqual(['crd_b']);
-    // The new login was already live when OpenCode heard about it.
-    expect(upstream.liveTokenAtActivate).toEqual([login('b', 5_000).accessToken]);
+    expect(upstream.liveTokenAtActivate).toEqual([login('a', 1_000).accessToken]);
     expect(readLiveToken()).toBe(login('b', 5_000).accessToken);
   });
 
@@ -240,7 +235,7 @@ describe('Use interception', () => {
     expect(noted).toHaveBeenCalledWith('crd_b');
   });
 
-  it('swaps back when OpenCode refuses', async () => {
+  it('leaves the login alone when OpenCode refuses', async () => {
     const { app, store, upstream } = createApp();
     seedSaved(store, 'crd_a', 'a', 1_000);
     seedSaved(store, 'crd_b', 'b', 5_000);
@@ -390,7 +385,7 @@ describe('a Use whose client goes away', () => {
     /** Resolves once every swap queued so far is done. */
     const swapsDone = async () => {
       await new Promise((resolve) => setImmediate(resolve));
-      await harness.runtime.switchTo('crd_none').catch(() => {});
+      await harness.runtime.switchForUser('crd_none').catch(() => {});
     };
     return { ...harness, send, leave, swapsDone, stop: () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); }) };
   };
@@ -440,24 +435,25 @@ describe('a Use whose client goes away', () => {
       await swapsDone();
 
       expect(readLiveToken()).toBe(tokenOf('a'));
-      expect(upstream.activations).toEqual([]);
+      // OpenCode had taken the account before the wait, so it is given back.
+      expect(upstream.activations).toEqual(['crd_b', 'crd_a']);
     } finally {
       fs.rmSync(LOCK(), { recursive: true, force: true });
       await stop();
     }
   });
 
-  const whileActivating = async (prepare, check) => {
+  const whileActivating = async (prepare, check, options) => {
     const received = gate();
     const release = gate();
-    const harness = await serve();
+    const harness = await serve(options);
     harness.upstream.hold = release.opened;
     harness.upstream.received = () => received.open();
     prepare(harness.upstream);
     try {
       const clientRequest = harness.send('/api/credential/crd_b/activate');
       await received.opened;
-      expect(readLiveToken()).toBe(tokenOf('b'));
+      expect(readLiveToken()).toBe(tokenOf('a'));
       await harness.leave(clientRequest);
       release.open();
       await check(harness);
@@ -484,12 +480,14 @@ describe('a Use whose client goes away', () => {
     });
   });
 
-  it('keeps the new account on both sides when OpenCode does not take the old row back', async () => {
+  it('leaves the login where it was, and says so, when OpenCode does not take the old row back', async () => {
+    const broadcastUiEvent = vi.fn();
     await whileActivating((upstream) => upstream.refused.add('crd_a'), async ({ upstream }) => {
-      await vi.waitFor(() => expect(upstream.activations).toEqual(['crd_b', 'crd_a']));
-      await vi.waitFor(() => expect(readLiveToken()).toBe(tokenOf('b')));
+      await vi.waitFor(() => expect(broadcastUiEvent).toHaveBeenCalledWith({ type: 'openchamber:claude-account-mismatch', properties: { selectedAccount: 'Work', liveAccount: 'Perso' } }));
+      expect(upstream.activations).toEqual(['crd_b', 'crd_a']);
       expect(activeRow(upstream)).toBe('crd_b');
-    });
+      expect(readLiveToken()).toBe(tokenOf('a'));
+    }, { broadcastUiEvent });
   });
 
   it('starts the next switch only once OpenCode has answered the one before', async () => {
@@ -505,7 +503,7 @@ describe('a Use whose client goes away', () => {
       // Reading the state queues behind every swap already asked for.
       await request(app).get('/api/openchamber/claude-accounts');
       await request(app).get('/api/openchamber/claude-accounts');
-      expect(readLiveToken()).toBe(tokenOf('b'));
+      expect(readLiveToken()).toBe(tokenOf('a'));
       expect(upstream.activations).toEqual(['crd_b']);
 
       release.open();
@@ -557,8 +555,7 @@ describe('requests that change something', () => {
     writeLive(login('c', 9_000), account('c'));
     const saved = await request(saving.app).post('/api/openchamber/claude-accounts/save-live').send({});
     expect(saved.status).toBe(200);
-    expect(saved.body).toEqual({ credentialId: 'crd_new' });
-    expect(saving.store.readLogin('crd_new').claudeAiOauth).toEqual(login('c', 9_000));
+    expect(saving.store.readLogin(saved.body.credentialId).claudeAiOauth).toEqual(login('c', 9_000));
     expect(saved.text).not.toContain('sk-ant');
   });
 

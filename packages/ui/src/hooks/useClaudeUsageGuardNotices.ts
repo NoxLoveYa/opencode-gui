@@ -15,11 +15,13 @@
 import React from 'react';
 
 import { toast } from '@/components/ui';
+import { useClaudeAccountMismatchNotices } from '@/hooks/useClaudeAccountMismatchNotices';
 import { useI18n } from '@/lib/i18n';
 import { subscribeOpenchamberEvents } from '@/lib/openchamberEvents';
 
 export const useClaudeUsageGuardNotices = (): void => {
   const { t } = useI18n();
+  useClaudeAccountMismatchNotices();
 
   React.useEffect(() => subscribeOpenchamberEvents((event) => {
     if (event.type !== 'claude-usage-guard') return;

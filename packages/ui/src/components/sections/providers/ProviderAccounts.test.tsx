@@ -70,6 +70,7 @@ const render = async (input: {
         claude={{
           now: NOW,
           adoptTargetId: null,
+          mismatchedId: null,
           canSignIn: true,
           onSignIn: (account) => calls.push(`sign-in:${account.id}`),
           onAdopt: (account) => calls.push(`adopt:${account.id}`),
@@ -103,6 +104,14 @@ test('a row with a saved login shows who it belongs to, and Use works', async ()
 
   await view.click(view.button('Use'));
   expect(view.calls).toEqual(['use:crd_work']);
+});
+
+test('the active row offers Use while Claude is signed in with another login', async () => {
+  const accounts = { [perso.id]: saved(), [work.id]: saved({ email: 'work@example.com' }) };
+  const view = await render({ rows: [perso], claude: { accounts, mismatchedId: perso.id } });
+
+  await view.click(view.button('Use'));
+  expect(view.calls).toEqual(['use:crd_perso']);
 });
 
 test('a row shows the usage the server last saw under who it belongs to', async () => {

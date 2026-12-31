@@ -61,7 +61,10 @@ export const createProviderAccounts = ({ buildOpenCodeUrl, getOpenCodeAuthHeader
       if (baseUrl() !== base) throw new ProviderAccountsError('The selected OpenCode changed');
     };
     const providers = async () => {
-      const directory = await getDefaultDirectory();
+      const directory = await new Promise<string | null>((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        getDefaultDirectory().then(resolve, reject);
+      });
       check();
       if (!directory) throw new ProviderAccountsError('No OpenCode directory is available');
       const scoped = OpenCode.make({ baseUrl: base, headers: { ...headers, 'x-opencode-directory': encodeURIComponent(directory) } });
@@ -159,8 +162,10 @@ export const createProviderAccounts = ({ buildOpenCodeUrl, getOpenCodeAuthHeader
       if (expectedActiveAccountId !== undefined && active !== expectedActiveAccountId) {
         return { status: 'stale', provider: before };
       }
-      if (active === accountId) return { status: 'activated', provider: before };
-      if (!await accountWrites.switchClaudeAccount?.(accountId)) await credential.activate({ credentialID: accountId }, { signal });
+      if (!await accountWrites.switchClaudeAccount?.(accountId)) {
+        if (active === accountId) return { status: 'activated', provider: before };
+        await credential.activate({ credentialID: accountId }, { signal });
+      }
       const after = await read();
       check();
       if (!after?.accounts.some(({ id, active: selected }) => id === accountId && selected)) {

@@ -1,16 +1,12 @@
 import { toast } from '@/components/ui';
 import type { I18nContextValue } from '@/lib/i18n/react-context';
-import { ClaudeAccountsRequestError, fetchClaudeAccounts, hasUnsavedLiveLogin, replaceLiveClaudeLogin } from './claudeAccounts';
+import { fetchClaudeAccounts, hasUnsavedLiveLogin, replaceLiveClaudeLogin } from './claudeAccounts';
 
 type Translate = I18nContextValue['t'];
 
-export const explainClaudeActivateFailure = async (t: Translate): Promise<'unsaved-login' | 'unconfirmed' | null> => {
+export const explainClaudeActivateFailure = async (): Promise<'unsaved-login' | null> => {
   try {
     const state = await fetchClaudeAccounts();
-    if (state.warnings.some((warning) => warning.code === 'switch-unconfirmed')) {
-      toast.error(t('settings.providers.claude.warning.switchUnconfirmed'));
-      return 'unconfirmed';
-    }
     return hasUnsavedLiveLogin(state) ? 'unsaved-login' : null;
   } catch {
     return null;
@@ -24,8 +20,7 @@ export const replaceUnsavedClaudeLogin = async (account: { id: string; label: st
     return 'switched';
   } catch (error) {
     console.error('Failed to replace the live Claude login:', error);
-    const unconfirmed = error instanceof ClaudeAccountsRequestError && error.code === 'switch-unconfirmed';
-    toast.error(t(unconfirmed ? 'settings.providers.claude.warning.switchUnconfirmed' : 'settings.providers.accounts.toast.switchFailed'));
+    toast.error(t('settings.providers.accounts.toast.switchFailed'));
     return 'failed';
   }
 };

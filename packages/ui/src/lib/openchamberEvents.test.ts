@@ -561,6 +561,23 @@ describe('openchamber events', () => {
     unsubscribe();
   });
 
+  test('dispatches the Claude account mismatch, also for a login nobody saved', async () => {
+    const { subscribeOpenchamberEvents } = await import('./openchamberEvents');
+    const events: unknown[] = [];
+    const unsubscribe = subscribeOpenchamberEvents((event) => events.push(event));
+    const source = MockEventSource.instances[0];
+    const send = (properties: Record<string, string | null>) => source.onmessage?.({ data: JSON.stringify({ type: 'openchamber:claude-account-mismatch', properties }) });
+
+    send({ selectedAccount: 'Work', liveAccount: 'Perso' });
+    send({ selectedAccount: 'Work', liveAccount: null });
+
+    expect(events).toEqual([
+      { type: 'claude-account-mismatch', selectedAccount: 'Work', liveAccount: 'Perso' },
+      { type: 'claude-account-mismatch', selectedAccount: 'Work', liveAccount: null },
+    ]);
+    unsubscribe();
+  });
+
   test('dispatches an agent plan-open request and drops one without a plan id', async () => {
     const { subscribeOpenchamberEvents } = await import('./openchamberEvents');
     const events: unknown[] = [];

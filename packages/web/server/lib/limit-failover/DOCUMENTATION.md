@@ -83,28 +83,29 @@ same token.
 
 The rows of `claude-agent` hold no token: the login is Claude Code's own
 `~/.claude` files, so activating a row alone changes nothing. For this provider
-`decide` goes through `../claude-accounts` (`claudeAccounts`, built from
-`runtime.failover`) when it is available, which means a managed OpenCode:
+`decide` makes the whole move itself through `../claude-accounts`
+(`claudeAccounts`, built from `runtime.failover`):
 
 1. The candidates are the reported rows that have a saved login, minus rows
    marked exhausted. Every other rule applies as before.
 2. Before it picks, `decide` copies the live login into the store, so the active
    account's saved copy is as fresh as Claude Code left it.
-3. It swaps the chosen row's login in, and answers `use-credential` only
-   after the swap finished. `claude-agent` is not a Console provider, so the
-   plugin activates the row (it never borrows) and retries with the new login
-   already on disk. A swap that fails answers `none`, and
-   OpenCode's own decision stands. That includes a live login no saved account
-   holds: failover never replaces it (`../claude-accounts/DOCUMENTATION.md`).
-4. The sync and the swap share one budget of 2.5 seconds
-   (`CLAUDE_SWAP_BUDGET_MS`), every lock wait included, against the 10 seconds
-   the plugin waits. Past it the answer is `none` and nothing was written.
-   Failover only reacts to a rate-limit error. An account with extra usage is billed at 100% instead, which this never sees: the claude-accounts usage guard watches the percentages and switches before that. Both switch through the same queue; the guard's swap is refused when failover moved the login first, and it looks again. They share what they know (`../claude-accounts/exhaustion.ts`): an account either marked exhausted is skipped by the other, and a failure reported on the account the guard just switched to (for a minute) is a request that was in flight on the one it left, so it gets the same one retry as a switch of failover's own and does not mark the new account exhausted.
-5. A Claude move is confirmed by `settle(ticket, true)`. On `false`, and when the
-   plugin has not reported by the end of the lease, the login is settled to the
-   row OpenCode really has active (`../claude-accounts/DOCUMENTATION.md`) before
-   the queue moves on. A report that waited in the queue until its sender gave up
-   moves nothing.
+3. It selects the chosen row, confirms it and writes its login, inside the
+   account queue (`../claude-accounts/DOCUMENTATION.md`, *The invariant*). Then
+   it announces the move and answers a plain `retry`: no ticket, and nothing
+   for the plugin to write. When another row than the reported one is selected
+   by now it answers `retry` without writing. Anything else answers `none`,
+   OpenCode's own decision stands, and nothing is announced. That includes a
+   live login no saved account holds: failover never replaces it.
+4. The queue wait, the sync and the move share one budget of 5 seconds
+   (`CLAUDE_SWITCH_BUDGET_MS`), against the 10 the plugin waits. A report that
+   waited in the queue until its sender gave up moves nothing.
+
+Without the Claude accounts (macOS, or an OpenCode OpenChamber did not start)
+no Claude account is switched: selecting a row would change nothing Claude signs
+in with. The fallback model still applies.
+
+Failover only reacts to a rate-limit error. An account with extra usage is billed at 100% instead, which this never sees: the claude-accounts usage guard watches the percentages and switches before that. Both switch through the same queue; the guard's swap is refused when failover moved the login first, and it looks again. They share what they know (`../claude-accounts/exhaustion.ts`): an account either marked exhausted is skipped by the other, and a failure reported on the account the guard just switched to (for a minute) is a request that was in flight on the one it left, so it gets the same one retry as a switch of failover's own and does not mark the new account exhausted.
 
 A running `claude.exe` has to notice the new file for the retry to run on the
 new account. That is expected from the CLI's mtime check and has not been
@@ -165,10 +166,11 @@ account out it switched accounts first.
   proposed, else for
   `DEFAULT_EXHAUSTION_MS`. The marks live in memory, so a server restart
   forgets them and the next failure marks the account again.
-- Clients hear about a move only after the plugin made it.
+- Clients hear about a move only after it was made: by the plugin, or for
+  Claude Agent by the server.
 - The failover plugin is the only failover writer of the active account, in
-  the managed plugin and the external bridge alike, and it never writes one of
-  a Console provider. An extension switch and any client's switch through the
+  the managed plugin and the external bridge alike, except for Claude Agent,
+  which the server writes. The plugin never writes one of a Console provider. An extension switch and any client's switch through the
   server, the one in Settings → Providers included
   (`../guests/provider-accounts.ts`, `activate` and `activateForUser`, which
   answers OpenCode's own `POST /api/credential/:id/activate`), run in
@@ -240,8 +242,8 @@ account out it switched accounts first.
   one queue. A writer that bypasses this server (OpenCode's own CLI or TUI,
   or VS Code, which has no failover to race) writes the account directly; the
   plugin's reread is the only guard against it.
-- A Claude Agent account is switched to only when it has a saved login, and its
-  login is live before the answer goes back (*Claude Agent*, above).
+- A Claude Agent account is switched to only when it has a saved login, and it
+  is announced only once it was selected and signed in (*Claude Agent*, above).
 - `policy.ts` derives report input and parsed output types from the existing
   Zod schema. HTTP reports and provider error bodies still pass through those
   schemas; stored model selections still use the shared string parser.
