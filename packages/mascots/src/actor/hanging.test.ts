@@ -32,10 +32,11 @@ function stand(id: MascotId) {
   return { data, place, character, physics };
 }
 
-// How often the worst of her hair, ribbons or cloth goes to and fro while she does an act, as a share of where it is
-// drawn. Each frame is held against the straight line through the frames before and after it: a swing bends that line
-// the same way from one frame to the next, a shake turns it round, here by more than 2 mm.
-function shaking(id: MascotId, act: MascotAct) {
+// How her hair, ribbons and cloth go to and fro while she does one act after another, each for `seconds`. Each frame
+// is held against the straight line through the frames before and after it: a swing bends that line the same way from
+// one frame to the next, a shake turns it round. `share` is how often the worst of her parts shakes by more than 2 mm,
+// `jerks` how many times anything on her is thrown by more than 16 mm.
+function shaking(id: MascotId, acts: MascotAct[], seconds = 3) {
   const { data, place, character, physics } = stand(id);
   const actor = createActor({ id, character, physics, dispose: () => character.dispose() }, place);
   const chained = new Set(data.rig.chains.flatMap((chain) => chain.bones));
@@ -50,8 +51,8 @@ function shaking(id: MascotId, act: MascotAct) {
   const targets = { reader: point(0, 1.45, 2.6), board: point(0.9, 1.35, 0.75), list: point(-0.95, 1, 0.95), book: point(0.02, 1.04, 0.36), up: point(-0.62, 1.86, 1.1), down: point(0, 0.9, 0.8) };
   const inverse = new THREE.Matrix4();
   const paths = hanging.map((): THREE.Vector3[] => []);
-  actor.play(act);
-  for (let time = 0; time < 3; time += FRAME) {
+  for (let time = 0; time < acts.length * seconds; time += FRAME) {
+    actor.play(acts[Math.floor(time / seconds)] ?? acts[acts.length - 1]);
     actor.update(FRAME, { x: 0, spin: 0, targets, mouth: {}, talking: false, moves: true, near: true, bust: false });
     character.root.updateMatrixWorld(true);
     hanging.forEach(({ bone, anchor }, i) => {
@@ -62,22 +63,37 @@ function shaking(id: MascotId, act: MascotAct) {
 
   const bend = (path: THREE.Vector3[], n: number) => path[n - 1].clone().add(path[n + 1]).multiplyScalar(-0.5).add(path[n]);
   const groups = new Map<string, { shaken: number; all: number }>();
+  let jerks = 0;
   paths.forEach((path, i) => {
     const group = groups.get(hanging[i].group) ?? { shaken: 0, all: 0 };
     groups.set(hanging[i].group, group);
-    // The first half second is her settling into the act.
+    // The first half second is her settling into the first act.
     for (let n = Math.ceil(0.5 / FRAME); n < path.length - 2; n++, group.all++) {
-      if (bend(path, n).distanceTo(bend(path, n + 1)) / 2 > 0.001) group.shaken++;
+      const turn = bend(path, n).distanceTo(bend(path, n + 1)) / 2;
+      if (turn > 0.001) group.shaken++;
+      if (turn > 0.008) jerks++;
     }
   });
-  return Math.max(...[...groups.values()].map(({ shaken, all }) => shaken / all));
+  return { share: Math.max(...[...groups.values()].map(({ shaken, all }) => shaken / all)), jerks };
 }
 
 // Contacts that throw cloth to and fro: Astra's bell cuffs rest against her skirt, and Claude's ribbons and hair are
 // knocked about when she bounces. Before the fix these read 55% and 34%.
 test('hanging parts do not shake from frame to frame at uneven frame times', () => {
-  expect(shaking('astra', 'wait')).toBeLessThan(0.15);
-  expect(shaking('claude', 'happy')).toBeLessThan(0.12);
+  expect(shaking('astra', ['wait']).share).toBeLessThan(0.15);
+  expect(shaking('claude', ['happy']).share).toBeLessThan(0.06);
+}, 30_000);
+
+// Astra presents with her hair held between the limit of its pose and her wings. A limit that gave a particle speed
+// threw it from one to the other: 20% of the frames.
+test('a part held past the limit of its pose is not thrown to and fro', () => {
+  expect(shaking('astra', ['present']).share).toBeLessThan(0.12);
+}, 30_000);
+
+// Her hands pass through cloth on the way from one pose to the next. One push of 15 mm from them threw it: 160 jerks.
+test('cloth is not flung when her hands change pose', () => {
+  const poses: MascotAct[] = ['idle', 'talk', 'explain', 'ask', 'think', 'work', 'heart', 'worry', 'talkBoth', 'wait'];
+  expect(shaking('claude', poses, 1.5).jerks).toBeLessThan(120);
 }, 30_000);
 
 test('a frame between two ticks of the solver is drawn between them', () => {

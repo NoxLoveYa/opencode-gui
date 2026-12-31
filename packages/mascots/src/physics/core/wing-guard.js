@@ -5,7 +5,7 @@ const V = new Float64Array(3);
 const Q = new Float64Array(4);
 const UNIT = new Float64Array([0, 0, 0, 1]);
 
-const MAX_PUSH = 0.012;
+const MAX_PUSH = 0.015;
 const BLOCKED = 0.9;
 const NEAR = 0.25;
 

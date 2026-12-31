@@ -53,10 +53,11 @@ If the source changes the solver, copy the change into `src/physics`. The data a
 These are ours too and keep her hair and ribbons from flickering. Keep them when copying, and run `src/actor/hanging.test.ts` after:
 
 - `solver.js` draws between the last two ticks, never past the last one. A display frame is rarely a whole number of ticks, and carrying a contact's correction on showed it twice on some frames and not on others.
-- One contact moves a ribbon, a lock or a layer of cloth at most `MAX_CONTACT` in a substep (`layer-contacts.js`, `body-contacts.js`), and `MAX_PUSH` in `surface-contacts.js` is 3 mm.
-- The limit round the pose (`stopAt` in `dynamics.js`) stops a particle without giving it speed on the way back. With that speed, Astra's bell cuffs, which rest against her skirt, shook even while she stood.
+- One contact moves a ribbon, a lock or a layer of cloth at most `MAX_CONTACT` in a substep (`layer-contacts.js`, `body-contacts.js`), a hand or an arm too, and `MAX_PUSH` in `surface-contacts.js` is 3 mm.
+- `MAX_PUSH` in `wing-guard.js` is 15 mm (12 in the source): more than the pose limit brings a particle back in a substep, or more of Astra's hair comes out in front of her wings.
+- A limit of the pose is a stop (`reel` in `shaping.js`, for the outer limit in `dynamics.js` and the cone and clamps in `holdPose`): a particle put back on it loses its speed towards the limit and away from it, and gains none. Moving it without that counts as speed. With it, Astra's hair was thrown to and fro between the cone and her wings, and her bell cuffs, which rest against her skirt, shook while she stood.
 
-Cloth that does cross cloth takes a few ticks longer to come out, mostly Astra's overskirt over her skirt.
+Cloth that does cross cloth takes a few ticks longer to come out, mostly Astra's bell cuffs in her overskirt.
 
 Collision points and skin weights are stored as 64-bit floats. Some skirt and apron contacts turn on very small differences: with 32-bit floats the whale's apron swung out sideways while presenting. The distance fields are 8-bit, about 0.14 mm per step.
 

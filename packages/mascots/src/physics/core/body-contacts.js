@@ -6,7 +6,6 @@ const V = new Float64Array(3);
 const N = new Float64Array(3);
 const B = new Float64Array(3);
 const WRONG_SIDE = 0.07;
-const MAX_PUSH = 0.015;
 
 export function updateColliders(state) {
   const { model, sub, x, colA, colB, colAp, colBp } = state;
@@ -150,7 +149,7 @@ export function collideSheets(state) {
           N[1] = dy / dist - mirror * my;
           N[2] = dz / dist - mirror * mz;
         }
-        push = Math.min(push, MAX_PUSH);
+        push = Math.min(push, MAX_CONTACT);
         B[0] = u;
         B[1] = v;
         B[2] = w;
