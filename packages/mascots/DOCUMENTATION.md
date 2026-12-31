@@ -25,7 +25,11 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 
 `src/view/sharpness.ts` sizes the backing store. She is drawn with twice the display's ratio, at most 2 and at most 5.2 million pixels, and the browser scales it down. At 1x her outlines, about 1.3 px wide, and the lines in her hair break up and crawl while she moves; multisampling alone does not stop it. The world behind her is still drawn at the display's ratio.
 
-Frames that keep coming late take this away first: the view goes back to the display's ratio, redraws in the same task so the canvas is never seen empty, and stays there for as long as it lives. Only if frames are still late does the world get lighter. While she is drawn denser than the display, a frame also counts as late when it misses the rate she aims for (`behind` in `pace.ts`), because a card that is steadily too slow otherwise looks like a slow display. A display or power saver that only runs at 30 frames a second therefore gets the display's ratio too.
+`src/view/buffer.ts` keeps both sides of the store within the context's texture, renderbuffer and viewport limits, and reads back the size it really got: a smaller one is asked for again at that size, a few times at most. A restored context is checked again. Without this a wide Stage is cropped, because three.js places its viewport and scissors by the size it asked for.
+
+Frames that keep coming late take the extra pixels away first: the view goes back to the display's ratio and stays there for as long as it lives. The next painted frame resizes the store just before it draws, so the canvas is never seen empty. Only if frames are still late does the world get lighter. While she is drawn denser than the display, a frame also counts as late when it misses the rate she aims for (`behind` in `pace.ts`), because a card that is steadily too slow otherwise looks like a slow display. A display or power saver that only runs at 30 frames a second therefore gets the display's ratio too.
+
+The count starts again after a load, a swap or a pause (hidden, covered, not running), and the first frame after a pause is never late. Up to three frames in a row of 200 ms or more are taken for a stall and left out; a longer run counts, each frame as five.
 
 ## Layout of the package
 

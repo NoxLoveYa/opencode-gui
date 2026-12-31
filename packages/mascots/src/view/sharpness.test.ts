@@ -43,14 +43,22 @@ function watch(hertz: number, { display = 1, lively = true } = {}) {
   const sharpness = createSharpness();
   const spared: string[] = [];
   let cost = 2;
+  let swapping = false;
   const pace = createPace((seconds, late, behind) => {
     free = now + cost;
-    const spare = sharpness.spare({ seconds, late, behind }, display, ...COMPANION);
+    const spare = sharpness.spare({ seconds, late, behind, swapping }, display, ...COMPANION);
     if (spare) spared.push(spare);
   });
   pace.run(true);
   return {
     spared,
+    restart() {
+      pace.run(false);
+      pace.run(true);
+    },
+    swap(on: boolean) {
+      swapping = on;
+    },
     ratio: () => sharpness.ratio(display, ...COMPANION),
     run(seconds: number, frameCost: number) {
       cost = frameCost;
@@ -103,12 +111,35 @@ describe('how densely she is drawn', () => {
     }
   });
 
-  test('a stall or two and frames from a hidden page do not count', () => {
+  test('slow frames of a load or a swap leave the sharpness alone, slow frames after it do not', () => {
+    const slow = watch(60);
+    slow.run(2, 2);
+    slow.swap(true);
+    slow.run(5, 30);
+    slow.swap(false);
+    slow.run(1, 30);
+    expect(slow.spared).toEqual([]);
+    slow.run(5, 30);
+    expect(slow.spared[0]).toBe('sharpness');
+  });
+
+  test('frames that all take 200 ms or more count too', () => {
+    const slow = watch(60);
+    slow.run(2, 2);
+    slow.run(5, 210);
+    expect(slow.spared[0]).toBe('sharpness');
+  });
+
+  test('a stall or two and the first frame after a pause do not count', () => {
     const smooth = watch(60);
     smooth.run(2, 2);
     for (let i = 0; i < 100; i++) {
       smooth.run(0.5, 300);
       smooth.run(0.5, 2);
+    }
+    for (let i = 0; i < 100; i++) {
+      smooth.restart();
+      smooth.run(0.01, 2);
     }
     expect(smooth.spared).toEqual([]);
   });

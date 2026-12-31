@@ -39,9 +39,10 @@ export function createPace(draw: (seconds: number, late: boolean, behind: boolea
       ask();
       return;
     }
-    const seconds = drawn > 0 ? gap / 1000 : 0.016;
+    const following = drawn > 0;
+    const seconds = following ? gap / 1000 : 0.016;
     drawn = now;
-    draw(seconds, gap > skip * period * LATE, gap > Math.min(skip * period, lively ? FULL : CALM) * LATE);
+    draw(seconds, following && gap > skip * period * LATE, following && gap > Math.min(skip * period, lively ? FULL : CALM) * LATE);
     if (running) next(now);
   }
 

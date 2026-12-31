@@ -222,6 +222,7 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
     scene,
     drawn: () => actor !== null || leaving !== null,
     changing: () => change !== null,
+    swapping: () => changing,
     busy: () => actor !== null || leaving !== null || glow.mesh.visible,
     at: () => actor?.root.position.x ?? null,
     want(id: MascotId | null) {
