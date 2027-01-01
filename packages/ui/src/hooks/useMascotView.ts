@@ -83,6 +83,7 @@ export const useMascotView = (
     }, [canvasRef, player, onArrive, load, wanted, attempt]);
 
     const drawnRef = React.useRef(OFF);
+    React.useLayoutEffect(() => view?.act(act), [view, act]);
     React.useLayoutEffect(() => {
         if (!view) return;
         const draw = (next: MascotLayout) => {
@@ -104,7 +105,6 @@ export const useMascotView = (
     }, [view, layout]);
     React.useEffect(() => view?.cover(paused), [view, paused]);
     React.useEffect(() => view?.mood(mood), [view, mood]);
-    React.useEffect(() => view?.act(act), [view, act]);
     React.useEffect(() => view?.want(mascot), [view, mascot]);
     React.useEffect(() => view ? registerMascotPrepare((id) => view.prepare(id)) : undefined, [view]);
 

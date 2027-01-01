@@ -13,7 +13,7 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 - `shown` fires when the mascot starts to appear. The swap then takes 1.45 s, or 0.3 s with reduced motion. Delay `act('hello')` yourself. The mockup waited 350 ms for a first arrival and 1100 ms after a swap.
 - `prepare` fetches and decodes ahead of time and keeps at most two mascots' files ready.
 - A mascot that fails to load leaves the canvas empty and the loop stopped, also during a swap: the old one is let go, since the host hides the canvas. A failure of a mascot no longer wanted is not reported. `failed` is not retried until the next `want`.
-- A change of layout kind starts her cloth and hair again. Her arms go on from where they are, unless she was not being drawn at that moment (`off`, covered, hidden tab): then they start in the new pose.
+- A change of layout kind starts her cloth and hair again. Her arms go on from where they are, unless she has not been painted since she was last hidden (`off`, covered, hidden tab): then they start in the new pose. That first paint can happen inside `setLayout`, so pass the new act before the layout.
 - A lost graphics context reports `suspended`. The view comes back on its own and reports `shown` again, or `failed` again when a mascot had failed to load and nothing was wanted since.
 - `dispose` closes the graphics context only if the canvas has left the document by the next tick, so that React strict mode can reuse a mounted canvas. Do not reuse a canvas that was removed.
 - `createMascotView` throws when the browser refuses WebGL.

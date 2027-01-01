@@ -167,6 +167,10 @@ export function createArm(character: Character, side: 'left' | 'right') {
       }
       const { qUpper, qFore, qTwisted, fore } = arm;
       const qHand = bent(fore, qTwisted);
+      if (eased > 0) {
+        qHand.premultiply(new THREE.Quaternion().slerp(leftover, eased * eased * (3 - 2 * eased)));
+        eased = Math.max(0, eased - dt / RELEASE);
+      }
       if (weight > 0) {
         qHand.slerp(hand, weight);
         if (!guiding) {
@@ -179,9 +183,6 @@ export function createArm(character: Character, side: 'left' | 'right') {
         }
         guided.palm.copy(palm);
         guided.hand.copy(qHand);
-      } else if (eased > 0) {
-        qHand.premultiply(new THREE.Quaternion().slerp(leftover, eased * eased * (3 - 2 * eased)));
-        eased = Math.max(0, eased - dt / RELEASE);
       }
 
       bone('UpperArm').quaternion.copy(qUpper);
