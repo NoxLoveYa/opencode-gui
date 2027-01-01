@@ -6,6 +6,7 @@ export interface Hold {
   palm: Vec3;
   reach: Vec3;
   curl: number[];
+  grasp?: number;
   fingers?: { [joint: string]: Vec3 };
 }
 
@@ -42,8 +43,8 @@ export const HOLDS = {
   across: { wrist: [-0.03, 1.09, 0.2], pole: [1, -0.5, -0.1], palm: [0, -0.35, -0.95], reach: [-0.97, 0.1, 0.1], curl: SOFT },
   heart: { wrist: [0.075, 1.15, 0.2], pole: [1, -0.6, 0], palm: [0, -0.1, -1], reach: [-0.9, 0.45, 0], curl: SOFT },
   heartOver: { wrist: [0.095, 1.125, 0.238], pole: [1, -0.6, 0], palm: [0, -0.1, -1], reach: [-0.88, 0.48, -0.04], curl: SOFT },
-  book: { wrist: [0.059, 1.083, 0.227], pole: [0.9, -0.7, -0.1], palm: [0.025, 0.995, 0.097], reach: [-0.734, -0.048, 0.678], curl: [0.1, 0.25, 0.3, 0.35, 0.4] },
-  pen: { wrist: [0.133, 1.164, 0.242], pole: [1, -0.45, 0], palm: [-0.409, -0.908, -0.093], reach: [-0.685, 0.237, 0.689], curl: [1.6, 1.5, 1.8, 2, 2.1], fingers: PEN_GRIP },
+  book: { wrist: [0.059, 1.083, 0.227], pole: [0.9, -0.7, -0.1], palm: [0.025, 0.995, 0.097], reach: [-0.734, -0.048, 0.678], curl: [0.1, 0.25, 0.3, 0.35, 0.385], grasp: 12 },
+  pen: { wrist: [0.133, 1.164, 0.242], pole: [1, -0.45, 0], palm: [-0.409, -0.908, -0.093], reach: [-0.685, 0.237, 0.689], curl: [1.6, 1.5, 1.8, 2, 2.1], grasp: 12, fingers: PEN_GRIP },
   cheek: { wrist: [0.085, 1.222, 0.205], pole: [0.8, -0.8, 0], palm: [-0.5, 0.1, -0.85], reach: [-0.32, 0.94, -0.12], curl: [0.8, 1.5, 1.6, 1.7, 1.8] },
   wave: { wrist: [0.352, 1.3, 0.16], pole: [0.5, -1, -0.1], palm: [-0.12, 0.05, 1], reach: [0.22, 1, 0.05], curl: [0.15, 0.1, 0.12, 0.2, 0.3] },
 } satisfies { [name: string]: Hold };

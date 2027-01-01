@@ -42,11 +42,17 @@ While she loads or swaps, 1.25 s of late frames are not counted. Only frames on 
 - `bake/` builds those files. `dev/` checks them. Neither ships.
 - `distribution` is for the builds that package the app: it keeps the model terms with the files (below).
 
+## Layers of clothing
+
+When her arms come forward, the cloth of one layer sinks up to 2 cm into the next. `src/character/layers.ts` says which pieces belong underneath, and the vertex shaders in `materials.ts` push those back in depth only, so their shape and place on screen stay the same. For Claude that is the blouse under the capelet and the capelet under the bow. For Astra and the whale it is only the outline of the shoulder ruffles, which came through their own folds as dark patches. A push must stay smaller than the distance to whatever should still be hidden behind the piece, and it fades out at the collar and the sides, where the layers change places.
+
 ## Writing in the book
 
-While she works (`work`), the book lies in her left hand and moves with it, open towards her and tilted just enough that the viewer still sees the pages. `src/actor/writing.ts` decides where the nib is on her right page: words, a short lift between them, a new line, and a pause above the page while she looks up. `src/actor/notebook.ts` turns that point into a place for her right hand, and `createArm` solves the arm for it after the springs, so the nib stays 0.3 mm above the paper however she breathes, leans or turns. The hand is handed over to the page and back within a second when the act changes. Her gaze follows the same point.
+While she works (`work`), the book lies in her left hand and moves with it, open towards her and tilted just enough that the viewer still sees the pages. `src/actor/writing.ts` decides where the nib is on her right page: words, a short lift between them, a new line, and a pause above the page while she looks up. `src/actor/notebook.ts` turns that point into a place for her right hand, and `createArm` solves the arm for it after the springs, so the nib stays 0.3 mm above the paper however she breathes, leans or turns. When `work` starts, her hand is handed over to the page within a second. Her gaze follows the same point once the book has appeared.
 
-The pen is fixed in the hand. `PEN_GRIP` in `holds.ts`, `PEN_LINE` and `NIB_IN_HAND` belong together: change one and the fingers miss the pen or go through it. The same goes for the `book` hold and `COVER_IN_HAND` and `COVER_TURN`. Astra holds the book 3 cm further out (`AIR`), or her bell cuff stands up against her chest. `src/actor/writing.test.ts` checks nib and page for all three.
+The pen is fixed in the hand. `PEN_GRIP` in `holds.ts`, `PEN_LINE` and `NIB_IN_HAND` belong together: change one and the fingers miss the pen or go through it. The same goes for the `book` hold and `COVER_IN_HAND` and `COVER_TURN`. Astra holds the book 4 cm further out, with her elbow higher (`AIR`), or her bell cuff stands up against her chest and shakes. `src/actor/writing.test.ts` checks nib, page and fingers for all three.
+
+The book and the pen follow the hands, not a clock of their own (`carry` in `notebook.ts`). The book grows out of her left palm only after that hand has arrived with its fingers open, and the pen grows out of her grip after the book has started. When the act changes, both hands stay and her fingers keep their hold until the book is gone, while she lifts the pen; only then do the arms leave. An act that changes halfway runs the same steps back from where they are, and without motion both are there or gone at once. `createArm` lets go of the page by carrying on from the place and speed the hand had there. Adding that way back on top of the arm's own move makes her cuffs shake.
 
 ## Baked files
 

@@ -1,5 +1,6 @@
 import type { MascotAct, MascotId, MascotViewOptions } from '../../index';
-import type { HoldName } from './holds';
+import type { Vec3 } from '../baked/types';
+import { HOLDS, type HoldName } from './holds';
 
 export type Look = 'reader' | 'board' | 'list' | 'book' | 'up' | 'down';
 type Feeling = 'happy' | 'laugh' | 'relaxed' | 'surprised' | 'smug' | 'pout' | 'sad' | 'embarrassed';
@@ -33,7 +34,7 @@ export const ACTS = {
   hello: { left: 'down', right: 'wave', face: GLAD, tilt: [0, -0.09], lean: [0.01, 0, -0.03] },
   listen: { left: 'foldedOver', right: 'foldedUnder', face: { 'relaxed:mouth': 0.8, 'surprised:eyes': 0.25, 'surprised:brows': 0.5 }, tilt: [0.05, 0.07], lean: [0.05, 0, 0] },
   think: { left: 'across', right: 'chin', face: { 'pout:mouth': 0.45, 'smug:brows': 0.7 }, look: 'up', tilt: [0, -0.07], lean: [-0.02, -0.06, 0.02] },
-  work: { left: 'book', right: 'pen', face: { 'pout:brows': 0.3, 'relaxed:mouth': 0.7 }, look: 'book', tilt: [0.04, 0.02], lean: [0.05, 0, 0], book: true },
+  work: { left: 'book', right: 'pen', face: { 'pout:brows': 0.3, 'relaxed:mouth': 0.7 }, look: 'book', tilt: [0.04, 0.02], lean: [0.05, 0, 0], pace: 11, book: true },
   talk: { left: 'talkLow', right: 'down', face: SPEAKING, tilt: [0, 0.03] },
   talkBoth: { left: 'talkLow', right: 'talkLow', face: SPEAKING, lean: [0.03, 0, 0] },
   explain: { left: 'talkHigh', right: 'across', face: EXPLAINING, tilt: [0, -0.04], lean: [0.01, 0.05, 0] },
@@ -56,7 +57,7 @@ export const FACES: Face[] = [
 export const MOUTHS = ['aa', 'ih', 'ou', 'ee', 'oh'] as const;
 
 export const AIR = {
-  claude: { down: [0.03, 0.004, 0.014], fold: [0, 0.012, 0.026], book: 0 },
-  astra: { down: [0.055, 0.012, 0.02], fold: [0, 0.018, 0.03], book: 0.03 },
-  whale: { down: [0.01, 0, 0.008], fold: [0, 0.01, 0.04], book: 0 },
-} satisfies Record<MascotId, { down: [number, number, number]; fold: [number, number, number]; book: number }>;
+  claude: { down: [0.03, 0.004, 0.014], fold: [0, 0.012, 0.026], book: 0, elbow: HOLDS.book.pole },
+  astra: { down: [0.055, 0.012, 0.02], fold: [0, 0.018, 0.03], book: 0.04, elbow: [1, -0.4, 0] },
+  whale: { down: [0.01, 0, 0.008], fold: [0, 0.01, 0.04], book: 0, elbow: HOLDS.book.pole },
+} satisfies Record<MascotId, { down: Vec3; fold: Vec3; book: number; elbow: Vec3 }>;

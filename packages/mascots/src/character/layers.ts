@@ -1,0 +1,73 @@
+import type { MascotId } from '../../index';
+import type { BakedMascot, BakedPart } from '../baked/types';
+
+interface Push {
+  surface: number;
+  line: number;
+}
+type Layer = (x: number, y: number, z: number) => Push;
+
+const ramp = (v: number, from: number, to: number) => {
+  const k = Math.min(1, Math.max(0, (v - from) / (to - from)));
+  return k * k * (3 - 2 * k);
+};
+const both = (push: number): Push => ({ surface: push, line: push });
+const outline = (push: number): Layer => () => ({ surface: 0, line: push });
+
+const TORSO = 'torso';
+const LAYERS = {
+  claude: new Map([
+    ['capelet', (x, y, z) => both(0.024 * ramp(-Math.abs(x), -0.11, -0.075) * ramp(-y, -1.27, -1.25) * ramp(z, 0.04, 0.07))],
+    [TORSO, (_, y, z) => both(0.044 * ramp(-y, -1.28, -1.25) * ramp(z, 0.03, 0.07))],
+  ]),
+  astra: new Map([['shoulderRuffle', outline(0.004)]]),
+  whale: new Map([['shoulderRuffle', outline(0.012)]]),
+} satisfies Record<MascotId, Map<string, Layer>>;
+
+function findPieces({ position, index }: BakedPart) {
+  const count = position.length / 3;
+  const places = new Map<string, number>();
+  const up = Int32Array.from({ length: count }, (_, i) => {
+    const place = `${position[i * 3]},${position[i * 3 + 1]},${position[i * 3 + 2]}`;
+    const first = places.get(place) ?? i;
+    places.set(place, first);
+    return first;
+  });
+  const top = (i: number) => {
+    let at = i;
+    while (up[at] !== at) at = up[at] = up[up[at]];
+    return at;
+  };
+  for (let t = 0; t < index.length; t += 3) {
+    up[top(index[t + 1])] = top(index[t]);
+    up[top(index[t + 2])] = top(index[t]);
+  }
+  return Int32Array.from({ length: count }, (_, i) => top(i));
+}
+
+export function createLayers({ id, rig }: BakedMascot) {
+  const layers = LAYERS[id];
+  const groups = new Map(rig.chains.flatMap(({ bones, group }) => bones.map((bone) => [bone, group])));
+  const named = rig.bones.map(({ name }) => groups.get(name) ?? (name === 'chest' ? TORSO : null));
+
+  return (part: BakedPart): Float32Array | null => {
+    if (!part.name.startsWith('body:')) return null;
+    const { position, skinIndex, skinWeight } = part;
+    const pieces = findPieces(part);
+    const kinds = new Map<number, string>();
+    skinIndex.forEach((bone, n) => {
+      const kind = skinWeight[n] > 0 ? named[bone] : null;
+      const piece = pieces[Math.floor(n / 4)];
+      if (kind && (kind !== TORSO || !kinds.has(piece))) kinds.set(piece, kind);
+    });
+    if (![...kinds.values()].some((kind) => layers.has(kind))) return null;
+    const behind = new Float32Array(pieces.length * 2);
+    pieces.forEach((piece, i) => {
+      const layer = layers.get(kinds.get(piece) ?? '');
+      if (!layer) return;
+      const { surface, line } = layer(position[i * 3], position[i * 3 + 1], position[i * 3 + 2]);
+      behind.set([surface, line], i * 2);
+    });
+    return behind;
+  };
+}
