@@ -1,4 +1,4 @@
-﻿import * as THREE from 'three';
+import * as THREE from 'three';
 import type { MascotId } from '../../index';
 import { createMaterial, type PlaceLight } from '../character/materials';
 import type { BakedMaterials } from '../baked/types';
