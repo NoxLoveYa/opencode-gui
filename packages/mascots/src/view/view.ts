@@ -18,8 +18,10 @@ const AFTER_CHANGE = 1300;
 const SILENT: ReturnType<MascotViewOptions['mouth']> = { visemes: {}, talking: false };
 const loudness = ({ visemes, talking }: typeof SILENT) => (talking ? Math.min(1, Object.values(visemes).reduce((a, b) => a + b, 0)) : 0);
 
-export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onStatus }: MascotViewOptions): MascotView {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+const webgl = (canvas: HTMLCanvasElement) => new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+
+export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onStatus }: MascotViewOptions, createRenderer = webgl): MascotView {
+  const renderer = createRenderer(canvas);
   renderer.setClearColor(0x000000, 0);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
   const cameraRig = createCameraRig(camera);
@@ -34,6 +36,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
   let heard = SILENT;
   let shot: Shot | null = null;
   let running = false;
+  let unseen = true;
   let covered = false;
   let lost = false;
   let disposed = false;
@@ -64,6 +67,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
     fit();
     if (buffer.empty()) return;
     stale = false;
+    unseen = false;
     world.backdrop.visible = layout.kind !== 'bust';
     if (world.backdrop.visible) {
       const at = cast.at();
@@ -134,6 +138,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
   function sync() {
     if (disposed) return;
     const should = visible() && cast.busy();
+    if (!should) unseen = true;
     if (should === running) return;
     running = should;
     stale = true;
@@ -211,7 +216,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
       const resized = layout.kind !== 'off' && (fit() || before.kind === 'off');
       const moved = before.kind !== layout.kind && layout.kind !== 'off';
       if (layout.kind !== 'off') project(0);
-      if (moved) cast.relocate(!running);
+      if (moved) cast.relocate(unseen);
       sync();
       cast.follow();
       if (running && (resized || moved)) render(moved ? 1 / 60 : 0, moved);

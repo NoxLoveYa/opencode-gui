@@ -92,6 +92,7 @@ function writer(id: MascotId) {
       return motion;
     },
     hand: () => rightHand.getWorldPosition(point(0, 0, 0)),
+    turn: () => rightHand.getWorldQuaternion(new THREE.Quaternion()),
     shown: () => props.map(({ visible }) => visible),
     sound: () => Object.values(character.bones).every((bone) => bone.matrixWorld.elements.every(Number.isFinite)),
     nib() {
@@ -259,16 +260,34 @@ test('the full frame rate holds while anything of her writing moves', () => {
   actor.dispose();
 }, 30_000);
 
+test('back at work before her hand is released, it does not jolt and her pauses are calm again', () => {
+  const { actor, step, turn } = writer('claude');
+  for (let i = 0; i < 180; i++) step();
+  actor.play('wait');
+  for (let i = 0; i < 6; i++) step();
+  const before = turn();
+  actor.play('work');
+  step();
+  expect(THREE.MathUtils.radToDeg(before.angleTo(turn()))).toBeLessThan(0.1);
+  let calm = 0;
+  for (let i = 0; i < 1200; i++) if (step() === 'calm') calm++;
+  expect(calm).toBeGreaterThan(60);
+  actor.dispose();
+}, 30_000);
+
 test.each([[2, 1], [13, 30]])('the pen is never out without the book, closed %i frames into opening for %i', (frames, away) => {
   const { actor, step, shown } = writer('claude');
   actor.play('wait');
   for (let i = 0; i < 90; i++) step();
   actor.play('work');
-  for (let open = 0; open < frames;) {
+  const seen: boolean[][] = [];
+  let open = 0;
+  for (let i = 0; i < 180 && open < frames; i++) {
     step();
+    seen.push(shown());
     if (shown()[0]) open++;
   }
-  const seen: boolean[][] = [];
+  expect(open).toBe(frames);
   actor.play('wait');
   for (let i = 0; i < away; i++) {
     step();
@@ -284,6 +303,7 @@ test.each([[2, 1], [13, 30]])('the pen is never out without the book, closed %i 
     step();
     seen.push(shown());
   }
+  expect([seen.some(([book]) => book), seen.some(([, pen]) => pen)]).toEqual([true, true]);
   expect(seen.filter(([book, pen]) => pen && !book)).toEqual([]);
   expect(seen.at(-1)).toEqual([false, false]);
   actor.dispose();
