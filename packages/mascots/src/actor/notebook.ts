@@ -14,15 +14,29 @@ const TONES = {
 const COVER_IN_HAND = new THREE.Vector3(0.0905, -0.0218, 0.0038);
 const COVER_TURN = new THREE.Quaternion(-0.2464, 0.0023, -0.9692, 0.0006).normalize();
 const PEN_LINE = new THREE.Vector3(0.2, 0.845, 0.496).normalize();
-const NIB_IN_HAND = new THREE.Vector3(-0.0894, -0.0508, 0.0167).addScaledVector(PEN_LINE, -0.034);
+const PINCH = new THREE.Vector3(-0.0894, -0.0508, 0.0167);
+const NIB_IN_HAND = PINCH.clone().addScaledVector(PEN_LINE, -0.034);
 const NIB_LENGTH = 0.014;
 const HAND_ON_PAGE = new THREE.Quaternion(-0.091, -0.45, -0.282, 0.842).normalize();
 const TOUCH = 0.0003;
-const CLEARANCE = 0.07;
-const RAISE = 0.8;
-const LOWER = 0.35;
+const CLEARANCE = 0.12;
+const RAISE = 0.9;
+const OPENING = 0.42;
+const CLOSING = 0.16;
+const DRAWING = 0.2;
+const STOWING = 0.12;
+const GROWN = 0.8;
+const SHUT = 0.6;
+const FLAT = 0.16;
+const COVER = 0.004;
 const PAGE = { width: 0.076, depth: 0.11, thick: 0.007, x: 0.0385, y: 0.0052 };
+const LEAF = PAGE.y + PAGE.thick / 2;
 const UP = new THREE.Vector3(0, 1, 0);
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+const ease = (v: number) => {
+  const k = clamp(v);
+  return k * k * (3 - 2 * k);
+};
 
 function outlined(group: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material, line: THREE.Material, width = 0.0016) {
   group.add(new THREE.Mesh(geometry, material));
@@ -57,15 +71,15 @@ export function createNotebook(id: MascotId, place: PlaceLight, leftHand: THREE.
   const book = new THREE.Group();
   const inner = new THREE.Group();
   const page = new THREE.Group();
-  for (const side of [-1, 1]) {
+  const halves = [-1, 1].map((side) => {
     const half = new THREE.Group();
-    outlined(half, new THREE.BoxGeometry(0.082, 0.004, 0.118).translate(side * 0.041, 0, 0), cover, line);
+    outlined(half, new THREE.BoxGeometry(0.082, COVER, 0.118).translate(side * 0.041, 0, 0), cover, line);
     outlined(half, new THREE.BoxGeometry(PAGE.width, PAGE.thick, PAGE.depth).translate(side * PAGE.x, PAGE.y, 0), paper, line, 0.0008);
-    half.rotation.z = side * 0.16;
     if (side < 0) half.add(page);
     inner.add(half);
-  }
-  page.position.set(-PAGE.x, PAGE.y + PAGE.thick / 2, 0);
+    return { half, side };
+  });
+  page.position.set(-PAGE.x, LEAF, 0);
   page.rotation.y = Math.PI;
   book.add(inner);
   book.position.copy(COVER_IN_HAND);
@@ -77,7 +91,6 @@ export function createNotebook(id: MascotId, place: PlaceLight, leftHand: THREE.
   outlined(nib, new THREE.CylinderGeometry(0.003, 0.0004, 0.014, 8).translate(0, -0.007, 0), paper, line, 0.0008);
   nib.position.y = NIB_LENGTH;
   pen.add(nib);
-  pen.position.copy(NIB_IN_HAND);
   pen.quaternion.setFromUnitVectors(UP, PEN_LINE);
   rightHand.add(pen);
 
@@ -87,23 +100,46 @@ export function createNotebook(id: MascotId, place: PlaceLight, leftHand: THREE.
   const swung = new THREE.Quaternion();
   const toWrist = NIB_IN_HAND.clone().negate().applyQuaternion(HAND_ON_PAGE);
   const scratch = new THREE.Vector3();
+  const holding = { left: false, right: false };
   let held = 0;
-  let size = 0;
+  let unfolded = 0;
+  let drawn = 0;
+
+  const show = () => {
+    holding.left = book.visible = unfolded > 0;
+    holding.right = pen.visible = drawn > 0;
+    const size = Math.max(0.02, ease(unfolded / GROWN));
+    const angle = SHUT + (FLAT - SHUT) * ease(unfolded);
+    inner.scale.setScalar(size);
+    inner.position.y = ((size - 1) * COVER) / 2;
+    for (const { half, side } of halves) {
+      half.rotation.z = side * angle;
+      half.position.x = side * LEAF * (Math.sin(angle) - Math.sin(FLAT));
+    }
+    const length = Math.max(0.02, ease(drawn));
+    pen.scale.setScalar(length);
+    pen.position.lerpVectors(PINCH, NIB_IN_HAND, length);
+  };
+  show();
 
   return {
+    holding,
     gaze(target: THREE.Vector3) {
       return page.localToWorld(target.set(writing.at.x * 0.5, 0, writing.at.z * 0.5));
     },
-    show(k: number) {
-      size = Math.min(1, k * 1.05);
-      book.visible = pen.visible = k > 0.02;
-      for (const group of [inner, pen]) group.scale.setScalar(Math.max(size, 0.02));
+    carry(dt: number, open: boolean, ready: { left: boolean; right: boolean }, still: boolean) {
+      if (still) unfolded = drawn = Number(open);
+      else {
+        unfolded = clamp(unfolded + (open && (unfolded > 0 || ready.left) ? dt / OPENING : -dt / CLOSING));
+        drawn = clamp(drawn + (open && (drawn > 0 || (ready.right && unfolded > 0)) ? dt / DRAWING : -dt / STOWING));
+      }
+      show();
     },
     write(dt: number, open: boolean, looking: boolean, still: boolean): Guide {
-      held = still ? Number(open) : Math.min(1, Math.max(0, held + (open ? dt / RAISE : -dt / LOWER)));
-      guide.weight = held * held * (3 - 2 * held);
+      held = open ? clamp(still ? 1 : held + dt / RAISE) : 0;
+      guide.weight = ease(held);
       if (still) writing.still();
-      else writing.update(dt, open && held === 1 && size === 1, looking);
+      else writing.update(dt, open && held === 1 && unfolded === 1 && drawn === 1, looking);
       const { at } = writing;
       swing.set(at.swingX, 0, at.swingZ);
       swung.setFromAxisAngle(scratch.copy(swing).cross(toWrist).normalize(), swing.length() / toWrist.length());

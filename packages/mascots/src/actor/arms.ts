@@ -4,6 +4,8 @@ import { RELAXED, type Hold } from './holds';
 
 const UPPER = 0.225;
 const FORE = 0.22;
+const LOOSE = 0.06;
+const RELEASE = 0.35;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const mirror = ([x, y, z]: [number, number, number], s: number) => V(x * s, y, z);
 
@@ -57,6 +59,9 @@ export function createArm(character: Character, side: 'left' | 'right') {
   const wristRest = character.rest.get(bone('Hand')) ?? V(FORE * s, 0, 0);
   const upperRest = character.rest.get(bone('UpperArm')) ?? V(0, 0, 0);
   const hand = new THREE.Quaternion();
+  const guided = { wrist: V(0, 0, 0), before: V(0, 0, 0), palm: V(0, 0, 0), hand: new THREE.Quaternion(), dt: 0, now: false };
+  const leftover = new THREE.Quaternion();
+  let eased = 0;
   let grip: Hold['fingers'];
   let gripped = 0;
   let held = false;
@@ -86,22 +91,50 @@ export function createArm(character: Character, side: 'left' | 'right') {
     return { qUpper, qFore, qTwisted, fore };
   };
 
+  const bent = (fore: THREE.Vector3, qTwisted: THREE.Quaternion) => {
+    const reach = now.reach.clone().normalize();
+    const angle = fore.angleTo(reach);
+    const axis = V(0, 0, 0).crossVectors(fore, reach);
+    return axis.lengthSq() > 1e-6
+      ? new THREE.Quaternion().setFromAxisAngle(axis.normalize(), Math.min(0.75, angle)).multiply(qTwisted)
+      : qTwisted.clone();
+  };
+
   return {
     snap() {
       held = false;
+      guided.now = false;
+      eased = 0;
       for (const rate of Object.values(speed)) rate.set(0, 0, 0);
     },
-    update(hold: Hold, drift: THREE.Vector3, omega: number, dt: number, guide?: Guide) {
+    ready(hold: Hold, drift: number) {
+      const loose = hold.fingers ? 1 - gripped : Math.max(...hold.curl.map((c, f) => Math.abs(c - curl[f])));
+      return loose < LOOSE && now.wrist.distanceTo(goal.wrist) < drift;
+    },
+    update(hold: Hold, fingers: Hold, drift: THREE.Vector3, omega: number, dt: number, guide?: Guide) {
       goal.wrist.copy(mirror(hold.wrist, s)).add(drift);
       for (const k of AIMS) goal[k].copy(mirror(hold[k], s)).normalize();
       if (!held) {
         held = true;
         now.wrist.copy(goal.wrist);
         for (const k of AIMS) now[k].copy(goal[k]);
-        curl.splice(0, curl.length, ...hold.curl);
-        gripped = hold.fingers ? 1 : 0;
+        curl.splice(0, curl.length, ...fingers.curl);
+        gripped = fingers.fingers ? 1 : 0;
         twistNow = NaN;
       }
+      const weight = guide?.weight ?? 0;
+      const release = guided.now && weight === 0;
+      if (release) {
+        now.wrist.copy(guided.wrist);
+        speed.wrist.copy(guided.wrist).sub(guided.before).divideScalar(guided.dt);
+        now.palm.copy(guided.palm);
+        now.reach.copy(along).applyQuaternion(guided.hand);
+        for (const k of ['palm', 'reach'] as const) speed[k].set(0, 0, 0);
+        const { qTwisted, fore } = solve(now.wrist, now.palm);
+        leftover.copy(bent(fore, qTwisted)).invert().premultiply(guided.hand);
+        eased = 1;
+      }
+      guided.now = weight > 0;
       const steps = Math.max(1, Math.ceil(dt * 120));
       for (let i = 0; i < steps; i++) {
         spring(now.wrist, speed.wrist, goal.wrist, omega, dt / steps);
@@ -109,13 +142,13 @@ export function createArm(character: Character, side: 'left' | 'right') {
         spring(now.palm, speed.palm, goal.palm, omega * 0.9, dt / steps);
         spring(now.reach, speed.reach, goal.reach, omega * 0.85, dt / steps);
       }
-      for (let f = 0; f < 5; f++) curl[f] += (hold.curl[f] - curl[f]) * (1 - Math.exp(-dt * omega * 0.8));
-      if (hold.fingers) grip = hold.fingers;
-      gripped += ((hold.fingers || (guide?.weight ?? 0) > 0.6 ? 1 : 0) - gripped) * (1 - Math.exp(-dt * omega * 0.8));
+      const follow = 1 - Math.exp(-dt * (fingers.grasp ?? omega * 0.8));
+      for (let f = 0; f < 5; f++) curl[f] += (fingers.curl[f] - curl[f]) * follow;
+      if (fingers.fingers) grip = fingers.fingers;
+      gripped += ((fingers.fingers ? 1 : 0) - gripped) * follow;
 
       const wrist = now.wrist.clone();
       const palm = now.palm.clone();
-      const weight = guide?.weight ?? 0;
       if (guide && weight > 0) {
         const parent = bone('Shoulder');
         hand.setFromRotationMatrix(parent.matrixWorld).invert().multiply(guide.hand);
@@ -123,8 +156,8 @@ export function createArm(character: Character, side: 'left' | 'right') {
         palm.normalize().lerp(V(0, -1, 0).applyQuaternion(hand), weight);
       }
       let arm = solve(wrist, palm);
+      const aimed = wrist.clone();
       if (weight > 0) {
-        const aimed = wrist.clone();
         for (let i = 0; i < 3; i++) {
           const reached = elbowRest.clone().applyQuaternion(arm.qUpper).add(wristRest.clone().applyQuaternion(arm.qFore)).add(shoulder);
           aimed.addScaledVector(wrist.clone().sub(reached), weight);
@@ -132,13 +165,18 @@ export function createArm(character: Character, side: 'left' | 'right') {
         }
       }
       const { qUpper, qFore, qTwisted, fore } = arm;
-      const reach = now.reach.clone().normalize();
-      const angle = fore.angleTo(reach);
-      const bendHand = V(0, 0, 0).crossVectors(fore, reach);
-      const qHand = bendHand.lengthSq() > 1e-6
-        ? new THREE.Quaternion().setFromAxisAngle(bendHand.normalize(), Math.min(0.75, angle)).multiply(qTwisted)
-        : qTwisted;
-      if (weight > 0) qHand.slerp(hand, weight);
+      const qHand = bent(fore, qTwisted);
+      if (weight > 0) {
+        qHand.slerp(hand, weight);
+        guided.before.copy(guided.wrist);
+        guided.wrist.copy(aimed);
+        guided.palm.copy(palm);
+        guided.hand.copy(qHand);
+        guided.dt = dt;
+      } else if (eased > 0) {
+        qHand.premultiply(new THREE.Quaternion().slerp(leftover, eased * eased * (3 - 2 * eased)));
+        eased = Math.max(0, eased - dt / RELEASE);
+      }
 
       bone('UpperArm').quaternion.copy(qUpper);
       bone('LowerArm').quaternion.copy(qUpper).invert().multiply(qFore);

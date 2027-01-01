@@ -18,21 +18,34 @@ export function createPlaceLight() {
 
 export type PlaceLight = ReturnType<typeof createPlaceLight>;
 
+function pushBack(vertexShader: string, by: 'behind.x' | 'behind.y') {
+  return vertexShader
+    .replace('void main() {', 'attribute vec2 behind;\nvoid main() {')
+    .replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n' +
+        `float farther = mvPosition.z - ${by};\n` +
+        'gl_Position.z = (projectionMatrix[2][2] * farther + projectionMatrix[3][2]) * gl_Position.w / -farther;',
+    );
+}
+
 interface ToonLook {
   turn?: number;
   soft?: number;
   rimPart: number;
   lined?: boolean;
+  covered?: boolean;
 }
 
 function toon(place: PlaceLight, lit: string, shade: string, look: ToonLook, parameters: THREE.MeshToonMaterialParameters) {
-  const { turn = TURN, soft = SOFT, rimPart, lined = false } = look;
+  const { turn = TURN, soft = SOFT, rimPart, lined = false, covered = false } = look;
   const material = new THREE.MeshToonMaterial({ color: lit, ...parameters });
   const a = new THREE.Color(lit);
   const b = new THREE.Color(shade);
   const tint = new THREE.Color(b.r / Math.max(a.r, 1e-4), b.g / Math.max(a.g, 1e-4), b.b / Math.max(a.b, 1e-4));
-  if (lined) material.customProgramCacheKey = () => 'lined cloth';
+  if (lined || covered) material.customProgramCacheKey = () => `cloth ${lined ? 'lined' : ''} ${covered ? 'covered' : ''}`;
   material.onBeforeCompile = (shader) => {
+    if (covered) shader.vertexShader = pushBack(shader.vertexShader, 'behind.x');
     shader.uniforms.uShadeTint = { value: tint };
     shader.uniforms.uLight = { value: LIGHT };
     shader.uniforms.uPlaceLit = place.lit;
@@ -64,20 +77,21 @@ export function createMaterial(
   place: PlaceLight,
   materials: BakedMaterials,
   name: string,
-  { map = null, doubleSide = false, lined = false, rim = true }: { map?: THREE.Texture | null; doubleSide?: boolean; lined?: boolean; rim?: boolean } = {},
+  { map = null, doubleSide = false, lined = false, covered = false, rim = true }: { map?: THREE.Texture | null; doubleSide?: boolean; lined?: boolean; covered?: boolean; rim?: boolean } = {},
 ) {
   const def = materials[name];
   if (!def) throw new Error(`unknown material: ${name}`);
-  return toon(place, def.lit, def.shade, { turn: def.turn, soft: def.soft, rimPart: rim ? rimPartOf(name) : 0, lined }, {
+  return toon(place, def.lit, def.shade, { turn: def.turn, soft: def.soft, rimPart: rim ? rimPartOf(name) : 0, lined, covered }, {
     side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
     map,
     vertexColors: Boolean(def.gradient),
   });
 }
 
-export function createOutlineMaterial(materials: BakedMaterials, name: string, scale: number) {
+export function createOutlineMaterial(materials: BakedMaterials, name: string, scale: number, covered: boolean) {
   const material = new THREE.MeshBasicMaterial({ color: materials[name].outline, side: THREE.BackSide });
   const width = OUTLINE_WIDTH * scale;
+  material.customProgramCacheKey = () => (covered ? 'covered outline' : 'outline');
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uOutlineWidth = { value: width };
     shader.vertexShader = shader.vertexShader
@@ -86,6 +100,7 @@ export function createOutlineMaterial(materials: BakedMaterials, name: string, s
         '#include <project_vertex>',
         '#ifdef USE_SKINNING\ntransformed += normalize(objectNormal) * uOutlineWidth;\n#endif\n#include <project_vertex>',
       );
+    if (covered) shader.vertexShader = pushBack(shader.vertexShader, 'behind.y');
   };
   return material;
 }

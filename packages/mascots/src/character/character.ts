@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BakedMascot, BakedPart } from '../baked/types';
+import { createLayers } from './layers';
 import { createMaterial, createOutlineMaterial, gradientColors, type PlaceLight } from './materials';
 import { createRig } from './rig';
 
@@ -49,6 +50,7 @@ export function createCharacter(data: BakedMascot, textures: THREE.Texture[], pl
   root.add(hips);
   root.updateMatrixWorld(true);
 
+  const layersOf = createLayers(data);
   const meshes: THREE.SkinnedMesh[] = [];
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -61,10 +63,13 @@ export function createCharacter(data: BakedMascot, textures: THREE.Texture[], pl
   for (const part of data.parts) {
     const geometry = buildGeometry(part, data.materials[part.material].gradient);
     geometries.push(geometry);
+    const behind = layersOf(part);
+    if (behind) geometry.setAttribute('behind', new THREE.BufferAttribute(behind, 2));
     const colour = createMaterial(place, data.materials, part.material, {
       map: part.map < 0 ? null : textures[part.map],
       doubleSide: part.doubleSide,
       lined: part.lined,
+      covered: behind !== null,
       rim: !WITHOUT_RIM.has(part.name),
     });
     materials.push(colour);
@@ -74,7 +79,7 @@ export function createCharacter(data: BakedMascot, textures: THREE.Texture[], pl
     meshes.push(mesh);
 
     if (part.outline <= 0) continue;
-    const line = createOutlineMaterial(data.materials, part.material, part.outline);
+    const line = createOutlineMaterial(data.materials, part.material, part.outline, behind !== null);
     materials.push(line);
     const outline = new THREE.SkinnedMesh(geometry, line);
     outline.morphTargetInfluences = mesh.morphTargetInfluences;
