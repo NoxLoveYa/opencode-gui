@@ -13,13 +13,14 @@ Load it only with `await import('@openchamber/mascots')`. A static import puts t
 - `shown` fires when the mascot starts to appear. The swap then takes 1.45 s, or 0.3 s with reduced motion. Delay `act('hello')` yourself. The mockup waited 350 ms for a first arrival and 1100 ms after a swap.
 - `prepare` fetches and decodes ahead of time and keeps at most two mascots' files ready.
 - A mascot that fails to load leaves the canvas empty and the loop stopped, also during a swap: the old one is let go, since the host hides the canvas. A failure of a mascot no longer wanted is not reported. `failed` is not retried until the next `want`.
+- A change of layout kind starts her cloth and hair again. Her arms go on from where they are, unless she was not being drawn at that moment (`off`, covered, hidden tab): then they start in the new pose.
 - A lost graphics context reports `suspended`. The view comes back on its own and reports `shown` again, or `failed` again when a mascot had failed to load and nothing was wanted since.
 - `dispose` closes the graphics context only if the canvas has left the document by the next tick, so that React strict mode can reuse a mounted canvas. Do not reuse a canvas that was removed.
 - `createMascotView` throws when the browser refuses WebGL.
 
 ## Frame rate
 
-`src/view/pace.ts` decides which display frames are drawn. While she speaks, a swap runs, a gesture is under way, or the pointer, layout or mood changed in the last moments, it is about 60 a second (50 to 90, whatever divides the display's rate). When she only waits it is about 30. A call that changes something brings the full rate back on the next display frame. The solver keeps its own fixed step at any rate, and hanging parts are drawn between its last two steps.
+`src/view/pace.ts` decides which display frames are drawn. While she speaks, a swap runs, a gesture is under way, something of her writing moves (a stroke, the book or pen coming or going, her hand going over to the page or leaving it), or the pointer, layout or mood changed in the last moments, it is about 60 a second (50 to 90, whatever divides the display's rate). When she only waits, or pauses in her writing, it is about 30. A call that changes something brings the full rate back on the next display frame. The solver keeps its own fixed step at any rate, and hanging parts are drawn between its last two steps.
 
 ## Sharpness
 
@@ -52,7 +53,7 @@ While she works (`work`), the book lies in her left hand and moves with it, open
 
 The pen is fixed in the hand. `PEN_GRIP` in `holds.ts`, `PEN_LINE` and `NIB_IN_HAND` belong together: change one and the fingers miss the pen or go through it. The same goes for the `book` hold and `COVER_IN_HAND` and `COVER_TURN`. Astra holds the book 4 cm further out, with her elbow higher (`AIR`), or her bell cuff stands up against her chest and shakes. `src/actor/writing.test.ts` checks nib, page and fingers for all three.
 
-The book and the pen follow the hands, not a clock of their own (`carry` in `notebook.ts`). The book grows out of her left palm only after that hand has arrived with its fingers open, and the pen grows out of her grip after the book has started. When the act changes, both hands stay and her fingers keep their hold until the book is gone, while she lifts the pen; only then do the arms leave. An act that changes halfway runs the same steps back from where they are, and without motion both are there or gone at once. `createArm` lets go of the page by carrying on from the place and speed the hand had there. Adding that way back on top of the arm's own move makes her cuffs shake.
+The book and the pen follow the hands, not a clock of their own (`carry` in `notebook.ts`). The book grows out of her left palm only after that hand has arrived with its fingers open, and the pen grows out of her grip after the book has started and is gone no later than it. When the act changes, both hands stay and her fingers keep their hold until the book is gone, while she lifts the pen; only then do the arms leave. An act that changes halfway runs the same steps back from where they are, and without motion both are there or gone at once. `createArm` lets go of the page by carrying on from the place and speed the hand had there, measured between the last two frames that took time: a redraw for a new size takes none. Adding that way back on top of the arm's own move makes her cuffs shake.
 
 ## Baked files
 

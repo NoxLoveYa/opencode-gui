@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+﻿import * as THREE from 'three';
 import type { MascotId } from '../../index';
 import { createMaterial, type PlaceLight } from '../character/materials';
 import type { BakedMaterials } from '../baked/types';
@@ -104,6 +104,7 @@ export function createNotebook(id: MascotId, place: PlaceLight, leftHand: THREE.
   let held = 0;
   let unfolded = 0;
   let drawn = 0;
+  let carrying = false;
 
   const show = () => {
     holding.left = book.visible = unfolded > 0;
@@ -124,15 +125,22 @@ export function createNotebook(id: MascotId, place: PlaceLight, leftHand: THREE.
 
   return {
     holding,
+    get moving() {
+      return carrying || (guide.weight > 0 && writing.moving());
+    },
     gaze(target: THREE.Vector3) {
       return page.localToWorld(target.set(writing.at.x * 0.5, 0, writing.at.z * 0.5));
     },
     carry(dt: number, open: boolean, ready: { left: boolean; right: boolean }, still: boolean) {
+      const bookWas = unfolded;
+      const penWas = drawn;
       if (still) unfolded = drawn = Number(open);
       else {
         unfolded = clamp(unfolded + (open && (unfolded > 0 || ready.left) ? dt / OPENING : -dt / CLOSING));
-        drawn = clamp(drawn + (open && (drawn > 0 || (ready.right && unfolded > 0)) ? dt / DRAWING : -dt / STOWING));
+        const stow = Math.max(dt / STOWING, bookWas > 0 ? (penWas * dt) / (bookWas * CLOSING) : 0);
+        drawn = unfolded > 0 ? clamp(drawn + (open && (drawn > 0 || ready.right) ? dt / DRAWING : -stow)) : 0;
       }
+      carrying = unfolded !== bookWas || drawn !== penWas;
       show();
     },
     write(dt: number, open: boolean, looking: boolean, still: boolean): Guide {
@@ -140,10 +148,10 @@ export function createNotebook(id: MascotId, place: PlaceLight, leftHand: THREE.
       guide.weight = ease(held);
       if (still) writing.still();
       else writing.update(dt, open && held === 1 && unfolded === 1 && drawn === 1, looking);
+      if (guide.weight === 0 && !looking) return guide;
       const { at } = writing;
       swing.set(at.swingX, 0, at.swingZ);
       swung.setFromAxisAngle(scratch.copy(swing).cross(toWrist).normalize(), swing.length() / toWrist.length());
-      page.updateWorldMatrix(true, false);
       page.getWorldQuaternion(guide.hand).multiply(swung).multiply(HAND_ON_PAGE);
       page.localToWorld(guide.wrist.set(at.x + at.swingX, at.y + TOUCH + (1 - guide.weight) * CLEARANCE, at.z + at.swingZ));
       guide.wrist.sub(scratch.copy(NIB_IN_HAND).applyQuaternion(guide.hand));

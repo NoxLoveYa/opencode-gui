@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+﻿import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -86,10 +86,14 @@ function writer(id: MascotId) {
       }));
       return { book: Math.max(0, ...inBook), pen: Math.max(0, ...inPen) };
     },
-    step(moves = true) {
-      actor.update(FRAME, { x: 0, spin: 0, targets, mouth: {}, talking: false, moves, near: true, bust: false });
+    step({ moves = true, dt = FRAME, bust = false } = {}) {
+      const motion = actor.update(dt, { x: 0, spin: 0, targets, mouth: {}, talking: false, moves, near: true, bust });
       character.root.updateMatrixWorld(true);
+      return motion;
     },
+    hand: () => rightHand.getWorldPosition(point(0, 0, 0)),
+    shown: () => props.map(({ visible }) => visible),
+    sound: () => Object.values(character.bones).every((bone) => bone.matrixWorld.elements.every(Number.isFinite)),
     nib() {
       const nib = tip.mesh.localToWorld(point(0, tip.box.min.y, 0));
       const over = pages.map(({ mesh, box }) => {
@@ -134,7 +138,7 @@ test.each(['claude', 'astra', 'whale'] as const)('%s writes on the page of a boo
 
 test('without motion she stands with the nib on the page', () => {
   const { actor, step, nib } = writer('claude');
-  for (let i = 0; i < 20; i++) step(false);
+  for (let i = 0; i < 20; i++) step({ moves: false });
   const { gap, inside } = nib();
   expect(inside).toBe(true);
   expect(gap).toBeGreaterThan(0);
@@ -169,3 +173,118 @@ test.each(['claude', 'astra', 'whale'] as const)('no finger of %s is in the book
   expect(deepest.pen).toBeLessThan(0.0005);
   actor.dispose();
 }, 60_000);
+
+function largestStep(frames: number, hand: () => THREE.Vector3, step: () => void) {
+  let before = hand();
+  let largest = 0;
+  for (let i = 0; i < frames; i++) {
+    step();
+    const at = hand();
+    largest = Math.max(largest, at.distanceTo(before));
+    before = at;
+  }
+  return largest;
+}
+
+test('a redraw that takes no time while she writes leaves her pose sound', () => {
+  const { actor, step, sound } = writer('claude');
+  for (let i = 0; i < 90; i++) step();
+  step({ dt: 0 });
+  actor.play('wait');
+  for (let i = 0; i < 60; i++) {
+    step();
+    expect(sound()).toBe(true);
+  }
+  actor.dispose();
+});
+
+test('leaving work after one frame does not fling her hand', () => {
+  const { actor, step, hand } = writer('claude');
+  actor.play('wait');
+  for (let i = 0; i < 90; i++) step();
+  actor.play('work');
+  step();
+  actor.play('wait');
+  expect(largestStep(30, hand, step)).toBeLessThan(0.03);
+  actor.dispose();
+});
+
+test.each(['claude', 'astra', 'whale'] as const)('the pen hand of %s does not jump when close-up comes and goes', (id) => {
+  const { actor, step, hand } = writer(id);
+  for (let i = 0; i < 180; i++) step();
+  let largest = 0;
+  for (const [bust, frames] of [[true, 120], [false, 180], [true, 6], [false, 60]] as const) {
+    actor.settle();
+    largest = Math.max(largest, largestStep(frames, hand, () => step({ bust })));
+  }
+  expect(largest).toBeLessThan(0.022);
+  actor.dispose();
+}, 30_000);
+
+test('she is in her new pose at once when she comes back from hiding', () => {
+  const { actor, step, hand } = writer('claude');
+  actor.play('wait');
+  for (let i = 0; i < 90; i++) step();
+  actor.play('idle');
+  actor.settle(true);
+  step();
+  expect(largestStep(6, hand, step)).toBeLessThan(0.01);
+  actor.dispose();
+});
+
+test('the full frame rate holds while anything of her writing moves', () => {
+  const { actor, step, nib } = writer('claude');
+  const run = (seconds: number, bust = false) => {
+    let before = nib();
+    return Array.from({ length: Math.round(seconds / FRAME) }, () => {
+      const motion = step({ bust });
+      const at = nib();
+      const moved = Math.hypot(at.along - before.along, at.gap - before.gap);
+      before = at;
+      return { motion, moved };
+    });
+  };
+  run(3);
+  const writing = run(12);
+  const closing = run(3, true);
+  const opening = run(1.2);
+
+  expect(writing.filter(({ motion, moved }) => moved > 0.0002 && motion !== 'lively')).toEqual([]);
+  expect(writing.filter(({ motion }) => motion === 'calm').length).toBeGreaterThan(30);
+  expect(closing.slice(0, 20).filter(({ motion }) => motion !== 'lively')).toEqual([]);
+  expect(closing.slice(-60).filter(({ motion }) => motion !== 'calm')).toEqual([]);
+  expect(opening.filter(({ motion }) => motion !== 'lively')).toEqual([]);
+  for (let i = 0; i < 60; i++) step({ moves: false });
+  expect(step({ moves: false })).toBe('resting');
+  actor.dispose();
+}, 30_000);
+
+test.each([[2, 1], [13, 30]])('the pen is never out without the book, closed %i frames into opening for %i', (frames, away) => {
+  const { actor, step, shown } = writer('claude');
+  actor.play('wait');
+  for (let i = 0; i < 90; i++) step();
+  actor.play('work');
+  for (let open = 0; open < frames;) {
+    step();
+    if (shown()[0]) open++;
+  }
+  const seen: boolean[][] = [];
+  actor.play('wait');
+  for (let i = 0; i < away; i++) {
+    step();
+    seen.push(shown());
+  }
+  actor.play('work');
+  for (let i = 0; i < 60; i++) {
+    step();
+    seen.push(shown());
+  }
+  actor.play('wait');
+  for (let i = 0; i < 30; i++) {
+    step();
+    seen.push(shown());
+  }
+  expect(seen.filter(([book, pen]) => pen && !book)).toEqual([]);
+  expect(seen.at(-1)).toEqual([false, false]);
+  actor.dispose();
+});

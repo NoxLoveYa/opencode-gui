@@ -126,7 +126,7 @@ export function createArm(character: Character, side: 'left' | 'right') {
       const release = guided.now && weight === 0;
       if (release) {
         now.wrist.copy(guided.wrist);
-        speed.wrist.copy(guided.wrist).sub(guided.before).divideScalar(guided.dt);
+        speed.wrist.copy(guided.wrist).sub(guided.before).multiplyScalar(guided.dt > 0 ? 1 / guided.dt : 0);
         now.palm.copy(guided.palm);
         now.reach.copy(along).applyQuaternion(guided.hand);
         for (const k of ['palm', 'reach'] as const) speed[k].set(0, 0, 0);
@@ -134,6 +134,7 @@ export function createArm(character: Character, side: 'left' | 'right') {
         leftover.copy(bent(fore, qTwisted)).invert().premultiply(guided.hand);
         eased = 1;
       }
+      const guiding = guided.now;
       guided.now = weight > 0;
       const steps = Math.max(1, Math.ceil(dt * 120));
       for (let i = 0; i < steps; i++) {
@@ -168,11 +169,16 @@ export function createArm(character: Character, side: 'left' | 'right') {
       const qHand = bent(fore, qTwisted);
       if (weight > 0) {
         qHand.slerp(hand, weight);
-        guided.before.copy(guided.wrist);
-        guided.wrist.copy(aimed);
+        if (!guiding) {
+          guided.wrist.copy(aimed);
+          guided.dt = 0;
+        } else if (dt > 0) {
+          guided.before.copy(guided.wrist);
+          guided.wrist.copy(aimed);
+          guided.dt = dt;
+        }
         guided.palm.copy(palm);
         guided.hand.copy(qHand);
-        guided.dt = dt;
       } else if (eased > 0) {
         qHand.premultiply(new THREE.Quaternion().slerp(leftover, eased * eased * (3 - 2 * eased)));
         eased = Math.max(0, eased - dt / RELEASE);
@@ -197,6 +203,7 @@ export function createArm(character: Character, side: 'left' | 'right') {
         const mix = (from: number, to: number) => from + (to - from) * gripped;
         rotation.set(mix(rotation.x, x), mix(rotation.y, y), mix(rotation.z, z));
       }
+      return eased > 0 || (weight > 0 && weight < 1);
     },
   };
 }

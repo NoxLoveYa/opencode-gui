@@ -98,8 +98,9 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
       s.place.set(x);
       s.turn.set(0);
     },
-    settle() {
+    settle(hidden = false) {
       first = true;
+      if (hidden) for (const arm of Object.values(arms)) arm.snap();
     },
     update(dt: number, scene: Scene): Motion {
       const still = !scene.moves;
@@ -183,6 +184,7 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
         : a;
       book.carry(dt, open, { left: arms.left.ready(HOLDS.book, ARRIVED), right: arms.right.ready(HOLDS.pen, Infinity) }, still);
       const parting = !open && book.holding.left;
+      let handing = false;
       for (const [side, sign, phase] of SIDES) {
         const name = parting ? HELD[side] : holds[side];
         const fingers = book.holding[side] ? HELD[side] : name;
@@ -199,11 +201,8 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
         }
         if (name === 'wave') d.x += sign * 0.045 * sin(time * 8.5);
         let guide: Guide | undefined;
-        if (side === 'right') {
-          root.updateMatrixWorld(true);
-          guide = book.write(dt, open, look === 'book', still);
-        }
-        arms[side].update(poses[name], poses[fingers], d, first ? 60 : omega, dt, guide);
+        if (side === 'right') guide = book.write(dt, open, look === 'book', still);
+        handing = arms[side].update(poses[name], poses[fingers], d, omega, dt, guide) || handing;
       }
       if (act === 'hello') bones.rightHand.rotation.z += 0.22 * sin(time * 8.5 - 0.5);
 
@@ -245,7 +244,8 @@ export function createActor(mascot: Mascot, place: PlaceLight) {
       if (still) return 'settling';
       const walking = Math.abs(scene.x - x) > 0.003 || spin !== 0;
       const turning = Math.abs(yaw * 0.9 + drifting * 0.07 - yawNow) > TURNING;
-      return walking || turning || since < GESTURE || ENERGETIC.includes(act) ? 'lively' : 'calm';
+      const busy = handing || book.moving;
+      return walking || turning || busy || since < GESTURE || ENERGETIC.includes(act) ? 'lively' : 'calm';
     },
     dispose() {
       book.dispose();
