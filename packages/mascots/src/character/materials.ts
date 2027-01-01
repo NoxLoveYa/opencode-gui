@@ -25,7 +25,7 @@ function pushBack(vertexShader: string, by: 'behind.x' | 'behind.y') {
       '#include <project_vertex>',
       '#include <project_vertex>\n' +
         `float farther = mvPosition.z - ${by};\n` +
-        'gl_Position.z = (projectionMatrix[2][2] * farther + projectionMatrix[3][2]) * gl_Position.w / -farther;',
+        'gl_Position.z = (projectionMatrix[2][2] * farther + projectionMatrix[3][2]) * gl_Position.w / (projectionMatrix[2][3] * farther + projectionMatrix[3][3]);',
     );
 }
 

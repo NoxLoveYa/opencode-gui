@@ -211,7 +211,7 @@ export function createMascotView(canvas: HTMLCanvasElement, { moves, mouth, onSt
       const resized = layout.kind !== 'off' && (fit() || before.kind === 'off');
       const moved = before.kind !== layout.kind && layout.kind !== 'off';
       if (layout.kind !== 'off') project(0);
-      if (moved) cast.relocate();
+      if (moved) cast.relocate(!running);
       sync();
       cast.follow();
       if (running && (resized || moved)) render(moved ? 1 / 60 : 0, moved);

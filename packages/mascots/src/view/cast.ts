@@ -248,10 +248,10 @@ export function createCast({ renderer, camera, place, world, moves, layout, shot
     follow() {
       void follow();
     },
-    relocate() {
+    relocate(hidden: boolean) {
       if (!actor) return;
       actor.jump(shot().x);
-      actor.settle();
+      actor.settle(hidden);
       relight();
     },
     play(name: MascotAct) {

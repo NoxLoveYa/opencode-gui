@@ -74,6 +74,7 @@ export function createWriting() {
 
   return {
     at,
+    moving: () => time < length,
     still() {
       writing = false;
       from = to = { x: 0, y: 0, z: 0 };
