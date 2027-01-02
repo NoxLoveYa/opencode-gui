@@ -122,6 +122,9 @@ const closeLockSync = (fsImpl: typeof fsSync, lockPath: string, handle: number) 
 const RELEASE_ATTEMPTS = 6;
 const TRANSIENT_UNLINK_CODES = new Set<unknown>(['EPERM', 'EACCES', 'EBUSY']);
 
+const REFUSED_OPEN_ATTEMPTS = 50;
+const DELETE_PENDING_CODES = process.platform === 'win32' ? TRANSIENT_UNLINK_CODES : new Set<unknown>();
+
 const unlinkReleased = async (fsImpl: typeof fs, lockPath: string, owned: Pick<BigIntStats, 'dev' | 'ino'>) => {
   for (let attempt = 1; ; attempt += 1) {
     const current = await fsImpl.lstat(lockPath, { bigint: true });
@@ -311,12 +314,17 @@ export async function withSourceControlFileLock<Result>(lockPath: string, operat
   const confirmedLive = new Set<string>();
   let handle: FileHandle | undefined;
   let reclaimed = false;
+  let refusedOpens = 0;
   try {
     await fsImpl.mkdir(path.dirname(lockPath), { recursive: true });
     while (!handle) {
       try {
         handle = await fsImpl.open(lockPath, 'wx', 0o600);
       } catch (error) {
+        if (hasSourceControlErrorCode(error) && DELETE_PENDING_CODES.has(error.code) && ++refusedOpens < REFUSED_OPEN_ATTEMPTS && performance.now() < deadline) {
+          await delay(5);
+          continue;
+        }
         if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') throw lockError(lockPath, false, error);
         if (!reclaimed) {
           reclaimed = await withReclaimGuard(fsImpl, lockPath, deadline, (ownsGuard) => reclaimAbandoned(fsImpl, lockPath, confirmedLive, ownsGuard));
@@ -355,12 +363,17 @@ export function withSourceControlFileLockSync<Result>(lockPath: string, operatio
   const deadline = performance.now() + waitMs;
   let handle;
   let reclaimed = false;
+  let refusedOpens = 0;
   try {
     fsImpl.mkdirSync(path.dirname(lockPath), { recursive: true });
     while (handle === undefined) {
       try {
         handle = fsImpl.openSync(lockPath, 'wx', 0o600);
       } catch (error) {
+        if (hasSourceControlErrorCode(error) && DELETE_PENDING_CODES.has(error.code) && ++refusedOpens < REFUSED_OPEN_ATTEMPTS && performance.now() < deadline) {
+          sleepSync(5);
+          continue;
+        }
         if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') throw lockError(lockPath, false, error);
         if (!reclaimed) {
           reclaimed = withReclaimGuardSync(fsImpl, lockPath, deadline, (ownsGuard) => reclaimAbandonedSync(fsImpl, lockPath, ownsGuard));

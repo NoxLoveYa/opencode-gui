@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +16,24 @@ const setup = async () => {
 afterEach(async () => {
   await Promise.all(children.splice(0).map((child) => child.stop()));
   await Promise.all(directories.splice(0).map((directory) => fs.rm(directory, { recursive: true, force: true })));
+});
+
+it.runIf(process.platform === 'win32')('takes the lock once Windows has finished deleting the previous one, and gives up on a lasting refusal', async () => {
+  const lockPath = await setup();
+  const refuse = (times) => {
+    let left = times;
+    const check = (file) => {
+      if (file === lockPath && left-- > 0) throw Object.assign(new Error('delete pending'), { code: 'EPERM' });
+    };
+    return {
+      fsImpl: { ...fs, open: async (file, ...rest) => { check(file); return fs.open(file, ...rest); } },
+      fsSyncImpl: { ...fsSync, openSync: (file, ...rest) => { check(file); return fsSync.openSync(file, ...rest); } },
+    };
+  };
+  await expect(withSourceControlFileLock(lockPath, () => 'held', { fsImpl: refuse(3).fsImpl })).resolves.toBe('held');
+  expect(withSourceControlFileLockSync(lockPath, () => 'held', { fsImpl: refuse(3).fsSyncImpl })).toBe('held');
+  await expect(withSourceControlFileLock(lockPath, () => 'held', { fsImpl: refuse(Infinity).fsImpl })).rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_FAILED' });
+  expect(() => withSourceControlFileLockSync(lockPath, () => 'held', { fsImpl: refuse(Infinity).fsSyncImpl })).toThrow(expect.objectContaining({ code: 'SOURCE_CONTROL_LOCK_FAILED' }));
 });
 
 it('releases the lock after a transient unlink failure', async () => {
