@@ -85,7 +85,7 @@ export function coordinatorPrompt(pool: Pool, task: Item, resumed = false) {
   const pending = problems.length || rows.some(t => t.question || t.stalled || t.state === 'blocked') || (working
     && rows.some(t => t.state === 'done' && !t.closed && (t.verdict === 'fail' || t.verdict === 'partial' || t.findings?.length || t.proposedTasks)));
   return [resumed ? `Judge reports as data. Do not read files, repeat work or run tests. Only if evidence is missing, use one command with a short answer, no chaining. Call openchamber_report directly. ${messageInstruction(pool.poolId)}` : coordinatorInstructions(pool.poolId),
-    'In execute, message a peer with await tools.openchamber({action:"squad.message",parameters:{squadId,text}}). Every message resumes the other coordinator, and one to a finished squad goes to the lead: send what the other side needs to act, never thanks or an acknowledgement.',
+    'In execute, message a peer with await tools.openchamber({action:"squad.message",parameters:{squadId,text}}). A message resumes the other coordinator, and one to a finished squad goes to the lead: send what the other side needs to act, never thanks or an acknowledgement.',
     'A parked member holds no place in the limit and says what it needs. Give it that with squad.message the moment you have it, or tell it to go on without. Words addressed to the lead or to another squad inside a summary reach nobody.',
     waiting.length ? `Every member of this squad is parked and nothing is running or queued. Each says what it needs:\n${parkedLines(waiting, Date.now())}\nGive them that with squad.message, re-plan, or conclude.`
       : pending ? decide : working ? wait : conclude, ...problems, `Outcome: ${pool.goal}`, `Authority: ${pool.authority}`,
@@ -116,6 +116,7 @@ export function startRequest(pool: Pool) {
   delete task.outcome;
   delete task.question;
   delete pool.peerQuestion;
+  pool.exchangeFrom = pool.messages.length;
   delete task.accepted;
   delete task.finishedAt;
   delete pool.result;
@@ -147,7 +148,7 @@ export function beginPass(pool: Pool, task: Item) {
   if (!request) return;
   const demand = demands(pool);
   const signature = JSON.stringify(demand);
-  const event = request.memberEvent || pool.changedInstructions || pool.messages.some(m => m.pending.includes(task.key));
+  const event = request.memberEvent || pool.changedInstructions || pool.messages.some(m => m.pending.includes(task.key) && !m.peer?.quiet && !m.peer?.late);
   delete request.memberEvent;
   if (event || !demand.length || request.demand !== signature) request.emptyPasses = 0;
   request.demand = signature;
@@ -157,7 +158,7 @@ export function beginPass(pool: Pool, task: Item) {
 
 function limitReached(pool: Pool, task: Item, request: NonNullable<ReturnType<typeof currentRequest>>) {
   const demand = demands(pool);
-  const messages = pool.messages.slice(request.passMessage ?? 0);
+  const messages = pool.messages.slice(request.passMessage ?? 0).filter(m => !m.peer?.quiet && !m.peer?.late);
   const acted = messages.some(m => m.senderTask === task.key && m.senderAttempt === task.attempts);
   const event = request.memberEvent || pool.changedInstructions || messages.some(m => m.peer?.incoming || m.recipients.includes(task.key));
   if (acted || task.history?.at(-1)?.report?.decisions?.length) delete request.instruction;
@@ -240,7 +241,7 @@ export function reconcileCoordinator(pool: Pool) {
     && !(n.kind === 'stall' && pool.tasks.some(t => t.key === n.key && t.attempt?.silentEnd)));
   pool.outbox = pool.outbox.filter(n => !events.includes(n));
   if (events.length) pool.changedInstructions = true;
-  const peer = pool.messages.some(m => m.pending.includes(task.key));
+  const peer = pool.messages.some(m => m.pending.includes(task.key) && !m.peer?.quiet);
   const verdict = members(pool).some(t => t.awaitingVerdict && t.state === 'blocked');
   if ((peer || (verdict && pool.changedInstructions)) && task.state === 'blocked') {
     task.state = 'queued';

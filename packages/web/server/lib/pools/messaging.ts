@@ -9,6 +9,7 @@ import { shownId, storedId } from './names.js';
 import type { createPoolStore } from './store.js';
 
 type Message = Pool['messages'][number];
+const PEER_WAKE_LIMIT = 6;
 export const pageInput = z.strictObject({
   after: z.number().int().nonnegative().default(0),
   limit: z.number().int().min(1).max(50).default(20),
@@ -35,7 +36,16 @@ export function appendTeamContext(store: Store, pool: Pool, item: Item) {
 
 export function peerPrompt({ peer, text, fallbackFor }: Message) {
   if (fallbackFor) return text;
-  return peer?.incoming ? `From the coordinator of "${peer.title}" (${peer.squadId}), a peer squad of your team:\n${text}\nReply with squad.message {squadId:"${peer.squadId}", text}.` : '';
+  if (!peer?.incoming) return '';
+  const call = `squad.message {squadId:"${peer.squadId}", text}`;
+  const next = peer.reply ? `This answers your message. Do not reply to thank or acknowledge: use ${call} only if it asks you something or you still need something from them.`
+    : peer.late ? `Reply with ${call} only if it asks you something, never to thank or acknowledge.`
+      : `Reply with ${call}.`;
+  return `From the coordinator of "${peer.title}" (${peer.squadId}), a peer squad of your team:\n${text}\n${next}`;
+}
+
+function exchanged(pool: Pool, squadId: string) {
+  return pool.messages.slice(pool.exchangeFrom ?? 0).filter(m => m.peer?.squadId === squadId && !m.peer.leadReceipt && !m.fallbackFor);
 }
 
 export function finishPeerRequests(store: Store, pool: Pool, words: string, save: (pool: Pool) => void) {
@@ -55,7 +65,7 @@ export function finishPeerRequests(store: Store, pool: Pool, words: string, save
     peer.seen = peer.answered = request.peer.answered = true;
     asker.messages.push({ id: asker.messages.length + 1, at: Date.now(), from: source, text, fallbackFor: request.id,
       to: { task: manager.key }, recipients: [manager.key], pending: [manager.key],
-      peer: { incoming: true, answered: true, title, squadId: source } });
+      peer: { incoming: true, answered: true, title, squadId: source, quiet: peer.late } });
     save(asker);
   }
 }
@@ -147,15 +157,20 @@ export function peerMessage(store: Store, pool: Pool, sender: Item | undefined, 
   if (target.messages.length >= 1000) throw new Error('This squad has reached its message limit');
   const source = shownId(pool.poolId);
   const answer = pool.messages.some(m => m.peer?.incoming && m.peer.squadId === squadId && !m.peer.answered && !m.peer.leadReceipt);
+  const reply = pool.messages.some(m => m.peer?.incoming && m.peer.squadId === squadId && !m.peer.answered && !m.peer.reply && !m.peer.leadReceipt && !m.pending.length);
+  const recent = exchanged(pool, squadId);
+  const late = recent.some(m => m.peer?.reply);
+  const count = Math.min(recent.length, exchanged(target, source).length);
+  const quiet = count >= PEER_WAKE_LIMIT;
   for (const m of pool.messages) if (m.peer?.incoming && m.peer.squadId === squadId && !m.peer.leadReceipt) m.peer.answered = true;
   for (const m of target.messages) if (m.peer?.squadId === source && !m.peer.incoming && !m.peer.leadReceipt) m.peer.answered = true;
-  if (outgoing.peer) outgoing.peer.answered = answer;
+  if (outgoing.peer) Object.assign(outgoing.peer, { answered: answer, reply, late, quiet });
   pool.messages.push(outgoing);
   target.messages.push({ id: target.messages.length + 1, at: outgoing.at, text, from: source, to: { task: receiver.key }, recipients: [receiver.key],
-    pending: [receiver.key], peer: { squadId: source, title: name, incoming: true, answered: answer, sourceId: outgoing.id } });
+    pending: [receiver.key], peer: { squadId: source, title: name, incoming: true, answered: answer, reply, late, quiet, sourceId: outgoing.id } });
   save(pool);
   save(target);
-  return publicMessage(outgoing);
+  return quiet ? `Saved for "${title}", which reads it with its next turn and is not woken for it: your squads have exchanged ${count} messages with no work done in between. Go on with your own work, or ask the lead if you cannot.` : publicMessage(outgoing);
 }
 
 export function updateReceipt(subject: Pool, machine: string) {
