@@ -84,13 +84,21 @@ const isPidReused = ({ pid, start }: { pid: number; start: string }) => Promise.
 const reusedRecords = new Set<string>();
 const verifying = new Set<string>();
 
-const verifyInBackground = (content: string, owner: { pid: number; start: string }) => {
+const verifyInBackground = (content: string, owner: { pid: number; start: string }, confirmedLive?: Set<string>) => {
   if (verifying.has(content)) return;
   verifying.add(content);
   void isPidReused(owner).then((reused) => {
     if (reused) reusedRecords.add(content);
+    else confirmedLive?.add(content);
     verifying.delete(content);
   });
+};
+
+const judgeReclaimable = (content: string, mtimeMs: number, confirmedLive?: Set<string>) => {
+  if (isAbandoned(content, mtimeMs) || reusedRecords.delete(content)) return true;
+  const owner = confirmedLive?.has(content) ? null : ownerToVerify(content, mtimeMs);
+  if (owner) verifyInBackground(content, owner, confirmedLive);
+  return false;
 };
 
 const sleepSync = (milliseconds: number) => {
@@ -266,14 +274,7 @@ async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string, confirmedLi
     const stats = await handle.stat({ bigint: true });
     if (!stats.isFile()) return false;
     const content = await handle.readFile('utf8');
-    if (!isAbandoned(content, Number(stats.mtimeMs))) {
-      const owner = confirmedLive.has(content) ? null : ownerToVerify(content, Number(stats.mtimeMs));
-      if (!owner) return false;
-      if (!await isPidReused(owner)) {
-        confirmedLive.add(content);
-        return false;
-      }
-    }
+    if (!judgeReclaimable(content, Number(stats.mtimeMs), confirmedLive)) return false;
     const current = await fsImpl.lstat(lockPath, { bigint: true });
     if (!sameFile(current, stats) || !await ownsGuard()) return false;
     await fsImpl.unlink(lockPath);
@@ -292,11 +293,7 @@ function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string, ownsGuard
     const stats = fsImpl.fstatSync(handle, { bigint: true });
     if (!stats.isFile()) return false;
     const content = fsImpl.readFileSync(handle, 'utf8');
-    if (!isAbandoned(content, Number(stats.mtimeMs)) && !reusedRecords.delete(content)) {
-      const owner = ownerToVerify(content, Number(stats.mtimeMs));
-      if (owner) verifyInBackground(content, owner);
-      return false;
-    }
+    if (!judgeReclaimable(content, Number(stats.mtimeMs))) return false;
     const current = fsImpl.lstatSync(lockPath, { bigint: true });
     if (!sameFile(current, stats) || !ownsGuard()) return false;
     fsImpl.unlinkSync(lockPath);

@@ -99,7 +99,12 @@ it('takes over an old lock whose process id now belongs to another process, neve
 
   await fs.writeFile(lockPath, JSON.stringify({ ...record, start: `${record.start}0` }));
   await fs.utimes(lockPath, new Date(0), new Date(0));
-  await expect(withSourceControlFileLock(lockPath, () => 1, { waitMs: 0 })).resolves.toBe(1);
+  await expect(withSourceControlFileLock(lockPath, () => 1, { waitMs: 10_000 })).resolves.toBe(1);
+
+  await fs.writeFile(lockPath, JSON.stringify({ ...record, start: `${record.start}1` }));
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  await expect(withSourceControlFileLock(lockPath, () => 1, { waitMs: 0 })).rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+  await expect.poll(() => withSourceControlFileLock(lockPath, () => 1, { waitMs: 0 }).catch(() => 0), { timeout: 10_000 }).toBe(1);
 });
 
 it('a synchronous contender takes over a reused process id on a later attempt', async () => {
