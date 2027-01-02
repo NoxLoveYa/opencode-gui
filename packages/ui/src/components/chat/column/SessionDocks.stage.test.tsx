@@ -18,7 +18,7 @@ const { showStageDock, StageDocksContext } = await import('./stageDock');
 const { SessionActivity } = await import('../composer/ui/SessionActivity');
 const { ActivityRowContext } = await import('@/hooks/useActivityRow');
 const { createActivityRow } = await import('../composer/state/activityRow');
-const { watchPanelClearance } = await import('../composer/state/floatingPanelStack');
+const { holdDockClearance, watchPanelClearance } = await import('../composer/state/floatingPanelStack');
 const { registerComposerInsetReader } = await import('../composer/state/composerInsetReaders');
 
 const sdk = OpenCode.make({ baseUrl: 'http://docks.test', fetch: () => new Promise<Response>(() => undefined) });
@@ -130,7 +130,7 @@ test('a typed reason for denying survives the move between the activity card and
     }
 });
 
-test('on Stage session activity holds both requests, and its open card lifts the mascot without taking transcript room', async () => {
+test('on Stage session activity holds both requests, and its open card takes transcript room only under a docked mascot', async () => {
     const column = document.createElement('div');
     column.setAttribute('data-composer-bound', '');
     const spacer = document.createElement('div');
@@ -138,8 +138,9 @@ test('on Stage session activity holds both requests, and its open card lifts the
     column.append(spacer, host);
     document.body.append(column);
     const releaseSpacer = registerComposerInsetReader(spacer);
-    let lifted = 0;
-    const releaseWatch = watchPanelClearance(column, (height) => { lifted = height; });
+    let lifted: number[] = [];
+    const releaseWatch = watchPanelClearance(column, (height, row) => { lifted = [height, row]; });
+    const reserve = () => spacer.style.getPropertyValue('--chat-floating-panel-reserve');
     const measure = HTMLElement.prototype.getBoundingClientRect;
     HTMLElement.prototype.getBoundingClientRect = function () {
         const rect = measure.call(this);
@@ -166,12 +167,19 @@ test('on Stage session activity holds both requests, and its open card lifts the
     const opened = (kind: string) => host.querySelector(`[data-section=${kind}] .oc-activity-fold`)?.getAttribute('data-open');
     try {
         expect([opened('permission'), opened('question')]).toEqual(['true', 'false']);
-        expect(lifted).toBe(200);
+        expect(lifted).toEqual([200, 0]);
+        expect(reserve()).toBe('');
+        const undock = holdDockClearance(column, 150);
+        expect(reserve()).toBe('350px');
+        undock();
+        const stepAside = holdDockClearance(column, 0);
+        expect(reserve()).toBe('200px');
+        stepAside();
         await act(async () => revealRequest('form_b'));
         expect(opened('question')).toBe('true');
         await act(async () => host.querySelector<HTMLElement>('[data-activity-arrow]')?.click());
-        expect(lifted).toBe(0);
-        expect(spacer.style.getPropertyValue('--chat-floating-panel-reserve')).toBe('');
+        expect(lifted).toEqual([0, 200]);
+        expect(reserve()).toBe('');
     } finally {
         HTMLElement.prototype.getBoundingClientRect = measure;
         await act(async () => root.unmount());

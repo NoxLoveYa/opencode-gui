@@ -5,11 +5,18 @@ import {
     type FloatingPanelClearance,
 } from './composerInsetReaders';
 
+interface Overlay {
+    height: number;
+    row: number;
+}
+
+type WatchPanel = (height: number, row: number) => void;
+
 interface ColumnPanels {
     stack: FloatingPanelClearance[];
-    dock: number;
-    overlays: { height: number }[];
-    watchers: Set<(height: number) => void>;
+    docks: number[];
+    overlays: Overlay[];
+    watchers: Set<WatchPanel>;
 }
 
 interface HeldClearance {
@@ -20,7 +27,7 @@ interface HeldClearance {
 const columns = new WeakMap<HTMLElement, ColumnPanels>();
 
 const panelsOf = (column: HTMLElement): ColumnPanels => {
-    const panels = columns.get(column) ?? { stack: [], dock: 0, overlays: [], watchers: new Set() };
+    const panels = columns.get(column) ?? { stack: [], docks: [], overlays: [], watchers: new Set() };
     columns.set(column, panels);
     return panels;
 };
@@ -28,23 +35,29 @@ const panelsOf = (column: HTMLElement): ColumnPanels => {
 const topOf = (stack: readonly FloatingPanelClearance[]): FloatingPanelClearance | undefined =>
     [...stack].reverse().find((entry) => entry.clearance > 0) ?? stack.at(-1);
 
-const raisedBy = ({ stack, overlays }: ColumnPanels): number =>
-    Math.max(topOf(stack)?.clearance ?? 0, ...overlays.map((overlay) => overlay.height));
+const sumOf = (heights: readonly number[]): number => heights.reduce((total, height) => total + height, 0);
 
-const tellWatchers = (panels: ColumnPanels) => panels.watchers.forEach((watch) => watch(raisedBy(panels)));
+const highestOf = (overlays: readonly Overlay[]): number => Math.max(0, ...overlays.map((overlay) => overlay.height));
+
+const tellWatcher = ({ stack, overlays }: ColumnPanels, watch: WatchPanel) => {
+    const height = Math.max(topOf(stack)?.clearance ?? 0, highestOf(overlays));
+    watch(height, height > 0 ? 0 : Math.max(0, ...overlays.map((overlay) => overlay.row)));
+};
 
 const publish = (column: HTMLElement, panels: ColumnPanels) => {
-    const { stack, dock, overlays, watchers } = panels;
+    const { stack, docks, overlays, watchers } = panels;
     const top = topOf(stack);
-    tellWatchers(panels);
-    if (!top && dock === 0) {
+    watchers.forEach((watch) => tellWatcher(panels, watch));
+    if (!top && docks.length === 0) {
         if (watchers.size === 0 && overlays.length === 0) columns.delete(column);
         withdrawFloatingPanelClearance(column);
         return;
     }
+    const dock = sumOf(docks);
+    const overlay = docks.length > 0 ? highestOf(overlays) : 0;
     publishFloatingPanelClearance(column, {
-        clearance: (top?.clearance ?? 0) + dock,
-        tailReserve: (top?.tailReserve ?? 0) + dock,
+        clearance: Math.max(top?.clearance ?? 0, overlay) + dock,
+        tailReserve: Math.max(top?.tailReserve ?? 0, overlay) + dock,
     });
 };
 
@@ -71,22 +84,22 @@ export const holdPanelClearance = (column: HTMLElement): HeldClearance => {
 };
 
 export const readPanelTailReserve = (column: HTMLElement): number =>
-    Math.max(0, readFloatingPanelTailReserve(column) - (columns.get(column)?.dock ?? 0));
+    Math.max(0, readFloatingPanelTailReserve(column) - sumOf(columns.get(column)?.docks ?? []));
 
 export const holdDockClearance = (column: HTMLElement, height: number): (() => void) => {
     const panels = panelsOf(column);
-    panels.dock += height;
+    panels.docks.push(height);
     publish(column, panels);
     return () => {
-        panels.dock -= height;
+        panels.docks.splice(panels.docks.indexOf(height), 1);
         publish(column, panels);
     };
 };
 
-export const watchPanelClearance = (column: HTMLElement, watch: (height: number) => void): (() => void) => {
+export const watchPanelClearance = (column: HTMLElement, watch: WatchPanel): (() => void) => {
     const panels = panelsOf(column);
     panels.watchers.add(watch);
-    watch(raisedBy(panels));
+    tellWatcher(panels, watch);
     return () => {
         panels.watchers.delete(watch);
     };
@@ -94,18 +107,18 @@ export const watchPanelClearance = (column: HTMLElement, watch: (height: number)
 
 export const holdOverlayClearance = (column: HTMLElement) => {
     const panels = panelsOf(column);
-    const overlay = { height: 0 };
+    const overlay: Overlay = { height: 0, row: 0 };
     panels.overlays.push(overlay);
     return {
-        set: (height: number) => {
-            overlay.height = height;
-            tellWatchers(panels);
+        set: (value: Overlay) => {
+            Object.assign(overlay, value);
+            publish(column, panels);
         },
         release: () => {
             const index = panels.overlays.indexOf(overlay);
             if (index === -1) return;
             panels.overlays.splice(index, 1);
-            tellWatchers(panels);
+            publish(column, panels);
         },
     };
 };

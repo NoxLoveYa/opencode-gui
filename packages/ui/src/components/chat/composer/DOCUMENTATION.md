@@ -827,10 +827,16 @@ The docked mascot adds her own height below the newest panel's
 (`holdDockClearance` in `state/floatingPanelStack.ts`): she sits on top of an
 floating question, permission or BTW panel, so the clearance and reserve are the
 sum of both. `watchPanelClearance` tells her how high the panel is. The open
-session activity card floats over the transcript and asks for no room
-(`holdOverlayClearance`, held by `useActivityCardClearance`): only the watchers
-hear its height, so she and Stage's words and board rise above it while the
-tail reserve and the riders stay where they are.
+session activity card floats over the transcript and asks for no room of its own
+(`holdOverlayClearance`, held by `useActivityCardClearance`): without a docked
+mascot only the watchers hear its height, so Stage's words and board rise above
+it while the tail reserve and the riders stay where they are. Docked in
+Companion she sits on the card, so the card's height joins hers in both, or she
+would stand on the last lines of the transcript. Where the card leaves her too
+little chat and she steps out, she keeps a dock of height 0, so opening the card
+does not drop the transcript behind it. While the card is closed the watchers
+hear the height of its pill instead, as the second value: her words rise above
+it and she stays on the message box.
 
 ## Floating composer
 

@@ -20,6 +20,7 @@ export interface RoomInput {
     composerTop: number | null;
     draftText: readonly TextBox[];
     panel: number;
+    row: number;
     stage: Pick<StageInput, 'scene' | 'board' | 'list'> | null;
 }
 
@@ -35,6 +36,7 @@ export interface MascotCaptionBox {
     start: number;
     width: number;
     bottom: number | 'composer';
+    lift: number;
     maxHeight: number;
 }
 
@@ -44,6 +46,7 @@ export interface MascotRoom {
     figure: MascotFigure | null;
     caption: MascotCaptionBox | null;
     shelf: { start: number; width: number } | null;
+    aside?: true;
     stage?: StageRoom;
 }
 
@@ -73,6 +76,8 @@ const CAPTION_COLUMN = 300;
 const CAPTION_HEIGHT = 360;
 const DOCK_CAPTION_HEIGHT = 118;
 const LINE_CAPTION_HEIGHT = 78;
+const CAPTION_FOOT = 6;
+const BUST_OVERLAP = 18;
 const DOCK_GAP = 14;
 const CHAT_LEFT_OVER_PANEL = 420;
 
@@ -106,6 +111,7 @@ const stand = ({ width, height, column, rtl }: RoomInput, start: number): Mascot
             start: CAPTION_START,
             width: Math.round(start - CAPTION_START - HANDS_CLEAR),
             bottom,
+            lift: 0,
             maxHeight: Math.max(0, height - bottom - CAPTION_TOP),
         },
         shelf: null,
@@ -152,7 +158,9 @@ const draftRoom = ({ width, height, column, rtl, composerTop, draftText }: RoomI
     return { ...NO_ROOM, kind: 'portrait', figure: bustFigure(aboveTitle, Math.round((width - aboveTitle.width) / 2), Math.round(height - titleTop), rtl) };
 };
 
-const bust = ({ width, column, rtl }: RoomInput): MascotRoom => {
+const liftOver = (row: number) => Math.max(0, row - CAPTION_FOOT);
+
+const bust = ({ width, column, rtl, row }: RoomInput): MascotRoom => {
     const size = column >= BUST_COLUMN ? BUST : SMALL_BUST;
     const inner = composerStart(width, column);
     const captionStart = inner + size.width + DOCK_GAP;
@@ -164,7 +172,8 @@ const bust = ({ width, column, rtl }: RoomInput): MascotRoom => {
             start: captionStart,
             width: Math.round((width + column) / 2) - captionStart - COLUMN_GAP,
             bottom: 'composer',
-            maxHeight: Math.min(DOCK_CAPTION_HEIGHT, size.height - size.crown),
+            lift: liftOver(row),
+            maxHeight: Math.min(DOCK_CAPTION_HEIGHT, size.height - size.crown, size.height - BUST_OVERLAP - liftOver(row)),
         },
         shelf: { start: inner, width: width - 2 * inner },
     };
@@ -193,20 +202,20 @@ export const mascotRoom = (input: RoomInput): MascotRoom => {
     const start = Math.max((width - column) / 2, Math.min(width - column - COLUMN_GAP, STAND_LEFT_TARGET));
     if (start >= STAND_LEFT && height >= STAND_HEIGHT) return stand(fitted, start);
     if (draft) return draftRoom(docked);
-    if (input.panel > 0 && height - input.panel - BUST.height < CHAT_LEFT_OVER_PANEL) return NO_ROOM;
-    if (docked.column >= SMALL_BUST_COLUMN && height >= BUST_HEIGHT) return bust(docked);
     if (docked.column < CAPTION_COLUMN || height < CAPTION_HEIGHT) return NO_ROOM;
+    if (input.panel > 0 && height - input.panel - BUST.height < CHAT_LEFT_OVER_PANEL) return { ...NO_ROOM, aside: true };
+    if (docked.column >= SMALL_BUST_COLUMN && height >= BUST_HEIGHT) return bust(docked);
     const inner = Math.round((width - docked.column) / 2) + 16;
     return {
         kind: 'caption',
         sideRoom: 0,
         figure: null,
-        caption: { start: inner, width: docked.column - 32, bottom: 'composer', maxHeight: LINE_CAPTION_HEIGHT },
+        caption: { start: inner, width: docked.column - 32, bottom: 'composer', lift: liftOver(input.row), maxHeight: LINE_CAPTION_HEIGHT },
         shelf: { start: composerStart(width, docked.column), width: width - 2 * composerStart(width, docked.column) },
     };
 };
 
 export const dockedHeight = (room: MascotRoom, speaking: boolean): number => {
-    if (room.kind === 'bust' && room.figure?.bottom === 'composer') return room.figure.height - 18;
-    return room.kind === 'caption' && speaking ? LINE_CAPTION_HEIGHT + 8 : 0;
+    if (room.kind === 'bust' && room.figure?.bottom === 'composer') return room.figure.height - BUST_OVERLAP;
+    return room.kind === 'caption' && speaking ? LINE_CAPTION_HEIGHT + 8 + (room.caption?.lift ?? 0) : 0;
 };

@@ -209,9 +209,10 @@
   z-index: 10;
 }
 
-.oc-chat-frame[data-mascot-scene] :is(.stage-words, .mascot-status, [data-draft-title], [data-chat-strip]) {
+.oc-chat-frame[data-mascot-scene] :is(.stage-words, .mascot-status, [data-draft-title], [data-starter-chip] > button:first-child, [data-starter-add], [data-chat-strip]) {
   --foreground: var(--on-scene);
   --muted-foreground: var(--on-scene-muted);
+  --oc-text-intermediate: var(--on-scene);
   --primary-text: var(--scene-name);
   --interactive-hover: rgb(255 255 255 / 0.14);
   color: var(--on-scene);
@@ -366,6 +367,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .mascot-layer:is([data-mascot-layer="bust"], [data-mascot-layer="caption"]) > :is(.mascot-canvas, .mascot-caption, .mascot-shelf),
+  :is(.stage-words, .stage-work) {
+    transition: bottom 0.18s var(--oc-motion-layout-easing);
+  }
+
   .stage-board {
     animation: stage-lay 0.42s cubic-bezier(0.2, 0.85, 0.3, 1);
   }

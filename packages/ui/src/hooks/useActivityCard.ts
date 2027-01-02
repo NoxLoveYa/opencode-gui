@@ -25,12 +25,13 @@ export function useActivityCardClearance(anchor: React.RefObject<HTMLElement | n
     React.useLayoutEffect(() => {
         const node = anchor.current;
         const column = node?.closest<HTMLElement>('[data-composer-bound]');
-        if (!open || !node || !column) return;
+        if (!node || !column) return;
         const held = holdOverlayClearance(column);
         const update = () => {
             const gap = Number.parseFloat(getComputedStyle(node).marginBottom) || 0;
-            const height = node.getBoundingClientRect().height;
-            held.set(height > 0 ? Math.ceil(height + gap) : 0);
+            const box = node.getBoundingClientRect().height;
+            const height = box > 0 ? Math.ceil(box + gap) : 0;
+            held.set(open ? { height, row: 0 } : { height: 0, row: height });
         };
         update();
         const observer = globalThis.ResizeObserver ? new ResizeObserver(update) : null;

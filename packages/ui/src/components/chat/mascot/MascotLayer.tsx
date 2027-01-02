@@ -51,8 +51,8 @@ const dockStyle = (panel: number): React.CSSProperties & Record<'--mascot-dock',
 const figureStyle = ({ start, width, height, bottom }: MascotFigure): React.CSSProperties =>
     ({ insetInlineStart: start, bottom: bottomOf(bottom), width, height });
 
-const captionStyle = ({ start, width, bottom, maxHeight }: MascotCaptionBox): React.CSSProperties =>
-    ({ insetInlineStart: start, bottom: bottomOf(bottom), width, maxHeight });
+const captionStyle = ({ start, width, bottom, lift, maxHeight }: MascotCaptionBox): React.CSSProperties =>
+    ({ insetInlineStart: start, bottom: `calc(${bottomOf(bottom)} + ${lift}px)`, width, maxHeight });
 
 export const MascotLayer: React.FC<MascotLayerProps> = ({
     presence, mascot, scene, turn, player, working, sessionId, directory, draft, expanded, onScreen, transcript, onStage, load,
