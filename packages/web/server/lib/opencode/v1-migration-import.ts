@@ -6,6 +6,7 @@ import path from 'node:path';
 import { z } from 'zod';
 
 import { hasChildProcessExited, stopOpenCodeByClosingStdin } from './managed-process-stop.js';
+import { stripUiPasswordEnv } from '../ui-auth/password-env.js';
 
 export interface MigrationDatabase {
   all: (sql: string, params?: (string | number)[]) => unknown[];
@@ -160,16 +161,18 @@ export const runOpenCodeOnCopy =
   (launch: V1ImportLaunch, env: NodeJS.ProcessEnv): RunV1Import =>
   async ({ dataHome, dbPath }) => {
     const password = crypto.randomBytes(24).toString('base64url');
+    const childEnv = {
+      ...env,
+      ...launch.env,
+      XDG_DATA_HOME: dataHome,
+      OPENCODE_DB: dbPath,
+      OPENCODE_PASSWORD: password,
+      OPENCODE_SERVER_PASSWORD: password,
+    };
+    stripUiPasswordEnv(childEnv);
     const child = spawn(launch.binary, [...(launch.args ?? []), 'serve', '--stdio', '--hostname', '127.0.0.1', '--port', '0'], {
       cwd: dataHome,
-      env: {
-        ...env,
-        ...launch.env,
-        XDG_DATA_HOME: dataHome,
-        OPENCODE_DB: dbPath,
-        OPENCODE_PASSWORD: password,
-        OPENCODE_SERVER_PASSWORD: password,
-      },
+      env: childEnv,
       stdio: ['pipe', 'pipe', 'ignore'],
       windowsHide: true,
     });

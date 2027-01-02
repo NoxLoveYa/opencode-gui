@@ -1,4 +1,5 @@
 
+import { stripUiPasswordEnv } from '../ui-auth/password-env.js';
 import { SpaceError } from './errors.js';
 import { tail } from './exec-http.js';
 import type { CommandOptions, RunCommand } from './command-contracts.js';
@@ -83,11 +84,11 @@ const subcommandOf = (args: string[]) => {
 export function createHostGit({ runCommand, gitPath = 'git', environment = process.env }: { runCommand: RunCommand; gitPath?: string; environment?: NodeJS.ProcessEnv }) {
   const baseEnvironment = hostGitEnvironment(environment);
 
-  const run = (directory: string, args: string[], { env = {}, stdin, timeoutMs = QUERY_TIMEOUT_MS, maxOutputBytes = QUERY_MAX_OUTPUT_BYTES, keepTail = false, killTree = false, keepAtExit = false, signal }: CommandOptions = {}) => runCommand(
-    gitPath,
-    ['-C', directory, ...args],
-    { env: { ...baseEnvironment, ...env }, stdin, timeoutMs, maxOutputBytes, keepTail, killTree, keepAtExit, signal },
-  );
+  const run = (directory: string, args: string[], { env = {}, stdin, timeoutMs = QUERY_TIMEOUT_MS, maxOutputBytes = QUERY_MAX_OUTPUT_BYTES, keepTail = false, killTree = false, keepAtExit = false, signal }: CommandOptions = {}) => {
+    const childEnv = { ...baseEnvironment, ...env };
+    stripUiPasswordEnv(childEnv);
+    return runCommand(gitPath, ['-C', directory, ...args], { env: childEnv, stdin, timeoutMs, maxOutputBytes, keepTail, killTree, keepAtExit, signal });
+  };
 
   const output = async (directory: string, args: string[], options?: CommandOptions) => {
     const result = await run(directory, args, options);

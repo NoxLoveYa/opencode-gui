@@ -98,6 +98,13 @@ describe('createHostGit', () => {
     }]);
   });
 
+  it('keeps the interface password out of git on the host, whichever layer holds it', async () => {
+    const { calls, runCommand } = recordingRunner({ code: 0, stdout: '', stderr: '' });
+    const git = createHostGit({ runCommand, environment: { PATH: '/usr/bin', OPENCHAMBER_UI_PASSWORD: 'secret' } });
+    await git.output('/repo', ['status'], { env: { OPENCHAMBER_UI_PASSWORD_FILE: '/secret' } });
+    expect(Object.keys(calls[0].options.env).filter((name) => name.includes('UI_PASSWORD'))).toEqual([]);
+  });
+
   it('names the subcommand when git fails, past its -c options', async () => {
     const { runCommand } = recordingRunner({ code: 128, stdout: '', stderr: 'fatal: bad object\n' });
     const git = createHostGit({ runCommand, environment: {} });

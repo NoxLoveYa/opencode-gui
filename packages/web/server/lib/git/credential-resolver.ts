@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { isExtensionProviderId, isProviderId, isProviderUserId } from '../source-control/provider-id.js';
 import { descriptorAllowsLoopbackHttp, isLoopbackHost } from './loopback-http.js';
 import { isPrivateNetworkHost } from '../source-control/private-network-host.js';
+import { stripUiPasswordEnv } from '../ui-auth/password-env.js';
 import type { BigIntStats, Stats } from 'node:fs';
 import type { ProviderDescriptor } from '../source-control/provider-contract.js';
 import type { ManagedSshCredentialRecord } from './ssh-credential-storage.js';
@@ -187,7 +188,9 @@ export function normalizeGitRemoteEndpoint<RemoteUrl>(remoteUrl: RemoteUrl) {
 }
 
 const runFile: CredentialFileExecutor = (file: string, args: string[], { input = '', deadline = Date.now() + 30_000, controls, env }: CredentialFileOptions = {}) => new Promise<CredentialFileResult>((resolve, reject) => {
-  const child = spawn(file, args, { env: env ? { ...process.env, ...env } : process.env,
+  const childEnv = { ...process.env, ...env };
+  stripUiPasswordEnv(childEnv);
+  const child = spawn(file, args, { env: childEnv,
     shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];

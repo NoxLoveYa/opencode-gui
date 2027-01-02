@@ -4,7 +4,7 @@ import { simpleGit } from './simple-git-loader.js';
 import { createSerialRefresh } from './serial-refresh.js';
 import { requestedRevertScopeSchema, resolveRevertScope, unstageForRevert } from './revert-scope.js';
 import { assertReadableCommittedSide, hasIndexEntry, readIndexEntries, restoreIndexEntries, unstageIndexEntries, type IndexEntrySnapshot } from './index-snapshot.js';
-import { stripAppImageLauncherEnv } from '../inherited-env.js';
+import { isUiPasswordVariable, stripAppImageLauncherEnv } from '../inherited-env.js';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -480,7 +480,7 @@ export const buildGitEnv = async (directory: string, withSshAgent = true) => {
   const inherited = stripAppImageLauncherEnv({ ...process.env });
   const variables = await directoryEnvironmentForGit(directory);
   const env = variables ? overlayEnvironment(inherited, variables) : inherited;
-  for (const name of Object.keys(env)) if (PATHSPEC_MODE_ENV_NAMES.has(name.toUpperCase())) delete env[name];
+  for (const name of Object.keys(env)) if (PATHSPEC_MODE_ENV_NAMES.has(name.toUpperCase()) || isUiPasswordVariable(name)) delete env[name];
   if (process.platform === 'win32') env.MSYS = [env.MSYS, 'noglob'].filter(Boolean).join(' ');
   if (withSshAgent && (!env.SSH_AUTH_SOCK || !env.SSH_AUTH_SOCK.trim())) {
     const resolved = await resolveSshAuthSock();

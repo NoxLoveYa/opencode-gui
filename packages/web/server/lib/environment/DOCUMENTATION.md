@@ -13,10 +13,17 @@ worktree setup commands and `/api/fs/exec`. There are two layers:
   project actions, setup commands, exec and the shell commands agents run in
   that project and its worktrees.
 
-The managed OpenCode server, project environment commands, agent shell
-overrides and terminal sessions exclude `OPENCHAMBER_UI_PASSWORD` and
-`OPENCHAMBER_UI_PASSWORD_FILE` after merging their variables. OpenChamber
-also declines to reuse an OpenCode process that still has either variable.
+No child that runs user or repository code gets `OPENCHAMBER_UI_PASSWORD` or
+`OPENCHAMBER_UI_PASSWORD_FILE`. Each launch strips them with
+`../ui-auth/password-env.ts` after its last overlay: the managed and shared
+OpenCode servers and the V1 import server, terminal sessions, agent shell
+overrides, project environment commands, worktree setup and teardown shells,
+`/api/fs/exec` and scheduled checks (`../fs/exec-command.ts`), every Git
+process and so every hook (`../git-process/`), Git credential commands and
+Spaces' host Git. The shared OpenCode starter lays the server's environment
+under the one it is given, so there the names are set to `undefined` instead
+of removed. A new launch needs the same. OpenChamber also declines to reuse an
+OpenCode process that still has either variable.
 
 ## Modules
 

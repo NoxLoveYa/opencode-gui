@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { spawn as nodeSpawn, ChildProcess } from 'node:child_process';
 import type { CommandResult } from './exec-jobs.js';
 import { createExecOutput } from './exec-output.js';
+import { stripUiPasswordEnv } from '../ui-auth/password-env.js';
 
 export interface CommandOptions {
   shell: string;
@@ -103,9 +104,11 @@ export const runCommandInDirectory = ({ shell, shellFlag, command, resolvedCwd, 
     let settled = false;
     let timeout: ReturnType<typeof setTimeout> | null = null;
 
+    const env = { ...execEnv };
+    stripUiPasswordEnv(env);
     const child = spawn(shell, [shellFlag, command], {
       cwd: resolvedCwd,
-      env: execEnv,
+      env,
       windowsHide: true,
       windowsVerbatimArguments,
       detached: process.platform !== 'win32',

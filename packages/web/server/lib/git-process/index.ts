@@ -5,6 +5,7 @@ import os from 'node:os';
 import { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
 import { PROCESS_TITLES, processTitleArgs, titledExecutable } from '../process-title.js';
+import { stripUiPasswordEnv } from '../ui-auth/password-env.js';
 
 const IDLE_STOP_MS = 60_000;
 
@@ -446,6 +447,12 @@ const stoppedBeforeStart = () => Object.assign(new Error('Git was stopped before
 
 const gitProcesses = new GitProcessHost();
 
+const gitChildEnv = (source: NodeJS.ProcessEnv = process.env) => {
+  const env = { ...source };
+  stripUiPasswordEnv(env);
+  return env;
+};
+
 const execInServer = (file: string, args: string[], { input, deadline, signal, ...options }: GitExecOptions) => (
   new Promise<GitOutput>((resolve, reject) => {
     if (signal?.aborted) return reject(stoppedBeforeStart());
@@ -465,11 +472,12 @@ export function execGit(file: string, args: string[], options: GitExecOptions & 
 export function execGit(file: string, args: string[], options?: GitExecOptions & { encoding?: BufferEncoding }): Promise<{ stdout: string; stderr: string }>;
 export function execGit(file: string, args: string[], options?: GitExecOptions): Promise<GitOutput>;
 export async function execGit(file: string, args: string[], options: GitExecOptions = {}) {
-  const withEncoding = { encoding: 'utf8' as const, ...options };
+  const withEncoding = { encoding: 'utf8' as const, ...options, env: gitChildEnv(options.env) };
   return forksTheServer ? gitProcesses.execFile(file, args, withEncoding) : execInServer(file, args, withEncoding);
 }
 
 export const spawnGit: StartGit = (file, args, options = {}) => {
   if (!forksTheServer && options.deadline !== undefined && options.deadline <= Date.now()) throw Object.assign(new Error('Git ran out of time before it started'), { killed: true });
-  return forksTheServer ? gitProcesses.spawn(file, args, options) : spawnInServer(file, args, { ...options, windowsHide: true });
+  const clean = { ...options, env: gitChildEnv(options.env) };
+  return forksTheServer ? gitProcesses.spawn(file, args, clean) : spawnInServer(file, args, { ...clean, windowsHide: true });
 };

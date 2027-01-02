@@ -783,8 +783,8 @@ describe.runIf(canRunGit())('file actions on a name that reads as a pattern', ()
     it('keeps every letter case of these variables out of the Git environment', async () => {
       const repo = await repoWith({});
       for (const name of PATHSPEC_MODES) {
-        vi.stubEnv(name, '1');
         vi.stubEnv(name.toLowerCase(), '1');
+        if (process.platform !== 'win32') vi.stubEnv(name, '1');
       }
       const env = await buildGitEnv(repo);
       expect(Object.keys(env).filter((name) => PATHSPEC_MODES.includes(name.toUpperCase()))).toEqual([]);
@@ -3237,6 +3237,38 @@ describe('createWorktree', () => {
       } else {
         process.env.XDG_DATA_HOME = previousXdgDataHome;
       }
+    }
+  });
+
+  it('keeps the interface password out of a worktree setup shell', async () => {
+    if (!canRunGit()) return;
+
+    const repo = createTempDir();
+    initializeRepository(repo, { readme: true });
+    fs.writeFileSync(path.join(repo, 'environment.cjs'), "require('node:fs').writeFileSync('SETUP_ENV', Object.keys(process.env).filter((name) => /UI_PASSWORD|FROM_SETTINGS/i.test(name)).join());\n");
+    runGit(repo, ['add', 'environment.cjs']);
+    runGit(repo, ['commit', '-m', 'environment']);
+    vi.stubEnv('XDG_DATA_HOME', createTempDir());
+    vi.stubEnv('OPENCHAMBER_UI_PASSWORD', 'secret');
+    configureGitEnvironment({ forDirectory: async () => ({ OPENCHAMBER_UI_PASSWORD_FILE: '/secret', FROM_SETTINGS: '1' }) });
+
+    try {
+      const created = await createWorktree(repo, {
+        mode: 'new',
+        branchName: 'feature/setup-environment',
+        worktreeName: 'setup-environment',
+        returnAfterDirectoryCreated: true,
+        startCommand: 'node environment.cjs',
+      });
+
+      await expect.poll(
+        async () => (await getWorktreeBootstrapStatus(created.path)).phase,
+        { timeout: 10_000 },
+      ).toBe('setup-ready');
+      expect(fs.readFileSync(path.join(created.path, 'SETUP_ENV'), 'utf8')).toBe('FROM_SETTINGS');
+    } finally {
+      configureGitEnvironment(null);
+      vi.unstubAllEnvs();
     }
   });
 

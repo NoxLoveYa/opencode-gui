@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { GitProcessHost, startHelperProcess } from './index.js';
+import { execGit, GitProcessHost, spawnGit, startHelperProcess } from './index.js';
 import { simpleGit, simpleGitSpawnsThroughHelper } from '../git/simple-git-loader.js';
 
 const unix = process.platform !== 'win32';
@@ -26,6 +26,24 @@ const hostWithHelpers = () => {
   });
   return { host, helpers };
 };
+
+it('keeps the interface password out of git and the hooks it runs', async () => {
+  const printed = ['-e', 'process.stdout.write(Object.keys(process.env).filter((name) => name.includes("UI_PASSWORD")).join())'];
+  vi.stubEnv('OPENCHAMBER_UI_PASSWORD', 'secret');
+  vi.stubEnv('OPENCHAMBER_UI_PASSWORD_FILE', '/secret');
+  for (const name of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(name, process.cwd());
+  try {
+    expect((await execGit(process.execPath, printed)).stdout).toBe('');
+    expect((await execGit(process.execPath, printed, { env: { ...process.env } })).stdout).toBe('');
+    const child = spawnGit(process.execPath, printed, { env: { ...process.env }, stdio: ['ignore', 'pipe', 'ignore'] });
+    let output = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+    await new Promise((resolve) => child.once('close', resolve));
+    expect(output).toBe('');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 describe.skipIf(!unix)('git started by the server', () => {
   it('runs in the helper process, also when simple-git starts it', async () => {
