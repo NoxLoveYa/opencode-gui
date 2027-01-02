@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { writePrivateFileAtomic } from '../opencode/atomic-write.js';
 import { hasErrorCode } from './input-guards.js';
 import type { JsonObject } from '../shared/json-values.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 export const PLUGIN_SECRET_MARKER_KEY = '$openchamberPluginSecret';
 export const PLUGIN_SECRET_MARKER_VERSION = 1;
@@ -92,7 +93,7 @@ const bindingsFileSchema = z.object({
 const runCommandProcess: VaultCommandRunner = (command, args, options) => new Promise((resolve, reject) => {
   let settled = false;
   const child = spawn(command, [...args], {
-    env: options.env,
+    env: envWithoutUiPassword(options.env),
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
     timeout: 15_000,

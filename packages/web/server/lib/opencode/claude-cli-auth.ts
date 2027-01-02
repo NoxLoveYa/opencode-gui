@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isRecord, isString } from '../shared/guards.js';
+import { stripUiPasswordEnv } from '../ui-auth/password-env.js';
 
 export interface ClaudeCliAuthOptions {
   spawnSyncFn?: typeof spawnSync;
@@ -84,6 +85,7 @@ export const getClaudeCliAuthStatus = ({
   delete childEnv.ANTHROPIC_API_KEY;
   delete childEnv.ANTHROPIC_AUTH_TOKEN;
   delete childEnv.CLAUDE_CODE_OAUTH_TOKEN;
+  stripUiPasswordEnv(childEnv);
 
   try {
     let result = readStatus(spawnSyncFn, 'claude', childEnv);

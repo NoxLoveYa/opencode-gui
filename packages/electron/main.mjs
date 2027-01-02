@@ -54,7 +54,7 @@ import { createBackgroundWindowClose, FLUSH_WINDOW_STATE, isLastVisibleMacWindow
 import { createBackgroundWindowNotifications } from './background-window-notifications.mjs';
 import { ensureToastActivatorShortcut, resolveStartMenuShortcutPath } from './windows-toast-shortcut.mjs';
 import { serverServiceLabel } from './server-service/locales.mjs';
-import { DEFAULT_DESKTOP_PORT, LOOPBACK_BIND_HOST, applyLocalServerEnv, isPortFree, lanBlockedWarning, pickUnusedPort, resolveLocalServerConfig } from './local-server-config.mjs';
+import { DEFAULT_DESKTOP_PORT, LOOPBACK_BIND_HOST, isPortFree, lanBlockedWarning, pickUnusedPort, resolveLocalServerConfig, startWithLocalServerEnv } from './local-server-config.mjs';
 import { describeStartupEnvironmentOverrides, resolveStartupUrlProbePlan } from './startup-url-selection.mjs';
 import { clearAppCache } from './app-cache.mjs';
 import { hideWindow, isWindowHidePending, showWindow } from './window-hide.mjs';
@@ -1268,9 +1268,7 @@ const localServerPaths = () => ({
 const startEmbeddedServer = async (config) => {
   const paths = localServerPaths();
   const chosenPort = await localPreflight.choosePort(config.storedPort, config.bindHost);
-  applyLocalServerEnv(process.env, config, paths);
-  const { startWebUiServer } = await import('@openchamber/web/server/index.js');
-  const handle = await startWebUiServer({
+  const handle = await startWithLocalServerEnv(process.env, config, paths, async () => (await import('@openchamber/web/server/index.js')).startWebUiServer({
     port: chosenPort,
     host: config.bindHost,
     uiPassword: config.uiPassword,
@@ -1284,7 +1282,7 @@ const startEmbeddedServer = async (config) => {
     getDesktopRuntimeConfig: localRuntimeConfig,
     desktopUpdater: localDesktopUpdater,
     desktopSshForward: openSshForwardForHub,
-  });
+  }));
   await mutateSettingsRoot((root) => {
     root.desktopLocalPort = handle.getPort();
   }).catch((error) => log.warn('[electron] could not save the local server port:', error));

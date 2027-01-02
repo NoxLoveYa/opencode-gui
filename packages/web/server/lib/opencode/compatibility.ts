@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const execute = promisify(execFile);
 const versionSchema = z.string().regex(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/);
@@ -60,7 +61,7 @@ export const readOpenCodeInfo = async (response: Response, { propagateBodyError 
 export const readOpenCodeCliVersion = async (launch: OpenCodeCliLaunch, options: OpenCodeCliOptions = {}) => {
   const { stdout } = await execute(launch.binary, [...launch.args, '--version'], {
     ...options,
-    env: { ...(options.env ?? process.env), ...launch.env },
+    env: envWithoutUiPassword({ ...(options.env ?? process.env), ...launch.env }),
     encoding: 'utf8', timeout: 15_000, maxBuffer: 16 * 1024, windowsHide: true,
   });
   const match = /^(?:opencode\s+v?)?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\s*$/.exec(stdout.trim());

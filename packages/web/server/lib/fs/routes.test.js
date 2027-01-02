@@ -1875,7 +1875,7 @@ describe('fs reveal', () => {
 
     expect(res.statusCode).toBe(500);
     expect(res.body).toEqual({ error: 'Failed to launch file browser' });
-    expect(spawn).toHaveBeenCalledWith(command, args, { windowsHide: true, stdio: 'ignore', detached: true });
+    expect(spawn).toHaveBeenCalledWith(command, args, { windowsHide: true, stdio: 'ignore', detached: true, env: expect.any(Object) });
     expect(child.unref).not.toHaveBeenCalled();
     error.mockRestore();
   });

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { requireOpenCodeV2 } from './compatibility.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const INSTALL_TIMEOUT_MS = 5 * 60_000;
 const NPM_REGISTRY = 'https://registry.npmjs.org';
@@ -46,7 +47,7 @@ export const supportsOpenCodeV2Install = (platform = process.platform) =>
 
 const runInstaller = (script: string, version: string, env: NodeJS.ProcessEnv) => new Promise<void>((resolve, reject) => {
   const child = spawn('/bin/bash', [script, '--version', version, '--no-modify-path'], {
-    env, cwd: os.tmpdir(), detached: true, stdio: 'ignore',
+    env: envWithoutUiPassword(env), cwd: os.tmpdir(), detached: true, stdio: 'ignore',
   });
   const terminate = () => {
     if (!child.pid) return;

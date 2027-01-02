@@ -1,4 +1,5 @@
 import type { spawn as nodeSpawn } from 'node:child_process';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const TARGET_ENV = 'OPENCHAMBER_SHELL_OPEN_TARGET';
 
@@ -6,7 +7,7 @@ const runPowerShellOnTarget = (spawn: typeof nodeSpawn, command: string, target:
   const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
     windowsHide: true,
     stdio: 'ignore',
-    env: { ...process.env, [TARGET_ENV]: target },
+    env: envWithoutUiPassword({ ...process.env, [TARGET_ENV]: target }),
   });
   child.once('error', reject);
   child.once('exit', (code) => {

@@ -5,6 +5,7 @@ import type { spawn as nodeSpawn, ChildProcessByStdio } from 'node:child_process
 import type { Readable } from 'node:stream';
 
 import { isRecord, isString } from '../shared/guards.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 interface RipgrepText {
   text?: unknown;
@@ -198,6 +199,7 @@ export const createContentSearchRuntime = ({
       try {
         child = spawn(binary, ripgrepArguments(options), {
           cwd: rootPath,
+          env: envWithoutUiPassword(),
           windowsHide: true,
           stdio: ['ignore', 'pipe', 'pipe'],
         });

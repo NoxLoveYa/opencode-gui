@@ -5,7 +5,7 @@ import v8 from 'node:v8';
 import { z } from 'zod';
 import { enableMainProcessCompileCache } from '../compile-cache.mjs';
 import { startIdleHeapTrim } from '../idle-heap-trim.mjs';
-import { applyLocalServerEnv, chooseLocalServerPort, lanBlockedWarning, resolveLocalServerConfig } from '../local-server-config.mjs';
+import { chooseLocalServerPort, lanBlockedWarning, resolveLocalServerConfig, startWithLocalServerEnv } from '../local-server-config.mjs';
 import { mutateDesktopSettings } from '../settings-writer.mjs';
 import { ServiceAlreadyRunning, startControlServer } from './control-server.mjs';
 import { PROTOCOL_VERSION } from './protocol.mjs';
@@ -197,14 +197,9 @@ const checkWithoutMain = () => checkDetachedDesktopUpdate({
 try {
   const warning = lanBlockedWarning(config.lanBlockedReason);
   if (warning) log.warn(warning);
-  applyLocalServerEnv(process.env, config, {
-    distDir: launch.distDir,
-    registryId: launch.registryId,
-    opencodeCwd: launch.opencodeCwd || os.homedir(),
-  });
   const chosenPort = await chooseLocalServerPort(config.storedPort, config.bindHost);
-  const { startWebUiServer } = await import('@openchamber/web/server/index.js');
-  handle = await startWebUiServer({
+  const serverPaths = { distDir: launch.distDir, registryId: launch.registryId, opencodeCwd: launch.opencodeCwd || os.homedir() };
+  handle = await startWithLocalServerEnv(process.env, config, serverPaths, async () => (await import('@openchamber/web/server/index.js')).startWebUiServer({
     port: chosenPort,
     host: config.bindHost,
     uiPassword: config.uiPassword,
@@ -221,7 +216,7 @@ try {
       restart: () => askMain('updater.restart', async () => {}),
     },
     desktopSshForward: (hostId) => (control.hasMain() ? control.requestMain('sshForward.open', { hostId }, { timeoutMs: 60_000 }) : Promise.resolve(null)),
-  });
+  }));
   port = handle.getPort();
   state = 'ready';
   publishState();

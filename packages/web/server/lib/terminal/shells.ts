@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { statSync } from 'node:fs';
 import type * as fsPromises from 'node:fs/promises';
 import type * as nodePath from 'node:path';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 export type TerminalShellId = 'bash' | 'zsh' | 'sh' | 'fish' | 'pwsh' | 'powershell' | 'cmd' | 'dash' | 'ksh' | 'nu';
 export type TerminalShellPreference = 'auto' | TerminalShellId;
@@ -98,7 +99,7 @@ export async function* terminalShellLaunches(resolution: TerminalShellResolution
 const WINDOWS_APPS_DIRECTORY = /[\\/]WindowsApps[\\/](?:[^\\/]+[\\/])?[^\\/]+$/i;
 
 export const createTerminalShellResolver = ({ fs, path, searchPathFor, isExecutable, probePowerShell = (file) => new Promise((resolve) => {
-  execFile(file, ['-NoProfile', '-Command', 'exit 0'], { timeout: 3000, windowsHide: true }, (error) => resolve(!error));
+  execFile(file, ['-NoProfile', '-Command', 'exit 0'], { env: envWithoutUiPassword(), timeout: 3000, windowsHide: true }, (error) => resolve(!error));
 }), buildAugmentedPath = () => env.PATH || '', platform = process.platform, env = process.env }: TerminalShellResolverOptions) => {
   const isPowerShellAlias = async (file: string) => {
     if (!WINDOWS_APPS_DIRECTORY.test(file)) return false;

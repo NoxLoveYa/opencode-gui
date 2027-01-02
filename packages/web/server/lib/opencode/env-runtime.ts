@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readEnterprisePolicy } from '../enterprise-mode.js';
-import { clearAppImageArgv0FromProcessEnv } from '../inherited-env.js';
+import { clearAppImageArgv0FromProcessEnv, envWithoutUiPassword } from '../inherited-env.js';
 import { mergePathValues } from './path-utils.js';
 import { WINDOWS_REGISTRY_PATH_KEYS, expandWindowsEnvReferences, parseWindowsRegistryPath, windowsRegistryPathQuery } from './windows-registry-path.js';
 import { bundledOpenCodeServerLaunch, canRunBundledOpenCodeServer, defaultBundledOpenCodeServerDirectories, isBundledOpenCodeServer, isRetiredBundledCliSetting, resolveBundledOpenCodeServer } from './bundled-opencode-server.js';
@@ -235,7 +235,7 @@ export const createOpenCodeEnvRuntime = (deps: OpenCodeEnvDependencies) => {
 
       try {
         const result = runSpawnSync(shellPath, ['-lic', LOGIN_SHELL_ENV_COMMAND], {
-          encoding: 'utf8',
+          env: envWithoutUiPassword(), encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
           maxBuffer: 10 * 1024 * 1024,
           windowsHide: true,
@@ -345,7 +345,7 @@ export const createOpenCodeEnvRuntime = (deps: OpenCodeEnvDependencies) => {
       if (!isExecutable(shell)) continue;
       try {
         const result = runSpawnSync(shell, ['-lic', `command -v ${name}`], {
-          encoding: 'utf8',
+          env: envWithoutUiPassword(), encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
           timeout: SHELL_PROBE_TIMEOUT_MS,

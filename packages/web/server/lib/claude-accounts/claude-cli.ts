@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { resolveClaudeCommand } from '../opencode/claude-cli-auth.js';
 import { ClaudeAccountError, redactSecrets } from './errors.js';
 import { createClaudeFiles, type ClaudeAiOauth, type JsonRecord } from './claude-files.js';
+import { stripUiPasswordEnv } from '../ui-auth/password-env.js';
 
 export const LOGIN_TIMEOUT_MS = 10 * 60_000;
 const STATUS_TIMEOUT_MS = 15_000;
@@ -26,6 +27,7 @@ export const buildCliEnv = (baseEnv: NodeJS.ProcessEnv, configDir: string): Node
   for (const name of Object.keys(env)) {
     if (stripped.has(name.toUpperCase())) delete env[name];
   }
+  stripUiPasswordEnv(env);
   return env;
 };
 

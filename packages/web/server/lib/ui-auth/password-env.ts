@@ -7,3 +7,9 @@ export function stripUiPasswordEnv(env: NodeJS.ProcessEnv) {
     if (isUiPasswordVariable(name)) delete env[name];
   }
 }
+
+export function envWithoutUiPassword(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...source };
+  stripUiPasswordEnv(env);
+  return env;
+}

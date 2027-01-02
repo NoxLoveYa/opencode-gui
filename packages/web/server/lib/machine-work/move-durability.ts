@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { loadLocalSqlite } from '../opencode/local-sqlite.js';
 import type { ManagedOpenCodeLaunch } from '../opencode/launch-contract.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const checkpointResult = z.object({ busy: z.literal(0), log: z.number().int().nonnegative(), checkpointed: z.number().int().nonnegative() });
 const walMode = z.object({ journal_mode: z.literal('wal') });
@@ -15,7 +16,7 @@ const execute = promisify(execFile);
 
 export async function managedMoveDatabase({ binary, args, cwd, env }: ManagedOpenCodeLaunch) {
   const { stdout } = await execute(binary, [...args, 'debug', 'paths', 'db'], {
-    cwd, env, encoding: 'utf8', timeout: 15_000, maxBuffer: 16 * 1024, windowsHide: true,
+    cwd, env: envWithoutUiPassword(env), encoding: 'utf8', timeout: 15_000, maxBuffer: 16 * 1024, windowsHide: true,
   });
   const file = stdout.replace(/\r?\n$/, '');
   if (!path.isAbsolute(file) || /[\r\n\0]/.test(file) || !(await fs.promises.stat(file)).isFile()) {

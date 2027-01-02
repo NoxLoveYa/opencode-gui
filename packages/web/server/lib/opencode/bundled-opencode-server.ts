@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROCESS_TITLES, titleArg, titledExecutable } from '../process-title.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const ENTRY = 'serve.mjs';
 const MANIFEST = path.join('assets', 'manifest.json');
@@ -195,6 +196,7 @@ const runNodeProbe = (nodeBinary: string, withFlag: boolean): string => {
     '-e',
     NODE_PROBE_SCRIPT,
   ], {
+    env: envWithoutUiPassword(),
     encoding: 'utf8',
     timeout: 5_000,
     windowsHide: true,

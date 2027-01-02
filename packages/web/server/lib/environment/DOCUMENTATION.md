@@ -19,11 +19,22 @@ No child that runs user or repository code gets `OPENCHAMBER_UI_PASSWORD` or
 OpenCode servers and the V1 import server, terminal sessions, agent shell
 overrides, project environment commands, worktree setup and teardown shells,
 `/api/fs/exec` and scheduled checks (`../fs/exec-command.ts`), every Git
-process and so every hook (`../git-process/`), Git credential commands and
-Spaces' host Git. The shared OpenCode starter lays the server's environment
-under the one it is given, so there the names are set to `undefined` instead
-of removed. A new launch needs the same. OpenChamber also declines to reuse an
-OpenCode process that still has either variable.
+process and so every hook (`../git-process/`), Git credential commands,
+Spaces' host Git and command runner, SSH alias probes and other `ssh`, GPG
+agent discovery, OpenCode version, upgrade and install commands, login shell
+probes, tunnel and provider CLIs, ripgrep, package manager commands and file
+browsers. The shared OpenCode starter lays the server's environment under the
+one it is given, so there the names are set to `undefined` instead of removed.
+System tools with fixed arguments, OpenChamber's own programs and its update
+restart keep the environment. The desktop app removes both variables from its
+own process once the in-process server has started, which covers launches
+that take no environment.
+
+Every launch in `packages/web/server` and `packages/electron` is counted per
+file, with its decision, in
+`tools/oxlint/openchamber/rules/process-launch-decided.ts`; lint fails when a
+count changes. OpenChamber also declines to reuse an OpenCode process that
+still has either variable.
 
 ## Modules
 
