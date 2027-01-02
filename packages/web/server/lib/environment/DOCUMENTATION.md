@@ -20,7 +20,8 @@ OpenCode servers and the V1 import server, terminal sessions, agent shell
 overrides, project environment commands, worktree setup and teardown shells,
 `/api/fs/exec` and scheduled checks (`../fs/exec-command.ts`), every Git
 process and so every hook (`../git-process/`), Git credential commands,
-Spaces' host Git and command runner, SSH alias probes and other `ssh`, GPG
+Spaces' host Git and command runner, SSH alias probes and other `ssh` (the
+desktop's SSH connections included), GPG
 agent discovery, OpenCode version, upgrade and install commands, login shell
 probes, tunnel and provider CLIs, ripgrep, package manager commands and file
 browsers. The shared OpenCode starter lays the server's environment under the

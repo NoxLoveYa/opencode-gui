@@ -26,7 +26,7 @@ const DECIDED: Record<string, [launches: number, decision: string]> = {
   "packages/electron/server-service/notifier.mjs": [2, "no user code: OpenChamber's own program"],
   "packages/electron/server-service/oom-scope.mjs": [1, "no user code: system tool with fixed arguments"],
   "packages/electron/shell-environment.mjs": [1, "desktop: runs before the server puts the password in process.env"],
-  "packages/electron/ssh-manager.mjs": [2, "desktop: gone from process.env once the server started"],
+  "packages/electron/ssh-manager.mjs": [2, "cleaned"],
   "packages/electron/updater-capability.mjs": [1, "no user code: system tool with fixed arguments"],
   "packages/electron/windows-app-discovery.mjs": [2, "no user code: system tool with fixed arguments"],
   "packages/electron/windows-toast-shortcut.mjs": [1, "no user code: system tool with fixed arguments"],
