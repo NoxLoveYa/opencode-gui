@@ -229,8 +229,11 @@ OpenCode access.
   and Subagents show that same request, the focused actions answer with their
   own draft. Always requires save patterns because an unsavable rule behaves
   like Allow once.
-- A denial note opens on request and stays with that permission until answered
-  or unmounted. Failed replies leave the draft available for retry. The field
+- A denial note opens on request and stays with that permission until it is
+  settled: `permissionDrafts.ts` keeps it per runtime, session and request, so
+  a card that is rebuilt (the expanded message box moves the request between
+  the activity card and the floating dock) shows it again. Failed replies leave
+  the draft available for retry. The field
   owns its keys: permission shortcuts skip it in capture, Enter leaves the
   request and composer alone, and Escape clears the note before `/btw` can exit.
 - A permission card never shows a bare `*` as a folder: OpenCode asks for `*`

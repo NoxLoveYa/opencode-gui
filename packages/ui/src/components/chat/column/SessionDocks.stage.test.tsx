@@ -84,6 +84,52 @@ test('on Stage the two docks take turns, keep what was typed and only the one sh
     }
 });
 
+test('a typed reason for denying survives the move between the activity card and the floating dock', async () => {
+    const reply = spyOn(sessionActions, 'respondToPermission').mockResolvedValue(undefined);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    const row = createActivityRow();
+    useSessionUIStore.setState({ currentSessionId: 'c' });
+    const show = (activity: boolean) => act(async () => root.render(
+        <SyncProvider sdk={sdk} directory="/repo"><I18nProvider>
+            <ChatColumnSessionContext.Provider value={{ sessionId: 'c', directory: '/repo' }}>
+                <ActivityRowContext.Provider value={row}>
+                    <SessionActivity enabled={activity}><SessionDocks directory="/repo" hidden={false} /></SessionActivity>
+                </ActivityRowContext.Provider>
+            </ChatColumnSessionContext.Provider>
+        </I18nProvider></SyncProvider>,
+    ));
+    const note = () => host.querySelector<HTMLInputElement>('[data-permission-deny-reason]');
+    try {
+        await show(true);
+        await act(async () => {
+            getSyncChildStores().getChild('/repo')?.setState({
+                permission: { c: [{ id: 'per_c', sessionID: 'c', action: 'webfetch', resources: ['https://example.com/'] }] },
+            });
+        });
+        await act(async () => host.querySelector<HTMLElement>('button[title="Add a note"]')?.click());
+        await act(async () => {
+            note()!.focus();
+            Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(note(), 'use the mirror');
+            note()!.dispatchEvent(new Event('input', { bubbles: true }));
+            note()!.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+        });
+        for (const activity of [false, true]) {
+            await show(activity);
+            expect(note()?.value).toBe('use the mirror');
+        }
+        await act(async () => {
+            document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', altKey: true, bubbles: true }));
+        });
+        expect(reply.mock.calls).toEqual([['c', 'per_c', 'reject', undefined, 'use the mirror']]);
+    } finally {
+        reply.mockRestore();
+        await act(async () => root.unmount());
+        host.remove();
+    }
+});
+
 test('on Stage session activity holds both requests, and its open card lifts the mascot without taking transcript room', async () => {
     const column = document.createElement('div');
     column.setAttribute('data-composer-bound', '');

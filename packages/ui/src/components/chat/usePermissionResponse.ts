@@ -7,6 +7,8 @@ import * as sessionActions from '@/sync/session-actions';
 import { canSavePermission } from './permissionSummary';
 import { eventMatchesShortcut, getEffectiveShortcutCombo, type ShortcutActionId } from '@/lib/shortcuts';
 import { useUIStore } from '@/stores/useUIStore';
+import { getRuntimeKey } from '@/lib/runtime-switch';
+import { loadPermissionDraft, savePermissionDraft } from './permissionDrafts';
 
 type ColumnKind = 'main' | 'pinned';
 
@@ -43,7 +45,12 @@ export const usePermissionResponse = (
   const column: ColumnKind = useChatColumnActions().pinned ? 'pinned' : 'main';
   const [responding, setResponding] = React.useState<PermissionReply | null>(null);
   const [hasResponded, setHasResponded] = React.useState(false);
-  const [denyReason, setDenyReason] = React.useState('');
+  const [runtimeKey] = React.useState(getRuntimeKey);
+  const [denyReason, setReason] = React.useState(() => loadPermissionDraft(runtimeKey, permission.sessionID, permission.id));
+  const setDenyReason = React.useCallback((reason: string) => {
+    savePermissionDraft(runtimeKey, permission.sessionID, permission.id, reason);
+    setReason(reason);
+  }, [runtimeKey, permission.sessionID, permission.id]);
   const actionsRef = React.useRef<HTMLDivElement>(null);
   const concealed = React.useContext(PermissionConcealedContext);
   const disclosure = React.useContext(ActivityDisclosure);
@@ -64,7 +71,7 @@ export const usePermissionResponse = (
     } finally {
       setResponding(null);
     }
-  }, [denyReason, onResponse, permission.id, permission.sessionID, respondToPermission]);
+  }, [denyReason, onResponse, permission.id, permission.sessionID, respondToPermission, setDenyReason]);
 
   const respondRef = React.useRef(respond);
   respondRef.current = respond;
