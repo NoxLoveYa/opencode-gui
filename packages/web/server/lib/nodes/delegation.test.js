@@ -806,13 +806,14 @@ describe('starting a session on a machine', () => {
 });
 
 describe('Auto candidates', () => {
+  const resources = { diskFree: 16 * 1024 ** 3 };
   it('orders by fewest running agents, then by the route, and says why each other machine was passed over', async () => {
     const live = {
-      [ISLAND.id]: { reach: 'online', route: 'relay', status: { slots: { total: 4, busy: 1, free: 3 }, models: ['a/b'] }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 },
-      [DESK.id]: { reach: 'online', route: 'direct', status: { slots: { total: 4, busy: 1, free: 3 }, models: ['a/b'] }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 },
-      c0c0c0c0c0c0: { reach: 'online', route: 'direct', status: { slots: { total: 2, busy: 2, free: 0 }, models: ['a/b'] }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 },
+      [ISLAND.id]: { reach: 'online', route: 'relay', status: { slots: { total: 4, busy: 1, free: 3 }, models: ['a/b'], resources }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 },
+      [DESK.id]: { reach: 'online', route: 'direct', status: { slots: { total: 4, busy: 1, free: 3 }, models: ['a/b'], resources }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 },
+      c0c0c0c0c0c0: { reach: 'online', route: 'direct', status: { slots: { total: 2, busy: 2, free: 0 }, models: ['a/b'], resources }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 },
       d0d0d0d0d0d0: { reach: 'online', route: 'direct', status: null, projects: [], checkedAt: null },
-      e0e0e0e0e0e0: { reach: 'online', route: 'direct', status: { slots: { total: 2, busy: 0, free: 2 }, models: ['x/y'] }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 },
+      e0e0e0e0e0e0: { reach: 'online', route: 'direct', status: { slots: { total: 2, busy: 0, free: 2 }, models: ['x/y'], resources }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 },
     };
     const nodes = [
       ISLAND, DESK, { id: 'c0c0c0c0c0c0', name: 'full', auto: true, agents: true }, { id: 'd0d0d0d0d0d0', name: 'quiet', auto: true, agents: true },
@@ -838,7 +839,7 @@ describe('Auto candidates', () => {
     const closed = { ...DESK, agents: false };
     const sources = {
       nodes: async () => [closed],
-      liveOf: () => ({ reach: 'online', route: 'direct', status: { slots: { total: 2, busy: 0, free: 2 }, models: ['a/b'] }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 }),
+      liveOf: () => ({ reach: 'online', route: 'direct', status: { slots: { total: 2, busy: 0, free: 2 }, models: ['a/b'], resources }, projects: [{ directory: '/srv', identity: IDENTITY }], checkedAt: 1_000 }),
       askStatus: async () => null,
       local: async () => ({ included: false, running: 0, models: null }),
       now: () => 5_000,

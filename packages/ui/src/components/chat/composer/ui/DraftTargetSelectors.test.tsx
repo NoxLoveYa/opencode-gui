@@ -256,8 +256,9 @@ describe('draft machine targets', () => {
         }
     });
 
-    for (const result of ['confirmed', 'fallback', 'draft changed']) test(`Auto confirmation: ${result}`, async () => {
+    for (const result of ['confirmed', 'fallback', 'draft changed', 'older host']) test(`Auto confirmation: ${result}`, async () => {
         const fallback = result === 'fallback';
+        const older = result === 'older host';
         const model = `model-${result.replace(' ', '-')}`;
         const previousDraft = useSessionUIStore.getState().newSessionDraft;
         const { currentProviderId, currentModelId } = useConfigStore.getState();
@@ -277,6 +278,7 @@ describe('draft machine targets', () => {
                 if (String(input).split('?')[0].endsWith('/nodes')) return Response.json({ nodes: [island], localActivity: { kind: 'busy' } });
                 if (String(input).endsWith('/nodes/auto/confirm')) {
                     confirmation = String(init?.body);
+                    if (older) return new Response('Cannot POST', { status: 404 });
                     if (result === 'draft changed') {
                         useSessionUIStore.setState({ newSessionDraft: { ...previousDraft, open: true, directoryOverride: '/other' } });
                     }
@@ -285,7 +287,7 @@ describe('draft machine targets', () => {
                 if (!String(input).endsWith('/nodes/auto')) return previousFetch(input, init);
                 requests += 1;
                 recordBody(String(init?.body));
-                return answer;
+                return requests > 1 ? Response.json(islandChoice) : answer;
             };
             sheet = await renderSheet('machine', undefined, (directory) => selected.push(directory));
             expect(JSON.parse(await requested)).toEqual({ directory: '/repo', model: `test-provider/${model}` });
@@ -303,7 +305,7 @@ describe('draft machine targets', () => {
             expect(JSON.parse(confirmation)).toEqual({ directory: '/repo', model: `test-provider/${model}`, selected: { id: island.id, directory: islandChoice.directory } });
             expect(selected).toEqual(result === 'draft changed' ? [] : [fallback ? '/repo' : islandChoice.directory]);
             expect(document.body.textContent).toContain(fallback ? 'AutoThis computer' : 'Autoisland');
-            expect(requests).toBe(1);
+            expect(requests).toBe(older ? 2 : 1);
         } finally {
             await act(async () => sheet?.root.unmount());
             globalThis.fetch = previousFetch;

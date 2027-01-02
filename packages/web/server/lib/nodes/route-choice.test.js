@@ -266,6 +266,18 @@ describe('machine probing across routes', () => {
     expect(await host.checkReach(node.id)).toBe(false);
   });
 
+  it('leaves a machine that reports no free disk space out of the preview and the confirmation', async () => {
+    const { app, confirm, remote, host, node } = await draftHub();
+    delete remote.report.resources;
+    await host.retry(node.id);
+    await vi.waitFor(() => expect(host.liveOf(node.id).status.resources?.diskFree).toBeUndefined());
+    const preview = await request(app).post('/api/openchamber/nodes/auto').send({ directory: '/repo', model: 'a/b' }).expect(200);
+    for (const body of [preview.body, (await confirm()).body]) {
+      expect(body.target).toEqual({ kind: 'local' });
+      expect(body.passed).toEqual([{ name: 'island', reason: 'does not report free disk space; pick it yourself' }]);
+    }
+  });
+
   it('returns the local project path when a remote draft falls back to this computer', async () => {
     const { app, selected, remote } = await draftHub();
     remote.report.models = [];

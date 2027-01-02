@@ -71,13 +71,14 @@ export class MachineRequestError extends Error {
   }
 }
 
-export async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
-  const response = await runtimeFetch(path, {
-    ...init,
-    headers: init?.body == null
-      ? { Accept: 'application/json' }
-      : { Accept: 'application/json', 'Content-Type': 'application/json' },
-  });
+const send = (path: string, init?: RequestInit) => runtimeFetch(path, {
+  ...init,
+  headers: init?.body == null
+    ? { Accept: 'application/json' }
+    : { Accept: 'application/json', 'Content-Type': 'application/json' },
+});
+
+async function read<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const parsed = serverError.safeParse(payload);
@@ -85,6 +86,10 @@ export async function request<T>(path: string, schema: z.ZodType<T>, init?: Requ
     throw new Error(`Machine request failed (${response.status})`);
   }
   return schema.parse(payload);
+}
+
+export async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
+  return read(await send(path, init), schema);
 }
 
 export const machinePath = (id: string) => `${nodesPath}/${encodeURIComponent(id)}`;
@@ -130,8 +135,9 @@ export function chooseAutoTarget(directory: string, model: string | null, signal
   return request(`${nodesPath}/auto`, autoChoice, { method: 'POST', body: JSON.stringify({ directory, model }), signal });
 }
 
-export function confirmAutoTarget(directory: string, model: string | null, selected: { id: string; directory: string }, signal: AbortSignal) {
-  return request(`${nodesPath}/auto/confirm`, autoChoice, { method: 'POST', body: JSON.stringify({ directory, model, selected }), signal });
+export async function confirmAutoTarget(directory: string, model: string | null, selected: { id: string; directory: string }, signal: AbortSignal) {
+  const response = await send(`${nodesPath}/auto/confirm`, { method: 'POST', body: JSON.stringify({ directory, model, selected }), signal });
+  return response.status === 404 ? chooseAutoTarget(directory, model, signal) : read(response, autoChoice);
 }
 
 const satelliteAnswer = z.object({ satellite: z.array(satelliteProject) });

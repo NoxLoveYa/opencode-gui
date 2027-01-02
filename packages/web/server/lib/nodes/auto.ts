@@ -64,8 +64,9 @@ export async function autoCandidates(sources: Omit<AutoSources, 'askStatus'>, { 
     if (live && confirm?.id === node.id && nodeKeyOf(node.id, folder.directory) !== confirm.directory) {
       return { name: node.name, reason: 'the project folder changed' };
     }
+    if (status.resources?.diskFree == null) return { name: node.name, reason: 'does not report free disk space; pick it yourself' };
     const health = headroom(status.resources);
-    if (live && (status.resources?.diskFree == null || health.lowDisk)) return { name: node.name, reason: 'insufficient or unknown free disk space' };
+    if (live && health.lowDisk) return { name: node.name, reason: 'insufficient free disk space' };
     return { kind: 'node', node, running: status.running ?? status.slots.busy, health, route: current.route, folder: folder.directory,
       stale: staleReport(current.checkedAt, sources.now?.()) };
   };
