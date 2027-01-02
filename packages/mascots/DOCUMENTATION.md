@@ -45,7 +45,11 @@ While she loads or swaps, 1.25 s of late frames are not counted. Only frames on 
 
 ## Layers of clothing
 
-When her arms come forward, the cloth of one layer sinks up to 2 cm into the next. `src/character/layers.ts` says which pieces belong underneath, and the vertex shaders in `materials.ts` push those back in depth only, so their shape and place on screen stay the same. For Claude that is the blouse under the capelet and the capelet under the bow. For Astra and the whale it is only the outline of the shoulder ruffles, which came through their own folds as dark patches. A push must stay smaller than the distance to whatever should still be hidden behind the piece, and it fades out at the collar and the sides, where the layers change places.
+When her arms come forward, the cloth of one layer sinks up to 2 cm into the next. `src/character/layers.ts` says which pieces belong underneath, and the vertex shaders in `materials.ts` push those back in depth only, so their shape and place on screen stay the same. For Claude that is the blouse under the capelet and the capelet under the bow. For the whale it is the front of her blouse under the tails of the bow, and with it the part of her bodice that runs on behind the blouse and the two buttons on it: pushed back alone, the blouse would let the navy through. The bodice below the blouse and the straps stay where they are. For Astra and the whale the outline of the shoulder ruffles goes back as well, because it came through their own folds as dark patches. So does the outline at the fold of the thumb on all three, where one corner showed as a loose dark stroke on the back of the writing hand.
+
+A few pieces come forward instead: the side locks over the capelet or the apron, the outer ends of the whale's bow loops by about as much as her locks, so that they keep their order, and the tails of her bow by a little, over the bodice. Claude's locks come forward only above the point where her bow tail crosses them in `ask`. The whale's come forward most where they cross the straps and about half as much at the tip, which lies on the shoulder ruffle in `present` and `ask`: less and it sinks into the ruffle there, more and it covers the ruffle elsewhere. Keep a forward push lengthwise and its slope gentle: one that changes across the width of a lock, or fast along it, lifts its outline over its own surface.
+
+A push must stay smaller than the distance to whatever should still be hidden behind the piece, and it fades out at the collar and the sides, where the layers change places. The lower edge of Claude's capelet is the tightest spot: under the bow it has to go back by up to 24 mm, and near the edge that brings it behind the blouse. So it goes back a little less there, and the blouse further than anywhere else.
 
 ## Writing in the book
 
@@ -72,6 +76,8 @@ The faces are the model's own expressions, split into brows, eyes and mouth (`ha
 Raise `FORMAT_VERSION` in `src/baked/format.ts` when the file layout changes.
 
 If the source changes the solver, copy the change into `src/physics`. The data and the solver must match. `core/wing-guard.js` only runs for a rig with `behind`, which is Astra's hair behind her wings. `core/search.js` is ours: it looks for possible contacts again only after something moved 6 mm, because the search was half of the solver's time while she stands still. The contacts themselves are still solved in every step. Keep it, and its calls in `solver.js`, `body-contacts.js` and `layer-contacts.js`, when copying.
+
+`HANGING` in `src/character/rig.ts` replaces single settings of the baked physics. The whale's side locks may hang further forward than their data allows, because that limit held them inside the straps of her apron when she bent her head to write. Check the entry when her data is baked again. The same change on Claude made her locks shake more, so hers are only corrected in depth and still sink into the capelet in places, mostly while she writes in close-up.
 
 These are ours too and keep her hair and ribbons from flickering. Keep them when copying, and run `src/actor/hanging.test.ts` after:
 
