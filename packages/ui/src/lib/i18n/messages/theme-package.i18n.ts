@@ -34,6 +34,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'This draft has expired. Transfer the theme again.',
     'settings.themePackage.publish.error.open': 'Could not open the browser. Try again.',
     'settings.themePackage.publish.error.upload': 'Could not transfer the theme to openchamber.dev. Check your internet connection and try again.',
+    'settings.themePackage.publish.error.outdated': 'This OpenChamber server cannot remove location and camera details from theme pictures, so nothing was sent. Update the server, then publish again.',
   },
   uk: {
     'settings.themePackage.error.changed': 'Файл теми змінився під час встановлення. Встановіть його ще раз.',
@@ -69,6 +70,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'Термін дії чернетки минув. Передайте тему ще раз.',
     'settings.themePackage.publish.error.open': 'Не вдалося відкрити браузер. Спробуйте ще раз.',
     'settings.themePackage.publish.error.upload': 'Не вдалося передати тему на openchamber.dev. Перевірте підключення до інтернету та спробуйте ще раз.',
+    'settings.themePackage.publish.error.outdated': 'Цей сервер OpenChamber не вміє вилучати з картинок теми дані про місце зйомки та камеру, тому нічого не надіслано. Оновіть сервер і опублікуйте ще раз.',
   },
   de: {
     'settings.themePackage.error.changed': 'Die Theme-Datei hat sich während der Installation geändert. Installiere sie erneut.',
@@ -104,6 +106,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'Dieser Entwurf ist abgelaufen. Übertrage das Theme erneut.',
     'settings.themePackage.publish.error.open': 'Der Browser konnte nicht geöffnet werden. Versuche es erneut.',
     'settings.themePackage.publish.error.upload': 'Das Theme konnte nicht an openchamber.dev übertragen werden. Prüfe deine Internetverbindung und versuche es erneut.',
+    'settings.themePackage.publish.error.outdated': 'Dieser OpenChamber-Server kann Orts- und Kameraangaben nicht aus Theme-Bildern entfernen, daher wurde nichts gesendet. Aktualisiere den Server und veröffentliche erneut.',
   },
   fr: {
     'settings.themePackage.error.changed': "Le fichier du thème a changé pendant l'installation. Installez-le à nouveau.",
@@ -139,6 +142,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'Ce brouillon a expiré. Transférez à nouveau le thème.',
     'settings.themePackage.publish.error.open': "Impossible d'ouvrir le navigateur. Réessayez.",
     'settings.themePackage.publish.error.upload': 'Impossible de transférer le thème à openchamber.dev. Vérifiez votre connexion internet et réessayez.',
+    'settings.themePackage.publish.error.outdated': "Ce serveur OpenChamber ne sait pas retirer des images du thème les données de lieu et d'appareil photo : rien n'a été envoyé. Mettez le serveur à jour, puis publiez à nouveau.",
   },
   nl: {
     'settings.themePackage.error.changed': 'Het themabestand is tijdens de installatie gewijzigd. Installeer het opnieuw.',
@@ -174,6 +178,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'Dit concept is verlopen. Stuur het thema opnieuw.',
     'settings.themePackage.publish.error.open': 'Kan de browser niet openen. Probeer het opnieuw.',
     'settings.themePackage.publish.error.upload': 'Kan het thema niet overdragen aan openchamber.dev. Controleer je internetverbinding en probeer het opnieuw.',
+    'settings.themePackage.publish.error.outdated': 'Deze OpenChamber-server kan locatie- en cameragegevens niet uit themafoto’s verwijderen, dus er is niets verzonden. Werk de server bij en publiceer opnieuw.',
   },
   'zh-CN': {
     'settings.themePackage.error.changed': '主题文件在安装过程中发生了变化。请重新安装。',
@@ -209,6 +214,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': '草稿已过期，请重新传输主题。',
     'settings.themePackage.publish.error.open': '无法打开浏览器。请重试。',
     'settings.themePackage.publish.error.upload': '无法将主题传输到 openchamber.dev。请检查网络连接后重试。',
+    'settings.themePackage.publish.error.outdated': '此 OpenChamber 服务器无法从主题图片中移除位置和相机信息，因此未发送任何内容。请更新服务器后重新发布。',
   },
   'zh-TW': {
     'settings.themePackage.error.changed': '主題檔案在安裝期間有所變更。請重新安裝。',
@@ -244,6 +250,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': '草稿已過期，請重新傳送主題。',
     'settings.themePackage.publish.error.open': '無法開啟瀏覽器。請再試一次。',
     'settings.themePackage.publish.error.upload': '無法將主題傳輸到 openchamber.dev。請檢查網路連線後再試一次。',
+    'settings.themePackage.publish.error.outdated': '此 OpenChamber 伺服器無法從主題圖片中移除位置與相機資訊，因此未傳送任何內容。請更新伺服器後重新發佈。',
   },
   es: {
     'settings.themePackage.error.changed': 'El archivo del tema cambió durante la instalación. Vuelve a instalarlo.',
@@ -279,6 +286,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'El borrador ha caducado. Vuelve a transferir el tema.',
     'settings.themePackage.publish.error.open': 'No se pudo abrir el navegador. Inténtalo de nuevo.',
     'settings.themePackage.publish.error.upload': 'No se pudo transferir el tema a openchamber.dev. Comprueba tu conexión a internet e inténtalo de nuevo.',
+    'settings.themePackage.publish.error.outdated': 'Este servidor de OpenChamber no puede quitar de las imágenes del tema los datos de ubicación y de cámara, así que no se envió nada. Actualiza el servidor y vuelve a publicar.',
   },
   'pt-BR': {
     'settings.themePackage.error.changed': 'O arquivo do tema mudou durante a instalação. Instale-o novamente.',
@@ -314,6 +322,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'O rascunho expirou. Transfira o tema novamente.',
     'settings.themePackage.publish.error.open': 'Não foi possível abrir o navegador. Tente novamente.',
     'settings.themePackage.publish.error.upload': 'Não foi possível transferir o tema para openchamber.dev. Verifique sua conexão com a internet e tente novamente.',
+    'settings.themePackage.publish.error.outdated': 'Este servidor do OpenChamber não consegue remover das imagens do tema os dados de localização e da câmera, então nada foi enviado. Atualize o servidor e publique novamente.',
   },
   ko: {
     'settings.themePackage.error.changed': '설치하는 동안 테마 파일이 바뀌었습니다. 다시 설치하세요.',
@@ -349,6 +358,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': '초안이 만료되었습니다. 테마를 다시 전송하세요.',
     'settings.themePackage.publish.error.open': '브라우저를 열지 못했습니다. 다시 시도하세요.',
     'settings.themePackage.publish.error.upload': '테마를 openchamber.dev로 전송하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.',
+    'settings.themePackage.publish.error.outdated': '이 OpenChamber 서버는 테마 사진에서 위치와 카메라 정보를 제거할 수 없어 아무것도 전송하지 않았습니다. 서버를 업데이트한 뒤 다시 게시하세요.',
   },
   pl: {
     'settings.themePackage.error.changed': 'Plik motywu zmienił się podczas instalacji. Zainstaluj go ponownie.',
@@ -384,6 +394,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'Wersja robocza wygasła. Prześlij motyw ponownie.',
     'settings.themePackage.publish.error.open': 'Nie udało się otworzyć przeglądarki. Spróbuj ponownie.',
     'settings.themePackage.publish.error.upload': 'Nie udało się przesłać motywu do openchamber.dev. Sprawdź połączenie z internetem i spróbuj ponownie.',
+    'settings.themePackage.publish.error.outdated': 'Ten serwer OpenChamber nie potrafi usunąć z obrazów motywu danych o miejscu i aparacie, więc nic nie wysłano. Zaktualizuj serwer i opublikuj ponownie.',
   },
   ja: {
     'settings.themePackage.error.changed': 'インストール中にテーマファイルが変更されました。もう一度インストールしてください。',
@@ -419,6 +430,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': '下書きの有効期限が切れました。テーマをもう一度転送してください。',
     'settings.themePackage.publish.error.open': 'ブラウザを開けませんでした。もう一度お試しください。',
     'settings.themePackage.publish.error.upload': 'テーマを openchamber.dev に転送できませんでした。インターネット接続を確認してから、もう一度お試しください。',
+    'settings.themePackage.publish.error.outdated': 'この OpenChamber サーバーはテーマの画像から位置情報とカメラ情報を削除できないため、何も送信していません。サーバーを更新してから、もう一度公開してください。',
   },
   tr: {
     'settings.themePackage.error.changed': 'Tema dosyası yükleme sırasında değişti. Yeniden yükleyin.',
@@ -454,6 +466,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'Taslağın süresi doldu. Temayı yeniden aktarın.',
     'settings.themePackage.publish.error.open': 'Tarayıcı açılamadı. Yeniden deneyin.',
     'settings.themePackage.publish.error.upload': 'Tema openchamber.dev adresine aktarılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.',
+    'settings.themePackage.publish.error.outdated': 'Bu OpenChamber sunucusu tema resimlerinden konum ve kamera bilgilerini kaldıramıyor, bu yüzden hiçbir şey gönderilmedi. Sunucuyu güncelleyip yeniden yayımlayın.',
   },
   ar: {
     'settings.themePackage.error.changed': 'تغيّر ملف السمة أثناء التثبيت. ثبّته مرة أخرى.',
@@ -489,6 +502,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'انتهت صلاحية المسودة. انقل السمة مرة أخرى.',
     'settings.themePackage.publish.error.open': 'تعذّر فتح المتصفح. حاول مرة أخرى.',
     'settings.themePackage.publish.error.upload': 'تعذّر نقل السمة إلى openchamber.dev. تحقّق من اتصالك بالإنترنت ثم حاول مرة أخرى.',
+    'settings.themePackage.publish.error.outdated': 'لا يستطيع خادم OpenChamber هذا إزالة بيانات الموقع والكاميرا من صور السمة، لذلك لم يُرسل أي شيء. حدّث الخادم ثم انشر من جديد.',
   },
   he: {
     'settings.themePackage.error.changed': 'קובץ ערכת הנושא השתנה במהלך ההתקנה. התקן אותו שוב.',
@@ -524,6 +538,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'תוקף הטיוטה פג. יש להעביר שוב את ערכת הנושא.',
     'settings.themePackage.publish.error.open': 'לא ניתן לפתוח את הדפדפן. נסה שוב.',
     'settings.themePackage.publish.error.upload': 'לא ניתן להעביר את ערכת הנושא אל openchamber.dev. בדוק את חיבור האינטרנט ונסה שוב.',
+    'settings.themePackage.publish.error.outdated': 'שרת OpenChamber הזה לא יכול להסיר פרטי מיקום ומצלמה מתמונות ערכת הנושא, ולכן לא נשלח דבר. עדכנו את השרת ופרסמו שוב.',
   },
   it: {
     'settings.themePackage.error.changed': "Il file del tema è cambiato durante l'installazione. Installalo di nuovo.",
@@ -559,6 +574,7 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'La bozza è scaduta. Trasferisci di nuovo il tema.',
     'settings.themePackage.publish.error.open': 'Impossibile aprire il browser. Riprova.',
     'settings.themePackage.publish.error.upload': 'Impossibile trasferire il tema a openchamber.dev. Controlla la connessione internet e riprova.',
+    'settings.themePackage.publish.error.outdated': 'Questo server OpenChamber non può rimuovere dalle immagini del tema i dati di posizione e della fotocamera, quindi non è stato inviato nulla. Aggiorna il server e pubblica di nuovo.',
   },
   gl: {
     "settings.themePackage.error.changed": "O ficheiro do tema cambiou durante a instalación. Volve instalalo.",
@@ -594,5 +610,6 @@ export const themePackageI18n = {
     'settings.themePackage.publish.error.expired': 'O borrador caducou. Transfire o tema de novo.',
     'settings.themePackage.publish.error.open': 'Non se puido abrir o navegador. Téntao de novo.',
     'settings.themePackage.publish.error.upload': 'Non se puido transferir o tema a openchamber.dev. Comproba a túa conexión a internet e téntao de novo.',
+    'settings.themePackage.publish.error.outdated': 'Este servidor de OpenChamber non pode quitar das imaxes do tema os datos de localización e da cámara, así que non se enviou nada. Actualiza o servidor e volve publicar.',
   },
 };

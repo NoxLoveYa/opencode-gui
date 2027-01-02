@@ -80,6 +80,7 @@ export function useThemeGalleryPublisher() {
       case 'connection': return t('settings.themePackage.publish.error.connection');
       case 'insecure': return t('settings.themePackage.publish.error.insecure');
       case 'read': return t('settings.themePackage.publish.error.read');
+      case 'outdated': return t('settings.themePackage.publish.error.outdated');
       case 'size': return t('settings.themePackage.publish.error.size');
       case 'busy': return t('settings.themePackage.publish.error.busy');
       case 'expired': return t('settings.themePackage.publish.error.expired');

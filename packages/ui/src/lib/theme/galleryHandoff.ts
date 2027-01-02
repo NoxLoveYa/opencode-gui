@@ -3,14 +3,14 @@ import { z } from 'zod';
 import { captureRuntimeInstance } from '@/lib/runtime-switch';
 import { fetchBypassingRuntimeBridge } from '@/lib/runtime-fetch';
 import { readEnterpriseModeNow } from '@/stores/useEnterprisePolicyStore';
-import { downloadThemePackage } from './themePackage';
+import { downloadStrippedThemePackage } from './themePackage';
 
 const HANDOFF_URL = 'https://api.openchamber.dev/v1/gallery/handoff';
 const GALLERY_URL = 'https://openchamber.dev/themes/';
 const HANDOFF_LIFETIME_MS = 15 * 60 * 1000;
 const IV_BYTES = 12;
 
-export type GalleryHandoffErrorCode = 'policy' | 'insecure' | 'read' | 'connection' | 'size' | 'busy' | 'upload';
+export type GalleryHandoffErrorCode = 'policy' | 'insecure' | 'read' | 'outdated' | 'connection' | 'size' | 'busy' | 'upload';
 
 export class GalleryHandoffError extends Error {
   constructor(public readonly code: GalleryHandoffErrorCode) {
@@ -72,13 +72,14 @@ export async function createGalleryHandoff(themeId: string, signal: AbortSignal)
   if (enterpriseMode === null) throw new GalleryHandoffError('read');
   if (enterpriseMode) throw new GalleryHandoffError('policy');
 
-  let bytes: ArrayBuffer;
+  let bytes: ArrayBuffer | undefined;
   try {
-    bytes = await (await downloadThemePackage(themeId)).arrayBuffer();
+    bytes = await (await downloadStrippedThemePackage(themeId))?.arrayBuffer();
   } catch {
     signal.throwIfAborted();
     throw new GalleryHandoffError(isCurrent() ? 'read' : 'connection');
   }
+  if (!bytes) throw new GalleryHandoffError(isCurrent() ? 'outdated' : 'connection');
   const encrypted = await encryptPackage(bytes);
   signal.throwIfAborted();
   if (!isCurrent()) throw new GalleryHandoffError('connection');

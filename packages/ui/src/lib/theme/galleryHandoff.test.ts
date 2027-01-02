@@ -19,13 +19,14 @@ let policy: () => Response;
 let exported: () => Response;
 let answer: (init: RequestInit) => Response | Promise<Response>;
 
+const stripped = () => new Response(PACKAGE, { headers: { 'x-openchamber-theme-metadata': 'stripped' } });
 const start = (signal = new AbortController().signal) => createGalleryHandoff('my-theme', signal);
 
 beforeEach(() => {
   switchRuntimeEndpoint({ apiBaseUrl: 'http://one.test', runtimeKey: 'one' });
   uploads = [];
   policy = () => Response.json({}, { status: 404 });
-  exported = () => new Response(PACKAGE);
+  exported = stripped;
   answer = () => Response.json({ id: ID });
   globalThis.fetch = Object.assign(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -82,11 +83,17 @@ test('sends nothing when the export fails, the server changes or encryption is m
   await expect(start()).rejects.toThrow('read');
   exported = () => {
     switchRuntimeEndpoint({ apiBaseUrl: 'http://two.test', runtimeKey: 'two' });
-    return new Response(PACKAGE);
+    return stripped();
   };
   await expect(start()).rejects.toThrow('connection');
   Object.defineProperty(globalThis, 'crypto', { configurable: true, value: {} });
   await expect(start()).rejects.toThrow('insecure');
+  expect(uploads).toEqual([]);
+});
+
+test('sends nothing when the server does not say it removed photo details', async () => {
+  exported = () => new Response(PACKAGE);
+  await expect(start()).rejects.toThrow('outdated');
   expect(uploads).toEqual([]);
 });
 
