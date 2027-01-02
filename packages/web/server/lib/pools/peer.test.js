@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { finishPeerRequests, peerMessage } from './messaging.js';
 import { runSquad } from './squad-flow.test-support.js';
 
 const second = async run => {
@@ -305,6 +306,30 @@ it('never resumes a busy coordinator past the limit unless the sender needs acti
   expect(run.notes.some(note => note.text.includes('Which user?'))).toBe(false);
   await say(1, 'Noted');
   expect(heard(a).at(-1)).toBe(false);
+}, 2, true));
+
+it('owes no waking reply to a request its last words already answered', () => {
+  const squad = name => ({ poolId: `pool_${name}`, owner: 'lead', state: 'running', directory: '/repo', goal: name, roles: [], requests: [{}], tasks: [{ key: 'coordinator', attempts: 1 }], messages: [] });
+  const asker = squad('asker');
+  const asked = squad('asked');
+  const store = { get: id => [asker, asked].find(pool => pool.poolId === id), owned: () => [asker, asked] };
+  const say = (from, to, text, needsAction = false) => {
+    peerMessage(store, from, from.tasks[0], to.poolId, text, needsAction, () => {}, new Map());
+    for (const message of to.messages) message.pending = [];
+  };
+  for (let i = 0; i < 6; i++) say(asker, asked, `Note ${i}`);
+  say(asker, asked, 'Which port?', true);
+  finishPeerRequests(store, asked, 'Still investigating.', () => {});
+  expect(asker.messages.at(-1).text).toContain('without answering');
+  say(asked, asker, 'Thanks');
+  expect(asker.messages.at(-1).peer.quiet).toBe(true);
+});
+
+it('wakes the asker for the reply to a request that needed action and was itself a reply', () => runSquad(null, async run => {
+  const { a, say, heard } = await crossed(run);
+  await say(0, 'Need the port', true);
+  await say(1, '5000');
+  expect(heard(a).at(-1)).toBe(true);
 }, 2, true));
 
 it('does not pass on last words as the answer to a message the coordinator was not woken for', () => runSquad(null, async run => {

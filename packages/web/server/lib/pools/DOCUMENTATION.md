@@ -623,7 +623,8 @@ the request. The receiver waits for its own background jobs and subagents
 to finish before handing over text. For both members and coordinators only
 assistant text after the last incoming message counts. Without such text
 the request stays open on the board. The hub marks both copies answered and queues the notice in
-one transaction. A pending request stays pending. The notice is an answer
+one transaction. A request answered this way is no longer owed a reply that wakes the asker.
+A pending request stays pending. The notice is an answer
 and cannot trigger another automatic reply. The notice for a request sent after
 an answer wakes nobody, since that request may only be thanks, unless it was
 marked `needsAction`. Once delivered, it lets the

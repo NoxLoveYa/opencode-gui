@@ -132,7 +132,7 @@ export function peerMessage(store: Store, pool: Pool, sender: Item | undefined, 
   const receiver = coordinatorTask(target);
   if (!receiver) throw new Error(`"${title}" has no coordinator to message. Ask the lead with openchamber_report {state:"needs-decision",summary,question}.`);
   const source = shownId(pool.poolId);
-  const owed = pool.messages.filter(m => m.peer?.incoming && m.peer.squadId === squadId && m.peer.urgent && !m.peer.leadReceipt && !m.pending.length);
+  const owed = pool.messages.filter(m => m.peer?.incoming && m.peer.squadId === squadId && m.peer.urgent && !m.peer.seen && !m.peer.leadReceipt && !m.pending.length);
   const recent = exchanged(pool, squadId);
   const wake = peerWake({ log: pool.messages.slice(pool.exchangeFrom ?? 0).filter(m => m.peer?.squadId === squadId),
     mine: recent, theirs: exchanged(target, source), owed: owed.length > 0, needsAction });
