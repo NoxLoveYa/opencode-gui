@@ -161,6 +161,55 @@ it('does not reclaim while another waiter holds the reclaim guard, and clears a 
   await expect(fs.stat(guard)).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+// A waiter that stalls between judging a dead lock and removing it.
+const stalledReclaimer = async (waitMs) => {
+  const lockPath = await setup();
+  await fs.writeFile(lockPath, '{"pid":999999999,"at":1}', { mode: 0o600 });
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  const stalled = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  let first = true;
+  const fsImpl = { ...fs, lstat: async (target, options) => {
+    const stats = await fs.lstat(target, options);
+    if (target === lockPath && first) {
+      first = false;
+      stalled.resolve();
+      await resume.promise;
+    }
+    return stats;
+  } };
+  const done = withSourceControlFileLock(lockPath, () => 'stalled', { fsImpl, waitMs });
+  await stalled.promise;
+  return { lockPath, done, resume: resume.resolve };
+};
+
+it('leaves the guard of a running waiter alone, even once it looks old', async () => {
+  const { lockPath, done, resume } = await stalledReclaimer(10_000);
+  const minuteAgo = new Date(Date.now() - 60_000);
+  await fs.utimes(`${lockPath}.guard`, minuteAgo, minuteAgo);
+
+  await expect(withSourceControlFileLock(lockPath, () => { throw new Error('must not run'); }, { waitMs: 25 }))
+    .rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+  resume();
+  await expect(done).resolves.toBe('stalled');
+});
+
+it('a waiter whose guard was taken over removes nothing', async () => {
+  const { lockPath, done, resume } = await stalledReclaimer(500);
+  await fs.utimes(`${lockPath}.guard`, new Date(0), new Date(0));
+  const entered = Promise.withResolvers();
+  const leave = Promise.withResolvers();
+  const next = withSourceControlFileLock(lockPath, async () => { entered.resolve(); await leave.promise; });
+  await entered.promise;
+  const held = await fs.readFile(lockPath, 'utf8');
+
+  resume();
+  await expect(done).rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+  expect(await fs.readFile(lockPath, 'utf8')).toBe(held);
+  leave.resolve();
+  await next;
+});
+
 it('gives up at its deadline when a stale guard cannot be removed', async () => {
   const lockPath = await setup();
   await fs.writeFile(lockPath, '{"pid":999999999,"at":1}', { mode: 0o600 });

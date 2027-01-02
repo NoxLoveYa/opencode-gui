@@ -167,7 +167,20 @@ const GUARD_STALE_MS = 10_000;
 const guardPath = (lockPath: string) => `${lockPath}.guard`;
 const sameFile = (left: Pick<BigIntStats, 'dev' | 'ino'>, right: Pick<BigIntStats, 'dev' | 'ino'>) => left.dev === right.dev && left.ino === right.ino;
 
-async function withReclaimGuard(fsImpl: typeof fs, lockPath: string, deadline: number, operation: () => Promise<boolean>) {
+const isGuardAbandoned = (content: string, mtimeMs: number) => {
+  const age = Date.now() - mtimeMs;
+  if (age <= GUARD_STALE_MS) return false;
+  if (age > STALE_LOCK_MS) return true;
+  let owner: unknown;
+  try {
+    owner = JSON.parse(content);
+  } catch {
+    return true;
+  }
+  return !isLocalLockOwner(owner) || !processAlive(owner.pid);
+};
+
+async function withReclaimGuard(fsImpl: typeof fs, lockPath: string, deadline: number, operation: (ownsGuard: () => Promise<boolean>) => Promise<boolean>) {
   const guard = guardPath(lockPath);
   let handle;
   while (!handle) {
@@ -176,8 +189,9 @@ async function withReclaimGuard(fsImpl: typeof fs, lockPath: string, deadline: n
     } catch (error) {
       if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') return false;
       try {
-        const stats = await fsImpl.lstat(guard);
-        if (Date.now() - stats.mtimeMs > GUARD_STALE_MS) {
+        const stats = await fsImpl.lstat(guard, { bigint: true });
+        const content = await fsImpl.readFile(guard, 'utf8').catch(() => '');
+        if (isGuardAbandoned(content, Number(stats.mtimeMs)) && sameFile(stats, await fsImpl.lstat(guard, { bigint: true }))) {
           const cleared = await fsImpl.unlink(guard).then(() => true, () => false);
           if (cleared) continue;
         }
@@ -188,15 +202,24 @@ async function withReclaimGuard(fsImpl: typeof fs, lockPath: string, deadline: n
       await delay(2);
     }
   }
+  const owned = handle;
+  const ownsGuard = async () => {
+    try {
+      return sameFile(await owned.stat({ bigint: true }), await fsImpl.lstat(guard, { bigint: true }));
+    } catch {
+      return false;
+    }
+  };
   try {
-    return await operation();
+    await owned.writeFile(ownerRecord(), 'utf8').catch(() => {});
+    return await operation(ownsGuard);
   } finally {
-    await handle.close().catch(() => {});
-    await fsImpl.unlink(guard).catch(() => {});
+    if (await ownsGuard()) await fsImpl.unlink(guard).catch(() => {});
+    await owned.close().catch(() => {});
   }
 }
 
-function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline: number, operation: () => boolean) {
+function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline: number, operation: (ownsGuard: () => boolean) => boolean) {
   const guard = guardPath(lockPath);
   let handle: number | undefined;
   while (handle === undefined) {
@@ -205,8 +228,10 @@ function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline:
     } catch (error) {
       if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') return false;
       try {
-        const stats = fsImpl.lstatSync(guard);
-        if (Date.now() - stats.mtimeMs > GUARD_STALE_MS) {
+        const stats = fsImpl.lstatSync(guard, { bigint: true });
+        let content = '';
+        ignoreFailureSync(() => { content = fsImpl.readFileSync(guard, 'utf8'); });
+        if (isGuardAbandoned(content, Number(stats.mtimeMs)) && sameFile(stats, fsImpl.lstatSync(guard, { bigint: true }))) {
           fsImpl.unlinkSync(guard);
           continue;
         }
@@ -218,15 +243,23 @@ function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline:
     }
   }
   const acquired = handle;
+  const ownsGuard = () => {
+    try {
+      return sameFile(fsImpl.fstatSync(acquired, { bigint: true }), fsImpl.lstatSync(guard, { bigint: true }));
+    } catch {
+      return false;
+    }
+  };
   try {
-    return operation();
+    ignoreFailureSync(() => fsImpl.writeFileSync(acquired, ownerRecord(), 'utf8'));
+    return operation(ownsGuard);
   } finally {
+    if (ownsGuard()) ignoreFailureSync(() => fsImpl.unlinkSync(guard));
     ignoreFailureSync(() => fsImpl.closeSync(acquired));
-    ignoreFailureSync(() => fsImpl.unlinkSync(guard));
   }
 }
 
-async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string, confirmedLive: Set<string>) {
+async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string, confirmedLive: Set<string>, ownsGuard: () => Promise<boolean>) {
   let handle;
   try { handle = await fsImpl.open(lockPath, 'r'); } catch { return false; }
   try {
@@ -242,7 +275,7 @@ async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string, confirmedLi
       }
     }
     const current = await fsImpl.lstat(lockPath, { bigint: true });
-    if (!sameFile(current, stats)) return false;
+    if (!sameFile(current, stats) || !await ownsGuard()) return false;
     await fsImpl.unlink(lockPath);
     return true;
   } catch {
@@ -252,7 +285,7 @@ async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string, confirmedLi
   }
 }
 
-function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string) {
+function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string, ownsGuard: () => boolean) {
   let handle;
   try { handle = fsImpl.openSync(lockPath, 'r'); } catch { return false; }
   try {
@@ -265,7 +298,7 @@ function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string) {
       return false;
     }
     const current = fsImpl.lstatSync(lockPath, { bigint: true });
-    if (!sameFile(current, stats)) return false;
+    if (!sameFile(current, stats) || !ownsGuard()) return false;
     fsImpl.unlinkSync(lockPath);
     return true;
   } catch {
@@ -289,7 +322,7 @@ export async function withSourceControlFileLock<Result>(lockPath: string, operat
       } catch (error) {
         if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') throw lockError(lockPath, false, error);
         if (!reclaimed) {
-          reclaimed = await withReclaimGuard(fsImpl, lockPath, deadline, () => reclaimAbandoned(fsImpl, lockPath, confirmedLive));
+          reclaimed = await withReclaimGuard(fsImpl, lockPath, deadline, (ownsGuard) => reclaimAbandoned(fsImpl, lockPath, confirmedLive, ownsGuard));
           if (reclaimed) continue;
         }
         const remaining = deadline - performance.now();
@@ -333,7 +366,7 @@ export function withSourceControlFileLockSync<Result>(lockPath: string, operatio
       } catch (error) {
         if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') throw lockError(lockPath, false, error);
         if (!reclaimed) {
-          reclaimed = withReclaimGuardSync(fsImpl, lockPath, deadline, () => reclaimAbandonedSync(fsImpl, lockPath));
+          reclaimed = withReclaimGuardSync(fsImpl, lockPath, deadline, (ownsGuard) => reclaimAbandonedSync(fsImpl, lockPath, ownsGuard));
           if (reclaimed) continue;
         }
         const remaining = deadline - performance.now();
