@@ -171,9 +171,12 @@ for changes that invalidate a patch or make it redundant:
   deadline. The patch sends it at once, and only a note the subagent declared
   interim under a parent another agent runs (`operator-child`) waits unread, for
   10 minutes at most. Bundling fails when the decision in `prepare` or
-  `deliverReport` changes: port the rewrite. Drop all three once OpenCode sends
-  a finished result while a command it left running goes on, and holds no
-  interim note without a deadline.
+  `deliverReport` changes: port the rewrite. `quiet-note-wake.mjs` wakes the
+  parents of still unread notes after a restart; it reads `session_inbox` and
+  `session_v2` and uses the inbox delivery route, and nothing fails at bundling
+  when those change. Drop all of it once OpenCode sends a finished result while
+  a command it left running goes on, and holds no interim note without a
+  deadline.
 - **Packed history** (`sqliteStatementsPlugin` in
   `packages/web/scripts/prepare-opencode-server.mjs` and
   `packages/web/opencode-server/history-pack*.mjs`): rows of quiet sessions can

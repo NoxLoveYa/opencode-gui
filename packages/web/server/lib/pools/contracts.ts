@@ -199,6 +199,7 @@ export const poolMessage = messageInput.extend({
   fallbackFor: z.number().int().positive().optional(),
   peer: z.object({ squadId: key, title: text, incoming: z.boolean(), answered: z.boolean().optional(), seen: z.boolean().optional(),
     reply: z.boolean().optional(), late: z.boolean().optional(), quiet: z.boolean().optional(),
+    urgent: z.boolean().optional(), forced: z.boolean().optional(),
     deliveredAttempt: z.number().int().positive().optional(),
     sourceId: z.number().int().positive().optional(), leadReceipt: text.optional() }).optional(),
   id: z.number().int().positive(), at: z.number(), from: key, recipients: z.array(key),

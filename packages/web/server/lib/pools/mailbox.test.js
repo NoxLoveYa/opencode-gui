@@ -211,3 +211,17 @@ it('reconciles a transient 409 and rejects a persistent 409 on remote mailbox wo
     unbind();
   }
 });
+
+it.each([true, false])('keeps a quiet notice from resuming a coordinator on another machine: quiet %s', async quiet => {
+  const posted = [];
+  const worker = createPoolMailbox(async (_, body) => { posted.push(body); }, async () => true);
+  const unbind = worker.bind('ses_coordinator', { hub: 'hub', directory: '/repo', runId: 'pool_one', agentKey: 'coordinator', requestId: 'fence' }, () => null);
+  const { input } = machineAgentRequestSchema.parse({ action: 'workflow-agent.pool-notice', input: { fence: 'fence', directory: '/repo',
+    runId: 'pool_one', agentKey: 'coordinator', sessionId: 'ses_coordinator', id: 'msg_00000000', kind: 'message', text: 'Thanks', quiet } });
+  try {
+    await worker.notice('hub', input);
+    expect(posted.map(body => body.resume)).toEqual([!quiet]);
+  } finally {
+    unbind();
+  }
+});

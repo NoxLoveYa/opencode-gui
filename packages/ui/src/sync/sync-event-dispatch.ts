@@ -25,7 +25,7 @@ import { detachedChildReadDirectory } from "./session-admission"
 import { cleanupPersistedSessionState } from "./session-deletion-cleanup"
 import { toast } from "@/components/ui"
 import { dropFormDraftsForRequest } from "@/components/chat/formDrafts"
-import { savePermissionDraft } from "@/components/chat/permissionDrafts"
+import { dropEndedPermissionDrafts, savePermissionDraft } from "@/components/chat/permissionDrafts"
 import { applyGlobalSessionStatusEvent } from "./global-session-status"
 import { applyGlobalBlockingRequestEvents } from "./global-blocking-requests"
 import { applyBackgroundShellEvents, directoriesWithRunningShells, refreshBackgroundShells } from "./background-shells"
@@ -188,6 +188,7 @@ export function handleEvent(
     for (const [key, checked] of pendingVSCodePermissionEvents) {
       if (checked.sessionID === sessionID) pendingVSCodePermissionEvents.delete(key)
     }
+    if (sessionID) dropEndedPermissionDrafts(expectedRuntimeKey, new Set([sessionID]))
     if (sessionID && directory && directory !== "global") {
       cleanupPersistedSessionState({ runtimeKey: expectedRuntimeKey, directory, sessionId: sessionID })
     }

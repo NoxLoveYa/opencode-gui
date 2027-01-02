@@ -117,6 +117,8 @@ import { cancelForm, deferQuestionsAfterSend, setActionRefs } from "../session-a
 import { recordDirectoryRecoveryEvent } from "../directory-recovery-snapshots"
 import { getRuntimeKey } from "@/lib/runtime-switch"
 import { sessionEvents } from "@/lib/sessionEvents"
+import { loadPermissionDraft, savePermissionDraft } from "@/components/chat/permissionDrafts"
+import { cleanupPersistedSessionState } from "../session-deletion-cleanup"
 import { subscribeFileTreeChanges, type FileTreeChange } from "@/lib/fileTreeChanges"
 import { useGlobalSessionsStore } from "@/stores/useGlobalSessionsStore"
 import { useProjectsStore } from "@/stores/useProjectsStore"
@@ -189,6 +191,35 @@ describe("resyncBlockingRequestsForDirectory", () => {
     await resyncBlockingRequestsForDirectory("/repo", createDirectoryStore({}))
     expect(indexed()).toEqual([buildForm().id])
     resetGlobalBlockingRequests()
+  })
+
+  test("a denial note lasts while its permission is listed or the list fails, and goes once the list drops it", async () => {
+    const store = createDirectoryStore({ permission: { ses_a: [buildPermission()] } })
+    const note = () => loadPermissionDraft(getRuntimeKey(), "ses_a", "perm_1")
+    savePermissionDraft(getRuntimeKey(), "ses_a", "perm_1", "use ./docs")
+
+    pendingPermissionsResponse = [buildPermission()]
+    await resyncBlockingRequestsForDirectory("/repo", store)
+    expect(note()).toBe("use ./docs")
+    pendingPermissionsShouldThrow = true
+    await resyncBlockingRequestsForDirectory("/repo", store)
+    expect(note()).toBe("use ./docs")
+
+    pendingPermissionsShouldThrow = false
+    pendingPermissionsResponse = []
+    await resyncBlockingRequestsForDirectory("/repo", store)
+    expect(note()).toBe("")
+  })
+
+  test("a deleted session takes its denial notes with it", () => {
+    const note = (sessionID: string) => loadPermissionDraft(getRuntimeKey(), sessionID, "perm_1")
+    for (const sessionID of ["ses_deleted", "ses_removed_here", "ses_a"]) savePermissionDraft(getRuntimeKey(), sessionID, "perm_1", "use ./docs")
+
+    handleEvent("global", { type: "session.deleted", properties: { sessionID: "ses_deleted" } }, new ChildStoreManager(), createEventRoutingIndex(), getRuntimeKey())
+    cleanupPersistedSessionState({ runtimeKey: getRuntimeKey(), directory: "/repo", sessionId: "ses_removed_here" })
+
+    expect([note("ses_deleted"), note("ses_removed_here"), note("ses_a")]).toEqual(["", "", "use ./docs"])
+    savePermissionDraft(getRuntimeKey(), "ses_a", "perm_1", "")
   })
 
   test("calls listPendingForms and listPendingPermissions exactly once for the directory", async () => {

@@ -4,6 +4,7 @@ import './plugin-runtime.mjs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { schedulePacking } from './history-schedule.mjs';
+import { wakeHeldNotes } from './quiet-note-wake.mjs';
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Effect, Schema } from 'effect';
 import { HttpServer } from 'effect/http';
@@ -102,6 +103,12 @@ const serve = Effect.fnUntraced(function* (options) {
   const database = databasePath(global.data);
   if (truthy(process.env.OPENCHAMBER_HISTORY_PACK) && database !== ':memory:') {
     yield* Effect.acquireRelease(Effect.sync(() => schedulePacking(database)), (stop) => Effect.sync(stop));
+  }
+  if (database !== ':memory:') {
+    yield* Effect.tryPromise((signal) => wakeHeldNotes({ database, url, password, signal })).pipe(
+      Effect.ignoreCause({ log: 'Warn', message: 'Waking parents for unread subagent notes failed' }),
+      Effect.forkScoped,
+    );
   }
   return yield* options.mode === 'stdio' ? waitForStdinClose() : Effect.never;
 });

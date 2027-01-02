@@ -26,13 +26,13 @@ export const reply = z.object({
   chunk: z.object({ index: z.number().int().nonnegative(), last: z.boolean(), text: z.string().max(120000) }).optional(),
 });
 export const workerNotice = address.extend({
-  peerRequest: z.string().optional(),
+  peerRequest: z.string().optional(), quiet: z.boolean().optional(),
   runId: z.string(), agentKey: z.string(), sessionId: z.string(),
   id: z.string().regex(/^msg_[a-zA-Z0-9]{8,64}$/), kind: z.enum(['message', 'knowledge']), text: z.string().max(64000),
 });
-export function noticeBody({ id, text, kind, runId }: z.infer<typeof workerNotice>): SyntheticMessage {
+export function noticeBody({ id, text, kind, runId, quiet }: z.infer<typeof workerNotice>): SyntheticMessage {
   return { id, text, description: 'Squad', metadata: { source: 'openchamber-pool', poolId: runId, kind },
-    delivery: 'steer', resume: kind === 'message' };
+    delivery: 'steer', resume: kind === 'message' && !quiet };
 }
 export interface Route {
   peerRequests?: string[];

@@ -17,3 +17,16 @@ export function savePermissionDraft(runtimeKey: string, sessionID: string, reque
     if (oldest !== undefined) reasons.delete(oldest);
   }
 }
+
+export function dropEndedPermissionDrafts(
+  runtimeKey: string,
+  sessionIDs: ReadonlySet<string>,
+  pending: readonly { sessionID: string; id: string }[] = [],
+): void {
+  if (reasons.size === 0) return;
+  const kept = new Set(pending.map(({ sessionID, id }) => draftKey(runtimeKey, sessionID, id)));
+  for (const key of reasons.keys()) {
+    const [runtime, sessionID] = key.split('\u0000');
+    if (runtime === runtimeKey && sessionIDs.has(sessionID) && !kept.has(key)) reasons.delete(key);
+  }
+}
