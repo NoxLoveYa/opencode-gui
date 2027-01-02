@@ -1,12 +1,18 @@
+import type { MascotId } from '../../index';
 import type { BakedRig, Vec3 } from '../baked/types';
 
-export function createRig(baked: BakedRig) {
+const HANGING = new Map([['whale', new Map([['hairSide', { front: 0.06, radius: 0.028 }]])]]);
+
+const settings = (id: MascotId, baked: BakedRig['physics']) =>
+  Object.fromEntries(Object.entries(baked).map(([group, own]) => [group, { ...own, ...HANGING.get(id)?.get(group) }]));
+
+export function createRig(baked: BakedRig, id: MascotId) {
   const index = Object.fromEntries(baked.bones.map((bone, i) => [bone.name, i]));
   const levels = baked.skirtLevels;
   return {
     ...baked,
     index,
-    spec: { physics: baked.physics, layers: baked.layers, behind: baked.behind, finger: baked.finger },
+    spec: { physics: settings(id, baked.physics), layers: baked.layers, behind: baked.behind, finger: baked.finger },
     position(name: string): Vec3 {
       const bone = baked.bones[index[name]];
       if (!bone) throw new Error(`unknown bone: ${name}`);

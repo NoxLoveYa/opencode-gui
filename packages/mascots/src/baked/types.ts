@@ -39,7 +39,7 @@ export interface BakedRig {
   abreast: Json;
   behind: Json;
   finger: number;
-  physics: Json;
+  physics: { [group: string]: { [setting: string]: Json } };
   skirtLevels: { y: number; rx: number; rz: number; cz: number }[];
 }
 
