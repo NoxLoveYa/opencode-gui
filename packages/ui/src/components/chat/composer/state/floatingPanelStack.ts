@@ -92,8 +92,6 @@ export const watchPanelClearance = (column: HTMLElement, watch: (height: number)
     };
 };
 
-// Something that floats over the transcript without asking it for room, such as the open
-// session activity card. The watchers rise above it; the transcript's reserve does not move.
 export const holdOverlayClearance = (column: HTMLElement) => {
     const panels = panelsOf(column);
     const overlay = { height: 0 };

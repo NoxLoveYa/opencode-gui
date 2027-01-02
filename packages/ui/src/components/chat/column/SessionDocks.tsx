@@ -25,7 +25,6 @@ export function SessionDocks({ directory: columnDirectory, hidden, onExitBtw }: 
     const forms = useScopedBlockingForms(sessionId, directory);
     const btwVisible = btwHoldsDock(btw, forms.length + permissions.length > 0);
     const covered = hidden || (onExitBtw !== undefined && (isBtwOpen(btw) || btwVisible));
-    // Session activity holds both requests at once, so only the floating docks take turns on Stage.
     const stage = React.useContext(StageDocksContext) && !activity;
     const chosen = useStageDock((state) => state.requestID);
     const formShown = forms.some((form) => form.id === chosen) || permissions.length === 0;
