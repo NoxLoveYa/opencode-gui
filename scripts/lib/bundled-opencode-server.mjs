@@ -16,6 +16,7 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const BUILD_RECIPE = [
   'web/scripts/prepare-opencode-server.mjs',
   'web/scripts/opencode-bundle-env.mjs',
+  'web/scripts/opencode-session-plugins.mjs',
   'web/scripts/pacote-git-fallback-plugin.mjs',
   'web/scripts/retry-kind-plugin.mjs',
   'web/scripts/wildcard-match-plugin.mjs',
@@ -25,15 +26,21 @@ const BUILD_RECIPE = [
   'electron/scripts/opencode-process-probe.c',
 ];
 
+// Bundled through a virtual module that a build plugin resolves, so no import in opencode-server names them.
+const PLUGIN_SOURCES = ['web/server/lib/session-lead/lead-policy.ts'];
+
 const SOURCE_FILE = /\.(?:[cm]?js|ts)$/;
 const TEST_FILE = /\.(?:test|fixture)\./;
 const RELATIVE_IMPORT = /(?:^(?:import|export)\b(?!\s+type\b)[^'";]*?\bfrom\s*|^import\s+|\bimport\(\s*)['"](\.{1,2}\/[^'"]+)['"]/gm;
 
 const bundledServerSources = (packagesDir) => {
   const folder = path.join(packagesDir, 'web', 'opencode-server');
-  const sources = new Set(fs.readdirSync(folder)
-    .filter((name) => SOURCE_FILE.test(name) && !TEST_FILE.test(name))
-    .map((name) => path.join(folder, name)));
+  const sources = new Set([
+    ...fs.readdirSync(folder)
+      .filter((name) => SOURCE_FILE.test(name) && !TEST_FILE.test(name))
+      .map((name) => path.join(folder, name)),
+    ...PLUGIN_SOURCES.map((name) => path.join(packagesDir, name)),
+  ]);
   for (const file of sources) {
     for (const [, specifier] of fs.readFileSync(file, 'utf8').matchAll(RELATIVE_IMPORT)) {
       const target = path.resolve(path.dirname(file), specifier);
