@@ -598,12 +598,24 @@ and no `to`, the message goes to that squad's coordinator. Both squads
 list the exchange in `squad.status`. After ten minutes without a reply,
 `lead.board` shows up to three such messages.
 
-A message that answers a delivered request asks for no acknowledgement. Since a
-model can thank anyway, the exchange between two squads is also capped: once six
-messages have passed with neither squad planning, starting, finishing or
-answering work, a further one is saved without waking the recipient, who reads it
-with its next turn, and the sender is told so. Work on either side starts the
-count again. From the first answer on, neither sending nor receiving one of these
+A message that answers a delivered request asks for no acknowledgement.
+
+When a message wakes the other coordinator (`wake-rule.ts`):
+
+- A message between squads wakes the recipient.
+- Once six messages have passed with neither squad planning, starting,
+  finishing or answering work, it no longer does. It is saved, the recipient
+  reads it with its next turn, and the sender is told so. Work on either side
+  starts the count again.
+- A coordinator that cannot go on sends `needsAction:true`. That wakes the
+  recipient even past the count, and its reply wakes the sender. A second one
+  goes to the lead instead, and any further one is saved like other messages.
+  Each side gets this once until work is done.
+- A saved message does not hold the recipient's turn open, and its last words
+  are not passed on as an answer to it.
+- A coordinator on a machine with an older OpenChamber is still woken.
+
+From the first answer on, neither sending nor receiving one of these
 messages resets the empty pass count. If a
 coordinator ends the turn that received a request without replying, its
 last words go to the asking coordinator with the first 300 characters of
@@ -613,7 +625,8 @@ assistant text after the last incoming message counts. Without such text
 the request stays open on the board. The hub marks both copies answered and queues the notice in
 one transaction. A pending request stays pending. The notice is an answer
 and cannot trigger another automatic reply. The notice for a request sent after
-an answer wakes nobody, since that request may only be thanks. Once delivered, it lets the
+an answer wakes nobody, since that request may only be thanks, unless it was
+marked `needsAction`. Once delivered, it lets the
 asker repeat even the same request in the same turn. Earlier unaddressed
 instructions remain visible only to the coordinator. Manual squads still
 apply unaddressed instructions to current and future attempts. A sender cannot wake

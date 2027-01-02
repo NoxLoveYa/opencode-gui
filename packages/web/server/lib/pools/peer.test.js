@@ -271,3 +271,47 @@ it('does not let acknowledgements between squads reset the empty pass limit', ()
   }
   expect(saved().tasks[0].question).toContain('build ended its turn without a report');
 }, 2, true));
+
+const crossed = async run => {
+  const other = await second(run);
+  const [a, b] = run.prompts;
+  const sides = [{ worker: a, to: other }, { worker: b, to: run.squadId }];
+  const say = async (side, text, needsAction) => {
+    const receipt = await run.call('squad.message', { squadId: sides[side].to, text, ...needsAction && { needsAction } }, sides[side].worker);
+    await run.tick();
+    return receipt;
+  };
+  for (let i = 0; i < 6; i++) await say(i % 2, `Thanks ${i}`);
+  return { a, b, say, heard: worker => worker.session.state.notes.map(note => note.resume) };
+};
+
+it('never resumes a busy coordinator past the limit unless the sender needs action, once each way', () => runSquad(null, async run => {
+  const { a, b, say, heard } = await crossed(run);
+  expect([...heard(a), ...heard(b)]).toEqual(Array(6).fill(true));
+  expect(await say(0, 'Which port?')).toContain('send it with needsAction:true');
+  expect(heard(b).at(-1)).toBe(false);
+  expect(await say(0, 'Which port?', true)).toMatchObject({ text: 'Which port?' });
+  expect(heard(b).at(-1)).toBe(true);
+  await say(1, '5000');
+  expect(heard(a).at(-1)).toBe(true);
+  await say(0, 'Cheers');
+  expect(heard(b).at(-1)).toBe(false);
+  const received = heard(b).length;
+  expect(await say(0, 'Which host?', true)).toContain('went to the lead');
+  expect(await say(0, 'Which user?', true)).toContain('sent the lead a second request');
+  expect(heard(b).slice(received)).toEqual([false]);
+  await run.flush();
+  expect(run.notes.filter(note => note.text.includes('Which host?'))).toHaveLength(1);
+  expect(run.notes.some(note => note.text.includes('Which user?'))).toBe(false);
+  await say(1, 'Noted');
+  expect(heard(a).at(-1)).toBe(false);
+}, 2, true));
+
+it('does not pass on last words as the answer to a message the coordinator was not woken for', () => runSquad(null, async run => {
+  const { a, b, say } = await crossed(run);
+  await say(0, 'One more thing');
+  b.session.reportTurn('Working on it.');
+  await run.tick();
+  await run.tick();
+  expect(a.session.state.notes.some(note => note.text.includes('without answering'))).toBe(false);
+}, 2, true));

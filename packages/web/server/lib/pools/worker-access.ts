@@ -9,6 +9,7 @@ import type { JsonValue } from '../shared/json-values.js';
 import { knowledgeInput, messageInput, type Pool } from './contracts.js';
 import { parseSquadInput } from './input.js';
 import { noticeBody } from './mailbox.js';
+import { wakes } from './wake-rule.js';
 import { markRouted, messagePage, pageInput, PeerCheck, peerMessage, peerPrompt, publicMessage, routeToLead, sendMessage, updateQuestion, updateReceipt } from './messaging.js';
 import { projection, remember } from './queue.js';
 import { coordinatorTask } from './coordinator.js';
@@ -96,8 +97,8 @@ export function createWorkerAccess({ store, wake, status, changed, postSynthetic
         updates.push({ owner: subject.owner, summary: projection(subject) });
       };
       if (action === 'squad.message') {
-        const peer = messageInput.pick({ text: true }).extend({ peer: z.string().min(1) }).safeParse(raw).data;
-        if (peer) return peerMessage(store, pool, task, peer.peer, peer.text, commit, checked);
+        const peer = messageInput.pick({ text: true }).extend({ peer: z.string().min(1), needsAction: z.boolean().default(false) }).safeParse(raw).data;
+        if (peer) return peerMessage(store, pool, task, peer.peer, peer.text, peer.needsAction, commit, checked);
         const instruction = owner && messageInput.pick({ text: true }).safeParse(raw).data;
         if (instruction) {
           const manager = coordinatorTask(pool);
@@ -209,6 +210,7 @@ export function createWorkerAccess({ store, wake, status, changed, postSynthetic
     const page = kind === 'knowledge' ? store.page(poolId, { query: '', knowledge: [], after, limit: 32 }) : undefined;
     if (page && page.after === after) return;
     const facts = page?.facts.filter(fact => fact.source !== task.key || fact.attempt !== task.attempts);
+    const quiet = Boolean(message && !wakes(message));
     if (!page || facts?.length) {
       const text = page
         ? `New squad facts since ${after}. Read full entries with squad.knowledge after:${after} if needed. ${JSON.stringify(facts?.map(f => ({ id: f.id, source: f.source, text: f.text.slice(0, 240) })))}`
@@ -216,7 +218,8 @@ export function createWorkerAccess({ store, wake, status, changed, postSynthetic
       const id = `msg_${createHash('sha256').update(`${fence}:${kind}:${page?.after ?? message?.id ?? `result:${attempt.updates?.length}`}`).digest('hex').slice(0, 40)}`;
       const input = { directory: placed ? parseNodeKey(placed.directory)?.path ?? placed.directory : pool.directory,
         runId: poolId, sessionId, fence, agentKey: task.key, id, kind, text,
-        ...(kind === 'message' && message?.peer?.incoming && !message.peer.answered && { peerRequest: message.peer.squadId }) };
+        ...(kind === 'message' && quiet && { quiet }),
+        ...(kind === 'message' && !quiet && message?.peer?.incoming && !message.peer.answered && { peerRequest: message.peer.squadId }) };
       if (placed) {
         const port = machines();
         if (!port) throw new Error('The worker machine is offline');
@@ -254,7 +257,7 @@ export function createWorkerAccess({ store, wake, status, changed, postSynthetic
           sent.pending = sent.pending.filter(key => key !== task.key);
           if (sent.peer?.incoming) sent.peer.deliveredAttempt = task.attempts;
         }
-        if (claim.updates?.length === attempt.updates?.length && claim.parked) {
+        if (!quiet && claim.updates?.length === attempt.updates?.length && claim.parked) {
           claim.parked = false;
           delete claim.waitSince;
           delete claim.idleSince;

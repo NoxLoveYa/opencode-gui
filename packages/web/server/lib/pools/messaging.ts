@@ -7,9 +7,9 @@ import { coordinatorTask, currentRequest } from './coordinator.js';
 import { createMessageId } from '../dispatch-results/message.js';
 import { shownId, storedId } from './names.js';
 import type { createPoolStore } from './store.js';
+import { peerWake } from './wake-rule.js';
 
 type Message = Pool['messages'][number];
-const PEER_WAKE_LIMIT = 6;
 export const pageInput = z.strictObject({
   after: z.number().int().nonnegative().default(0),
   limit: z.number().int().min(1).max(50).default(20),
@@ -38,10 +38,17 @@ export function peerPrompt({ peer, text, fallbackFor }: Message) {
   if (fallbackFor) return text;
   if (!peer?.incoming) return '';
   const call = `squad.message {squadId:"${peer.squadId}", text}`;
-  const next = peer.reply ? `This answers your message. Do not reply to thank or acknowledge: use ${call} only if it asks you something or you still need something from them.`
+  const next = peer.urgent ? `They cannot go on until you act. Do it or say no, then reply with ${call}.`
+    : peer.reply ? `This answers your message. Do not reply to thank or acknowledge: use ${call} only if it asks you something or you still need something from them.`
     : peer.late ? `Reply with ${call} only if it asks you something, never to thank or acknowledge.`
       : `Reply with ${call}.`;
   return `From the coordinator of "${peer.title}" (${peer.squadId}), a peer squad of your team:\n${text}\n${next}`;
+}
+
+function savedReceipt(title: string, count: number, needsAction: boolean) {
+  const saved = `Saved for "${title}", which reads it with its next turn and is not woken for it: your squads have exchanged ${count} messages with no work done in between.`;
+  return needsAction ? `${saved} You already woke them once and sent the lead a second request since the last work. Wait for the lead or ask it with openchamber_report {state:"needs-decision",summary,question}.`
+    : `${saved} If you cannot go on until they act, send it with needsAction:true. Otherwise go on with your own work.`;
 }
 
 function exchanged(pool: Pool, squadId: string) {
@@ -52,7 +59,7 @@ export function finishPeerRequests(store: Store, pool: Pool, words: string, save
   const source = shownId(pool.poolId);
   for (const message of pool.messages) {
     const peer = message.peer;
-    if (!peer?.incoming || peer.leadReceipt || peer.seen || message.pending.length) continue;
+    if (!peer?.incoming || peer.leadReceipt || peer.seen || peer.quiet || message.pending.length) continue;
     if (!words || peer.answered || (peer.deliveredAttempt && peer.deliveredAttempt !== coordinatorTask(pool)?.attempts)) continue;
     const asker = store.get(storedId(peer.squadId));
     const manager = asker && coordinatorTask(asker);
@@ -65,7 +72,7 @@ export function finishPeerRequests(store: Store, pool: Pool, words: string, save
     peer.seen = peer.answered = request.peer.answered = true;
     asker.messages.push({ id: asker.messages.length + 1, at: Date.now(), from: source, text, fallbackFor: request.id,
       to: { task: manager.key }, recipients: [manager.key], pending: [manager.key],
-      peer: { incoming: true, answered: true, title, squadId: source, quiet: peer.late } });
+      peer: { incoming: true, answered: true, title, squadId: source, quiet: peer.late && !peer.urgent } });
     save(asker);
   }
 }
@@ -111,7 +118,7 @@ export function updateQuestion(pool: Pool, target: Pool, text: string, machine: 
   return `${reason}: ${text}. Pass it on with squad.message {squadId:"${shownId(target.poolId)}", text}, or answer "${name}" with squad.answer.`;
 }
 
-export function peerMessage(store: Store, pool: Pool, sender: Item | undefined, ref: string, text: string, save: (pool: Pool) => void, checked: ReadonlyMap<string, boolean>) {
+export function peerMessage(store: Store, pool: Pool, sender: Item | undefined, ref: string, text: string, needsAction: boolean, save: (pool: Pool) => void, checked: ReadonlyMap<string, boolean>) {
   if (!sender || sender !== coordinatorTask(pool)) throw new Error('Members do not message other squads. Tell your coordinator what you need from that squad; if you cannot go on without it, report state:"waiting" with that in the summary.');
   const team = store.owned(pool.owner);
   const id = team.find(p => p.poolId === storedId(ref));
@@ -124,9 +131,14 @@ export function peerMessage(store: Store, pool: Pool, sender: Item | undefined, 
   const name = pool.title ?? pool.goal;
   const receiver = coordinatorTask(target);
   if (!receiver) throw new Error(`"${title}" has no coordinator to message. Ask the lead with openchamber_report {state:"needs-decision",summary,question}.`);
+  const source = shownId(pool.poolId);
+  const owed = pool.messages.filter(m => m.peer?.incoming && m.peer.squadId === squadId && m.peer.urgent && !m.peer.leadReceipt && !m.pending.length);
+  const recent = exchanged(pool, squadId);
+  const wake = peerWake({ log: pool.messages.slice(pool.exchangeFrom ?? 0).filter(m => m.peer?.squadId === squadId),
+    mine: recent, theirs: exchanged(target, source), owed: owed.length > 0, needsAction });
   const duplicate = pool.messages.findLast(m => m.peer?.squadId === squadId && !m.peer.incoming && m.senderAttempt === sender.attempts && m.text === text);
-  if (duplicate && !pool.messages.some(m => m.fallbackFor === duplicate.id && !m.pending.length)) {
-    return duplicate.peer?.leadReceipt ?? publicMessage(duplicate);
+  if (duplicate && !(duplicate.peer?.quiet && (wake.forced || wake.toLead)) && !pool.messages.some(m => m.fallbackFor === duplicate.id && !m.pending.length)) {
+    return duplicate.peer?.leadReceipt ?? (duplicate.peer?.quiet && wake.quiet ? savedReceipt(title, wake.count, needsAction) : publicMessage(duplicate));
   }
   if (pool.messages.length >= 1000) throw new Error('This squad has reached its message limit');
   const outgoing: Message = { id: pool.messages.length + 1, at: Date.now(), text, from: sender.key, to: { agent: squadId }, recipients: [squadId],
@@ -145,6 +157,11 @@ export function peerMessage(store: Store, pool: Pool, sender: Item | undefined, 
     return redirect(`Squad "${name}" needs something from "${title}", which ${reason}`,
       `"${title}" ${target.closedAt !== undefined ? 'is closed for good' : target.state === 'done' ? 'has finished' : 'is stopped'}, so your request went to the lead, who will ${target.closedAt !== undefined ? '' : 'reopen it or '}answer you. Go on with what does not depend on it.`);
   }
+  if (wake.toLead) {
+    if (outgoing.peer) outgoing.peer.forced = true;
+    return redirect(`Squad "${name}" needs something from "${title}" again, after it already woke it once since their last work: ${text}. Pass it on with squad.message {squadId:"${squadId}", text}, or answer "${name}" with squad.answer.`,
+      `You already woke "${title}" once since your squads last got work done, so this one went to the lead. Go on with what does not depend on it.`);
+  }
   for (const [subject, task] of [[target, receiver], [pool, sender]] as const) {
     const machine = coordinatorMachine(subject, task);
     if (!machine) continue;
@@ -155,22 +172,20 @@ export function peerMessage(store: Store, pool: Pool, sender: Item | undefined, 
     }
   }
   if (target.messages.length >= 1000) throw new Error('This squad has reached its message limit');
-  const source = shownId(pool.poolId);
   const answer = pool.messages.some(m => m.peer?.incoming && m.peer.squadId === squadId && !m.peer.answered && !m.peer.leadReceipt);
   const reply = pool.messages.some(m => m.peer?.incoming && m.peer.squadId === squadId && !m.peer.answered && !m.peer.reply && !m.peer.leadReceipt && !m.pending.length);
-  const recent = exchanged(pool, squadId);
   const late = recent.some(m => m.peer?.reply);
-  const count = Math.min(recent.length, exchanged(target, source).length);
-  const quiet = count >= PEER_WAKE_LIMIT;
+  const { quiet, urgent, forced } = wake;
+  for (const m of owed) if (m.peer) delete m.peer.urgent;
   for (const m of pool.messages) if (m.peer?.incoming && m.peer.squadId === squadId && !m.peer.leadReceipt) m.peer.answered = true;
   for (const m of target.messages) if (m.peer?.squadId === source && !m.peer.incoming && !m.peer.leadReceipt) m.peer.answered = true;
-  if (outgoing.peer) Object.assign(outgoing.peer, { answered: answer, reply, late, quiet });
+  if (outgoing.peer) Object.assign(outgoing.peer, { answered: answer, reply, late, quiet, urgent, forced });
   pool.messages.push(outgoing);
   target.messages.push({ id: target.messages.length + 1, at: outgoing.at, text, from: source, to: { task: receiver.key }, recipients: [receiver.key],
-    pending: [receiver.key], peer: { squadId: source, title: name, incoming: true, answered: answer, reply, late, quiet, sourceId: outgoing.id } });
+    pending: [receiver.key], peer: { squadId: source, title: name, incoming: true, answered: answer, reply, late, quiet, urgent, forced, sourceId: outgoing.id } });
   save(pool);
   save(target);
-  return quiet ? `Saved for "${title}", which reads it with its next turn and is not woken for it: your squads have exchanged ${count} messages with no work done in between. Go on with your own work, or ask the lead if you cannot.` : publicMessage(outgoing);
+  return quiet ? savedReceipt(title, wake.count, needsAction) : publicMessage(outgoing);
 }
 
 export function updateReceipt(subject: Pool, machine: string) {

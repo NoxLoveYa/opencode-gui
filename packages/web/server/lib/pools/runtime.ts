@@ -250,7 +250,7 @@ export function createPoolRuntime(options: Options) {
         coordinator: item === coordinatorTask(pool),
         handoff: Boolean(pool.requests && !item.replyTo),
         peerRequests: () => store.get(poolId)?.messages.flatMap(m =>
-          m.peer?.incoming && !m.peer.seen && !m.peer.answered && !m.peer.leadReceipt && !m.pending.length &&
+          m.peer?.incoming && !m.peer.seen && !m.peer.answered && !m.peer.quiet && !m.peer.leadReceipt && !m.pending.length &&
           m.peer.deliveredAttempt === item.attempts ? [m.peer.squadId] : []) ?? [],
         runId: poolId, agentKey: item.key, requestId: fence, signal,
         readDelivered(sessionId: string, idle: string | null) {
