@@ -20,6 +20,7 @@ let formReplyError: unknown | null = null
 let selectionApplyError: unknown | null = null
 let selectionApplyGate: (() => Promise<void>) | null = null
 let formReplyGate: (() => void) | null = null
+let permissionReplyGate: (() => void) | null = null
 let agentUnavailableForSelection = false
 let formCancelError: unknown | null = null
 let permissionReplyError: unknown | null = null
@@ -229,6 +230,7 @@ mock.module("@/lib/opencode/client", () => ({
         method: "permission.reply",
         params: { sessionID: sessionId, requestID: requestId, reply, directory: options?.directory, message: options?.message },
       })
+      permissionReplyGate?.()
       if (permissionReplyError) throw permissionReplyError
       return true
     }),
@@ -7812,6 +7814,51 @@ describe("replies and the cross-directory request index", () => {
     expect(replyCalls.filter((call) => call.method === "form.cancel")).toHaveLength(1)
     expect(store.getState().form["session-a"]).toBe(undefined)
   })
+
+  for (const [what, send] of [
+    ["a denial with a note", (module: Awaited<ReturnType<typeof actions>>) => module.respondToPermission("session-a", "p-1", "reject", undefined, "use ./docs")],
+    ["a permission allow", (module: Awaited<ReturnType<typeof actions>>) => module.respondToPermission("session-a", "p-1", "once", "/test/project")],
+    ["a permission dismissal", (module: Awaited<ReturnType<typeof actions>>) => module.dismissPermission("session-a", "p-1")],
+    ["a question cancel", (module: Awaited<ReturnType<typeof actions>>) => module.cancelForm("session-a", "q-1")],
+  ] as const) {
+    test(`${what} started before a server switch is not sent to the new server`, async () => {
+      const original = { apiBaseUrl: getRuntimeApiBaseUrl(), runtimeKey: getRuntimeKey() }
+      const module = await actions()
+      try {
+        const sent = rejectionOf(send(module))
+        switchRuntimeEndpoint({ apiBaseUrl: "http://reply-other.test", runtimeKey: "reply-other" })
+
+        expect((await sent)?.message).toContain("runtime changed")
+        expect(replyCalls).toEqual([])
+      } finally {
+        switchRuntimeEndpoint(original)
+      }
+    })
+  }
+
+  for (const action of ["respondToPermission", "dismissPermission", "cancelForm"] as const) {
+    test(`a not-found answer to ${action} from the server left behind settles nothing`, async () => {
+      const original = { apiBaseUrl: getRuntimeApiBaseUrl(), runtimeKey: getRuntimeKey() }
+      const module = await actions()
+      await seed("session-a", { forms: [waiting("q-1")], permissions: [asking("p-1")] })
+      permissionReplyError = taggedError("PermissionNotFoundError", 404)
+      formCancelError = taggedError("FormNotFoundError", 404)
+      const leave = () => switchRuntimeEndpoint({ apiBaseUrl: "http://reply-other.test", runtimeKey: "reply-other" })
+      permissionReplyGate = formReplyGate = leave
+      try {
+        const sent = action === "cancelForm" ? module.cancelForm("session-a", "q-1")
+          : action === "dismissPermission" ? module.dismissPermission("session-a", "p-1")
+            : module.respondToPermission("session-a", "p-1", "once")
+        expect(await rejectionOf(sent)).not.toBeNull()
+      } finally {
+        permissionReplyGate = formReplyGate = null
+        switchRuntimeEndpoint(original)
+      }
+
+      await seed("session-a", { forms: [waiting("q-1")], permissions: [asking("p-1")] })
+      expect(await indexed(action === "cancelForm" ? "forms" : "permissions")).toEqual([action === "cancelForm" ? "q-1" : "p-1"])
+    })
+  }
 
   // SAFETY: the reply reads only the record's id and directory fields.
   for (const [where, record, expected] of [

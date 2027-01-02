@@ -76,6 +76,7 @@ import { requestSessionArchiveBatch, requestSessionLinksUpdate, requestSessionMe
 import { registerBulkArchiveEchoes, releaseBulkArchiveEchoes } from "./bulk-archive-echo"
 import { markSessionUnreadSeen } from "./session-unread"
 import { captureRuntimeInstance, getRuntimeKey } from "@/lib/runtime-switch"
+import { captureReplyRuntime, createPermissionReplies } from "./blocking-replies"
 import { isCachedTranscriptRecord, openSessionMessages } from "./transcript-cache-sync"
 import { markDefiniteTransportFailure } from "@/lib/relay/transport-error"
 import { getErrorStatus, isAmbiguousSendFailure } from "./send-failure-classification"
@@ -1787,50 +1788,14 @@ export async function abortCurrentOperation(sessionId: string, options?: { resum
 }
 
 
-export async function respondToPermission(
-  sessionId: string,
-  requestId: string,
-  response: "once" | "always" | "reject",
-  directoryOverride?: string,
-  message?: string,
-): Promise<void> {
-  await waitForConnectionOrThrow()
-  const directory = directoryOverride || (await resolveBlockingRequestTarget(
+export const { respondToPermission, dismissPermission } = createPermissionReplies({
+  waitForConnection: () => waitForConnectionOrThrow(),
+  resolveDirectory: async (sessionId, requestId) => (await resolveBlockingRequestTarget(
     sessionId,
     resolveDirectoryForBlockingRequest("permission", sessionId, requestId) || getSessionDirectory(sessionId),
-  )).directory
-  try {
-    const feedback = response === "reject" ? message?.trim() || undefined : undefined
-    if (await opencodeClient.replyToPermission(sessionId, requestId, response, { directory, message: feedback }) !== true) {
-      throw new Error("Permission reply failed")
-    }
-  } catch (error) {
-    if (isPermissionRequestNotFoundError(error)) {
-      removePermissionRequestFromChildStores(sessionId, requestId)
-    }
-    if (error instanceof Error && isRequestSettledError(error)) settleBlockingRequest("permissions", sessionId, requestId)
-    throw error
-  }
-}
-
-export async function dismissPermission(sessionId: string, requestId: string): Promise<void> {
-  await waitForConnectionOrThrow()
-  const { directory } = await resolveBlockingRequestTarget(
-    sessionId,
-    resolveDirectoryForBlockingRequest("permission", sessionId, requestId) || getSessionDirectory(sessionId),
-  )
-  try {
-    if (await opencodeClient.replyToPermission(sessionId, requestId, "reject", { directory }) !== true) {
-      throw new Error("Permission dismissal failed")
-    }
-  } catch (error) {
-    if (isPermissionRequestNotFoundError(error)) {
-      removePermissionRequestFromChildStores(sessionId, requestId)
-    }
-    if (error instanceof Error && isRequestSettledError(error)) settleBlockingRequest("permissions", sessionId, requestId)
-    throw error
-  }
-}
+  )).directory,
+  removeRequest: removePermissionRequestFromChildStores,
+})
 
 type OpenRequestCopy<T> = { store: DirectoryStoreApi; sessionId: string; request: T }
 
@@ -2015,20 +1980,23 @@ export async function replyToForm(
 }
 
 export async function cancelForm(sessionId: string, formId: string, message?: string): Promise<void> {
+  const { isCurrentRuntime, assertRuntimeCurrent } = captureReplyRuntime()
   const isReplaced = watchFormReplacement(_childStores, sessionId, formId)
   await waitForConnectionOrThrow()
+  assertRuntimeCurrent()
   const { directory } = await resolveBlockingRequestTarget(sessionId, getRequestReplyDirectory("form", sessionId, formId))
+  assertRuntimeCurrent()
   try {
     if (isReplaced()) throw formReplacedError()
     if (await opencodeClient.cancelForm(sessionId, formId, directory, message) !== true) {
       throw new Error("Form cancellation failed")
     }
-    if (isReplaced()) return
+    if (!isCurrentRuntime() || isReplaced()) return
     removeFormRequestFromChildStores(sessionId, formId)
     settleBlockingRequest("forms", sessionId, formId)
     noteLocalFormCancelled(sessionId, formId, message)
   } catch (error) {
-    if (error instanceof Error && isFormGoneError(error) && !isReplaced()) {
+    if (isCurrentRuntime() && error instanceof Error && isFormGoneError(error) && !isReplaced()) {
       removeFormRequestFromChildStores(sessionId, formId)
       if (isRequestSettledError(error)) settleBlockingRequest("forms", sessionId, formId)
       recoverStaleBlockingRequest(sessionId)
