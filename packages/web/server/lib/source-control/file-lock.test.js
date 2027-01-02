@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { withSourceControlFileLock } from './file-lock.js';
+import { withSourceControlFileLock, withSourceControlFileLockSync } from './file-lock.js';
 import { storageProcess } from './storage-process.test-support.js';
 
 const directories = [];
@@ -83,6 +83,37 @@ it('reclaims the lock of a process that died holding it', async () => {
   await owner.stop();
   await expect(withSourceControlFileLock(lockPath, () => 1, { waitMs: 25 })).resolves.toBe(1);
   await expect(fs.stat(lockPath)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('takes over an old lock whose process id now belongs to another process, never one whose owner still runs', async () => {
+  const lockPath = await setup();
+  const owner = await storageProcess('lock', lockPath);
+  children.push(owner);
+  owner.call('hold-lock');
+  await expect.poll(() => owner.events.some((event) => event.event === 'locked')).toBe(true);
+  await expect.poll(async () => JSON.parse(await fs.readFile(lockPath, 'utf8')).start, { timeout: 10_000 }).toEqual(expect.any(String));
+  const record = JSON.parse(await fs.readFile(lockPath, 'utf8'));
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  await expect(withSourceControlFileLock(lockPath, () => { throw new Error('must not run'); }, { waitMs: 25 }))
+    .rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+
+  await fs.writeFile(lockPath, JSON.stringify({ ...record, start: `${record.start}0` }));
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  await expect(withSourceControlFileLock(lockPath, () => 1, { waitMs: 0 })).resolves.toBe(1);
+});
+
+it('a synchronous contender takes over a reused process id on a later attempt', async () => {
+  const lockPath = await setup();
+  await fs.writeFile(lockPath, JSON.stringify({ pid: process.pid, start: 'another process', host: os.hostname(), at: 1 }), { mode: 0o600 });
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  expect(() => withSourceControlFileLockSync(lockPath, () => 1, { waitMs: 0 })).toThrow(expect.objectContaining({ code: 'SOURCE_CONTROL_LOCK_BUSY' }));
+  await expect.poll(() => {
+    try {
+      return withSourceControlFileLockSync(lockPath, () => 1, { waitMs: 0 });
+    } catch {
+      return 0;
+    }
+  }, { timeout: 10_000 }).toBe(1);
 });
 
 // Two waiters judged the same dead lock; the faster one already replaced it

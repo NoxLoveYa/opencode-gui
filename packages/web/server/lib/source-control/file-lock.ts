@@ -5,7 +5,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
-import { hasSourceControlErrorCode, hasSourceControlStringCode, isSourceControlInteger } from './input-guards.js';
+import { readProcessInstance } from '../scheduled-tasks/process-instance.js';
+import { hasSourceControlErrorCode, hasSourceControlStringCode, isSourceControlInteger, isSourceControlString } from './input-guards.js';
 import type { BigIntStats } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 
@@ -20,6 +21,7 @@ export interface SourceControlFileLockSyncOptions {
 }
 
 const STALE_LOCK_MS = 5 * 60_000;
+const VERIFY_OWNER_AFTER_MS = 5_000;
 
 const lockError = (lockPath: string, busy: boolean, cause?: ErrorOptions['cause']) => Object.assign(new Error(
   `Source control lock ${path.basename(lockPath)} ${busy ? 'is busy' : 'failed'}. Retry in a moment.`,
@@ -30,14 +32,21 @@ const validateWait = (waitMs: number) => {
   if (!Number.isSafeInteger(waitMs) || waitMs < 0) throw new TypeError('Invalid source control lock wait');
 };
 
-const ownerRecord = () => `${JSON.stringify({ pid: process.pid, host: os.hostname(), at: Date.now(), nonce: randomUUID() })}\n`;
+let ownStart: string | undefined;
+let ownStartRead: Promise<void> | undefined;
+const readOwnStart = () => ownStartRead ??= Promise.resolve()
+  .then(() => readProcessInstance(process.pid))
+  .then((start) => { ownStart = start ?? undefined; })
+  .catch((error) => console.warn('[source-control] This process has no start identity. A lock it leaves behind is judged by its process id alone.', error));
+
+const ownerRecord = () => `${JSON.stringify({ pid: process.pid, start: ownStart, host: os.hostname(), at: Date.now(), nonce: randomUUID() })}\n`;
 
 const processAlive = (pid: number) => {
   try { process.kill(pid, 0); return true; }
   catch (error) { return hasSourceControlErrorCode(error) && error.code === 'EPERM'; }
 };
 
-const isLocalLockOwner = (value: unknown): value is { pid: number; host: string } =>
+const isLocalLockOwner = (value: unknown): value is { pid: number; host: string; start?: unknown } =>
   value !== null && typeof value === 'object' && 'pid' in value && 'host' in value
   && isSourceControlInteger(value.pid) && value.pid > 0 && value.host === os.hostname();
 
@@ -55,6 +64,33 @@ const isAbandoned = (content: string, mtimeMs: number, now = Date.now()) => {
   if (isReleased(owner)) return true;
   if (isLocalLockOwner(owner)) return !processAlive(owner.pid);
   return now - mtimeMs > STALE_LOCK_MS;
+};
+
+const ownerToVerify = (content: string, mtimeMs: number) => {
+  if (Date.now() - mtimeMs <= VERIFY_OWNER_AFTER_MS) return null;
+  let owner: unknown;
+  try {
+    owner = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  return isLocalLockOwner(owner) && isSourceControlString(owner.start) ? { pid: owner.pid, start: owner.start } : null;
+};
+
+const isPidReused = ({ pid, start }: { pid: number; start: string }) => Promise.resolve()
+  .then(() => readProcessInstance(pid))
+  .then((current) => current !== start, () => false);
+
+const reusedRecords = new Set<string>();
+const verifying = new Set<string>();
+
+const verifyInBackground = (content: string, owner: { pid: number; start: string }) => {
+  if (verifying.has(content)) return;
+  verifying.add(content);
+  void isPidReused(owner).then((reused) => {
+    if (reused) reusedRecords.add(content);
+    verifying.delete(content);
+  });
 };
 
 const sleepSync = (milliseconds: number) => {
@@ -190,14 +226,21 @@ function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline:
   }
 }
 
-async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string) {
+async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string, confirmedLive: Set<string>) {
   let handle;
   try { handle = await fsImpl.open(lockPath, 'r'); } catch { return false; }
   try {
     const stats = await handle.stat({ bigint: true });
     if (!stats.isFile()) return false;
     const content = await handle.readFile('utf8');
-    if (!isAbandoned(content, Number(stats.mtimeMs))) return false;
+    if (!isAbandoned(content, Number(stats.mtimeMs))) {
+      const owner = confirmedLive.has(content) ? null : ownerToVerify(content, Number(stats.mtimeMs));
+      if (!owner) return false;
+      if (!await isPidReused(owner)) {
+        confirmedLive.add(content);
+        return false;
+      }
+    }
     const current = await fsImpl.lstat(lockPath, { bigint: true });
     if (!sameFile(current, stats)) return false;
     await fsImpl.unlink(lockPath);
@@ -216,7 +259,11 @@ function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string) {
     const stats = fsImpl.fstatSync(handle, { bigint: true });
     if (!stats.isFile()) return false;
     const content = fsImpl.readFileSync(handle, 'utf8');
-    if (!isAbandoned(content, Number(stats.mtimeMs))) return false;
+    if (!isAbandoned(content, Number(stats.mtimeMs)) && !reusedRecords.delete(content)) {
+      const owner = ownerToVerify(content, Number(stats.mtimeMs));
+      if (owner) verifyInBackground(content, owner);
+      return false;
+    }
     const current = fsImpl.lstatSync(lockPath, { bigint: true });
     if (!sameFile(current, stats)) return false;
     fsImpl.unlinkSync(lockPath);
@@ -231,6 +278,7 @@ function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string) {
 export async function withSourceControlFileLock<Result>(lockPath: string, operation: () => Result | Promise<Result>, { fsImpl = fs, waitMs = 2_000 }: SourceControlFileLockOptions = {}) {
   validateWait(waitMs);
   const deadline = performance.now() + waitMs;
+  const confirmedLive = new Set<string>();
   let handle: FileHandle | undefined;
   let reclaimed = false;
   try {
@@ -241,7 +289,7 @@ export async function withSourceControlFileLock<Result>(lockPath: string, operat
       } catch (error) {
         if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') throw lockError(lockPath, false, error);
         if (!reclaimed) {
-          reclaimed = await withReclaimGuard(fsImpl, lockPath, deadline, () => reclaimAbandoned(fsImpl, lockPath));
+          reclaimed = await withReclaimGuard(fsImpl, lockPath, deadline, () => reclaimAbandoned(fsImpl, lockPath, confirmedLive));
           if (reclaimed) continue;
         }
         const remaining = deadline - performance.now();
@@ -254,21 +302,26 @@ export async function withSourceControlFileLock<Result>(lockPath: string, operat
     throw lockError(lockPath, false, error);
   }
 
+  const owned = handle;
+  let held = true;
   try {
     try {
-      await handle.writeFile(ownerRecord(), 'utf8');
+      await owned.writeFile(ownerRecord(), 'utf8');
     } catch (error) {
       throw lockError(lockPath, false, error);
     }
+    if (!ownStart) void readOwnStart().then(async () => { if (held && ownStart) await owned.write(ownerRecord(), 0, 'utf8'); }).catch(() => {});
     return await operation();
   } finally {
-    await releaseLock(fsImpl, lockPath, handle);
+    held = false;
+    await releaseLock(fsImpl, lockPath, owned);
   }
 }
 
 
 export function withSourceControlFileLockSync<Result>(lockPath: string, operation: () => Result, { fsImpl = fsSync, waitMs = 2_000 }: SourceControlFileLockSyncOptions = {}) {
   validateWait(waitMs);
+  void readOwnStart();
   const deadline = performance.now() + waitMs;
   let handle;
   let reclaimed = false;
