@@ -133,7 +133,11 @@ export const createSharePagesRuntime = ({
   clearIntervalImpl = clearInterval,
   logger = console,
 }: SharePagesOptions) => {
-  const withLock = createKeyedSerializer();
+  const serialize = createKeyedSerializer();
+  const withLock = <Result>(groupId: string, work: () => Promise<Result>) => serialize(groupId, () => store.locked(groupId, work).catch((error) => {
+    if (controlErrorFields(error)?.code !== 'SOURCE_CONTROL_LOCK_BUSY') throw error;
+    throw new OpenChamberControlError('Another OpenChamber server is updating this shared page. Retry in a moment.', 409);
+  }));
 
   const announce = (group: ShareGroup) => {
     try {

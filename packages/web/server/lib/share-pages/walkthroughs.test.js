@@ -29,8 +29,56 @@ const setup = async () => {
     const publications = createWalkthroughPublications({ fsPromises: fs, path, dataDir, relay, resolveRelayBase: async () => base, now: () => time });
     return async body => publications(parsePublicationRequest(body));
   };
-  return { start, relay, run: start(), advance: ms => { time += ms; } };
+  return { start, relay, dataDir, run: start(), advance: ms => { time += ms; } };
 };
+
+const numbered = () => {
+  let count = 0;
+  return async () => {
+    const linkId = String(++count).padStart(22, '0');
+    return { id: linkId, url: `https://share.example.test/w/${linkId}` };
+  };
+};
+
+it('keeps the links of two servers on one data folder', async () => {
+  const { start, relay } = await setup();
+  relay.publish.mockImplementation(numbered());
+  relay.states.mockImplementation(async (_base, [linkId]) => [{ id: linkId, status: 'open' }]);
+  const first = start();
+  const second = start();
+  expect(await first({ action: 'read', scope: 'one' })).toBeNull();
+  expect(await second({ action: 'read', scope: 'two' })).toBeNull();
+  const one = await first({ ...create, scope: 'one' });
+  const two = await second({ ...create, scope: 'two' });
+  expect(await second({ action: 'read', scope: 'one' })).toEqual(one);
+  expect(await start()({ action: 'read', scope: 'one' })).toEqual(one);
+  expect(await first({ action: 'read', scope: 'two' })).toEqual(two);
+});
+
+it('lets one server at a time publish a source, and records it before the relay is called', async () => {
+  const { start, relay, dataDir } = await setup();
+  const pending = () => fs.readFile(path.join(dataDir, 'share-pages', 'walkthroughs-pending.json'), 'utf8').then(JSON.parse);
+  const reached = Promise.withResolvers();
+  const answer = Promise.withResolvers();
+  let recorded;
+  relay.publish.mockImplementation(async () => {
+    recorded = await pending();
+    reached.resolve();
+    return answer.promise;
+  });
+  const publishing = start()(create);
+  await reached.promise;
+  expect(Object.values(recorded)).toMatchObject([{ access: 'pin', base, title: 'Title', key: expect.any(String) }]);
+  await expect(start()(create)).rejects.toMatchObject({ statusCode: 409 });
+  answer.resolve({ id, url: `https://share.example.test/w/${id}` });
+  const link = await publishing;
+  expect(relay.publish).toHaveBeenCalledTimes(1);
+  expect(await pending()).toEqual({});
+
+  await fs.writeFile(path.join(dataDir, 'share-pages', 'walkthroughs-pending.json'), JSON.stringify(recorded));
+  expect(await start()({ action: 'read', scope })).toEqual(link);
+  expect(await pending()).toEqual({});
+});
 
 it.each(['pin', 'public'])('keeps a %s publication encrypted, stable across restarts and revocable', async access => {
   const { start, relay, run } = await setup();

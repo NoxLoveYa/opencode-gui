@@ -11,6 +11,18 @@ the URL fragment. Updates reuse the key, access mode and expiry, with a fresh
 IV. The relay enforces expiry and revocation even while the host is offline.
 There is no session, answer slot or automatic republication.
 
+Two servers can share one data folder, so nothing here is cached. Every read
+and write of `walkthroughs.json` reloads it under a file lock, and each source
+has its own lock (`walkthrough-<hash>.lock`) for the whole operation, relay
+calls included; a second request for that source answers 409. Before `POST /w`
+the key, PIN, relay and expiry go into `walkthroughs-pending.json`. The link id
+exists only in the relay's reply, so a crash before it is saved leaves a link
+that cannot be revoked. Nobody was given its key and the relay drops it at
+expiry; the next operation on that source logs it and clears the record. The
+pending records live in their own file so that older builds still read
+`walkthroughs.json`. An older build running on the same folder takes no lock
+and can still overwrite both servers' records.
+
 ## Ownership
 
 An agent's `openchamber_render` call with `share` sends its page to other
@@ -231,6 +243,12 @@ Every change to a group is broadcast on the OpenChamber control stream as
   queuing it. They publish the working object after the write succeeds;
   returned objects remain mutable references and do not prove a later edit is
   on disk.
+- Two servers can share one data folder. Every change to a group runs under
+  that group's file lock (`<groupId>.json.lock`) after reloading it from disk,
+  so a stale copy never replaces a link the other server made, and a stale
+  poll result finds its share id gone. Retention rechecks a group under the
+  lock before removing it and skips a busy one. A busy lock answers 409. Lists
+  show what this server has loaded.
 - Both stores move malformed record files aside and continue loading other
   records. A directory read failure blocks writes until a load succeeds, so a
   partial view cannot overwrite records that have not loaded.

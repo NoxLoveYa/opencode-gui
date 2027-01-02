@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { OpenChamberControlError } from '../openchamber-control/error.js';
+import { OpenChamberControlError, controlErrorFields } from '../openchamber-control/error.js';
 import type { Request } from '../shared/http-contracts.js';
+import { withSourceControlFileLock } from '../source-control/file-lock.js';
 import type { ShareStoreOptions } from './contracts.js';
 import { deriveShareKeys, DOCUMENT_AAD, fromBase64Url, generateLinkKey, generatePin, sealJson, toBase64Url } from './crypto.js';
 import { createJsonFile } from './json-file.js';
@@ -9,10 +10,11 @@ import { isRelayBaseAllowed, isSharingAvailable, type createShareRelayClient } f
 
 const id = z.string().regex(/^[\w-]{22}$/);
 const access = z.enum(['pin', 'public']);
-const publication = z.object({
-  id, access, expiresAt: z.number(), url: z.string().url(), base: z.string(),
+const attempt = z.object({
+  access, expiresAt: z.number(), base: z.string(),
   key: z.string(), pin: z.string().nullable(), title: z.string(),
 });
+const publication = attempt.extend({ id, url: z.string().url() });
 const document = z.object({ title: z.string().max(2048), html: z.string().min(1) });
 const request = z.discriminatedUnion('action', [
   z.object({ action: z.literal('read') }),
@@ -45,57 +47,67 @@ type Options = ShareStoreOptions & {
 };
 
 export function createWalkthroughPublications(options: Options) {
-  const { relay, resolveRelayBase, now = Date.now } = options;
-  const store = createJsonFile(options, 'walkthroughs.json', z.record(z.string(), publication), () => ({}));
-  const busy = new Set<string>();
+  const { relay, resolveRelayBase, fsPromises, path, dataDir, now = Date.now } = options;
+  const shared = { betweenProcesses: true };
+  const store = createJsonFile(options, 'walkthroughs.json', z.record(z.string(), publication), () => ({}), shared);
+  const attempts = createJsonFile(options, 'walkthroughs-pending.json', z.record(z.string(), attempt), () => ({}), shared);
+  const directory = path.join(dataDir, 'share-pages');
   const conflict = () => new OpenChamberControlError('Publication changed', 409);
-  return async ({ scope: target, input }: PublicationRequest) => {
-    const key = createHash('sha256').update(target).digest('hex');
-    if (busy.has(key)) throw conflict();
-    busy.add(key);
+
+  const run = async (key: string, input: PublicationRequest['input']) => {
+    const existing = await store.update(records => {
+      for (const [k, entry] of Object.entries(records)) if (entry.expiresAt <= now()) delete records[k];
+      return records[key];
+    });
+    const interrupted = await attempts.update(records => {
+      const left = records[key];
+      delete records[key];
+      return left;
+    });
+    if (interrupted && !existing) {
+      console.warn(`[share-pages] a walkthrough publication was interrupted. A link nobody was given may stay on ${interrupted.base} until ${new Date(interrupted.expiresAt).toISOString()}`);
+    }
+    const base = existing?.base ?? await resolveRelayBase();
+    checkBase(base);
+    if (input.action === 'read') {
+      if (!existing) return null;
+      const [state] = await relay.states(base, [existing.id]);
+      if (!state || state.id !== existing.id || state.status === 'unavailable') throw new OpenChamberControlError('Status unavailable', 502);
+      if (state.status === 'open' || state.status === 'locked') return view(existing, state.status === 'locked');
+      await store.update(records => { delete records[key]; });
+      return null;
+    }
+    if (input.action === 'create' ? Boolean(existing) : existing?.id !== input.id) throw conflict();
+    if (input.action === 'revoke') {
+      const closed = await relay.close(base, input.id);
+      if (closed?.id !== input.id || !closed.closed) throw new OpenChamberControlError('Could not revoke publication', 502);
+      await store.update(records => { delete records[key]; });
+      return null;
+    }
+    const link = existing ? fromBase64Url(existing.key) : generateLinkKey();
+    const pin = existing ? existing.pin : input.action === 'create' && input.access === 'pin' ? generatePin() : null;
+    const { encKey, authHash } = await deriveShareKeys(link, pin ?? 'openchamber-public-walkthrough-v1');
+    const blob = await sealJson(encKey, { v: 1, title: input.title, html: input.html }, DOCUMENT_AAD);
+    if (blob.length > 32 * 1024 * 1024) throw new OpenChamberControlError('Document too large', 413);
+    checkBase(base);
+    if (input.action === 'update') {
+      if (!existing) throw conflict();
+      const result = await relay.update(base, input.id, blob);
+      if (!z.object({ id: z.literal(input.id) }).safeParse(result).success) throw conflict();
+      const updated = { ...existing, title: input.title };
+      await store.update(records => { records[key] = updated; });
+      return view(updated);
+    }
+    const expiresAt = now() + input.hours * 3600000;
+    const pending = { title: input.title, access: input.access, expiresAt, base, key: toBase64Url(link), pin };
+    await attempts.update(records => { records[key] = pending; });
     try {
-      const existing = await store.update(records => {
-        for (const [k, entry] of Object.entries(records)) if (entry.expiresAt <= now()) delete records[k];
-        return records[key];
-      });
-      const base = existing?.base ?? await resolveRelayBase();
-      checkBase(base);
-      if (input.action === 'read') {
-        if (!existing) return null;
-        const [state] = await relay.states(base, [existing.id]);
-        if (!state || state.id !== existing.id || state.status === 'unavailable') throw new OpenChamberControlError('Status unavailable', 502);
-        if (state.status === 'open' || state.status === 'locked') return view(existing, state.status === 'locked');
-        await store.update(records => { delete records[key]; });
-        return null;
-      }
-      if (input.action === 'create' ? Boolean(existing) : existing?.id !== input.id) throw conflict();
-      if (input.action === 'revoke') {
-        const closed = await relay.close(base, input.id);
-        if (closed?.id !== input.id || !closed.closed) throw new OpenChamberControlError('Could not revoke publication', 502);
-        await store.update(records => { delete records[key]; });
-        return null;
-      }
-      const link = existing ? fromBase64Url(existing.key) : generateLinkKey();
-      const pin = existing ? existing.pin : input.action === 'create' && input.access === 'pin' ? generatePin() : null;
-      const { encKey, authHash } = await deriveShareKeys(link, pin ?? 'openchamber-public-walkthrough-v1');
-      const blob = await sealJson(encKey, { v: 1, title: input.title, html: input.html }, DOCUMENT_AAD);
-      if (blob.length > 32 * 1024 * 1024) throw new OpenChamberControlError('Document too large', 413);
-      checkBase(base);
-      if (input.action === 'update') {
-        if (!existing) throw conflict();
-        const result = await relay.update(base, input.id, blob);
-        if (!z.object({ id: z.literal(input.id) }).safeParse(result).success) throw conflict();
-        const updated = { ...existing, title: input.title };
-        await store.update(records => { records[key] = updated; });
-        return view(updated);
-      }
-      const expiresAt = now() + input.hours * 3600000;
       const created = z.object({ id, url: z.string().url() }).parse(await relay.publish(base, blob, { access: input.access, expiresAt, authHash }));
       try {
         const url = new URL(created.url);
         if (url.pathname !== `/w/${created.id}` || url.search || url.hash || url.username || url.password ||
           (url.protocol !== 'https:' && url.origin !== new URL(base).origin)) throw new OpenChamberControlError('Invalid publication URL', 502);
-        const entry = { ...created, title: input.title, access: input.access, expiresAt, base, key: toBase64Url(link), pin };
+        const entry = { ...created, ...pending };
         await store.update(records => { records[key] = entry; });
         return view(entry);
       } catch (error) {
@@ -103,7 +115,18 @@ export function createWalkthroughPublications(options: Options) {
         throw error;
       }
     } finally {
-      busy.delete(key);
+      await attempts.update(records => { delete records[key]; }).catch(() => undefined);
+    }
+  };
+
+  return async ({ scope: target, input }: PublicationRequest) => {
+    const key = createHash('sha256').update(target).digest('hex');
+    await fsPromises.mkdir(directory, { recursive: true, mode: 0o700 });
+    try {
+      return await withSourceControlFileLock(path.join(directory, `walkthrough-${key}.lock`), () => run(key, input), { fsImpl: fsPromises, waitMs: 0 });
+    } catch (error) {
+      if (controlErrorFields(error)?.code === 'SOURCE_CONTROL_LOCK_BUSY') throw conflict();
+      throw error;
     }
   };
 }

@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { isMissingFileError } from '../shared/file-errors.js';
+import { withSourceControlFileLock } from '../source-control/file-lock.js';
 import type { ShareStoreOptions } from './contracts.js';
 
 export const pageSnapshot = (page: { archivedAt?: number | null | undefined }) => {
@@ -19,14 +20,14 @@ export const parseStoredJson = <Schema extends z.ZodType>(raw: string, schema: S
   }
 };
 
-export const createJsonFile = <Schema extends z.ZodType>({ fsPromises, path, dataDir, now = Date.now }: ShareStoreOptions, name: string, schema: Schema, empty: () => z.infer<Schema>) => {
+export const createJsonFile = <Schema extends z.ZodType>({ fsPromises, path, dataDir, now = Date.now }: ShareStoreOptions, name: string, schema: Schema, empty: () => z.infer<Schema>, { betweenProcesses = false } = {}) => {
   const directory = path.join(dataDir, 'share-pages');
   const file = path.join(directory, name);
   let data: z.infer<Schema> | null = null;
   let chain: Promise<unknown> = Promise.resolve();
 
   const load = async (): Promise<z.infer<Schema>> => {
-    if (data !== null) return data;
+    if (data !== null && !betweenProcesses) return data;
     let raw;
     try {
       raw = await fsPromises.readFile(file, 'utf8');
@@ -47,8 +48,13 @@ export const createJsonFile = <Schema extends z.ZodType>({ fsPromises, path, dat
     return data;
   };
 
+  const locked = async <Result>(task: () => Promise<Result>) => {
+    await fsPromises.mkdir(directory, { recursive: true, mode: 0o700 });
+    return withSourceControlFileLock(`${file}.lock`, task, { fsImpl: fsPromises, waitMs: 10_000 });
+  };
+
   const queue = <Result>(task: () => Promise<Result>) => {
-    const run = chain.then(task);
+    const run = chain.then(() => betweenProcesses ? locked(task) : task());
     chain = run.catch(() => undefined);
     return run;
   };

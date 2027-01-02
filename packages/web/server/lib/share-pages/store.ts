@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isMissingFileError } from '../shared/file-errors.js';
+import { withSourceControlFileLock } from '../source-control/file-lock.js';
 import { pageSnapshot, parseStoredJson } from './json-file.js';
 import type { ShareStoreOptions } from './contracts.js';
 
@@ -103,6 +104,21 @@ const groupSchema = z.object({
 
 export type ShareGroup = z.infer<typeof groupSchema>;
 
+const replaceFields = <Target extends object>(target: Target, next: Target) => {
+  for (const key of Object.keys(target)) if (!(key in next)) Reflect.deleteProperty(target, key);
+  return Object.assign(target, next);
+};
+
+const adopt = (group: ShareGroup, next: ShareGroup) => {
+  const recipients = next.recipients.map((fresh) => {
+    const held = group.recipients.find((entry) => entry.recipientId === fresh.recipientId);
+    if (!held) return fresh;
+    const delivery = held.delivery && fresh.delivery ? Object.assign(held.delivery, fresh.delivery) : fresh.delivery;
+    return replaceFields(held, { ...fresh, delivery });
+  });
+  replaceFields(group, { ...next, recipients });
+};
+
 export const shareGroupId = (crypto: typeof import('node:crypto'), sessionId: string, callId: string) => (
   `sp_${crypto.createHash('sha256').update(`${sessionId}\u0000${callId}`).digest('hex').slice(0, 32)}`
 );
@@ -110,6 +126,7 @@ export const shareGroupId = (crypto: typeof import('node:crypto'), sessionId: st
 export const createSharePageStore = ({ fsPromises, path, dataDir, now = Date.now }: ShareStoreOptions) => {
   const directory = path.join(dataDir, DIRECTORY_NAME);
   const groups = new Map<string, ShareGroup>();
+  const known = new Map<string, string>();
   let loadPromise: Promise<void> | null = null;
   let writeChain = Promise.resolve();
 
@@ -132,6 +149,7 @@ export const createSharePageStore = ({ fsPromises, path, dataDir, now = Date.now
       const parsed = parseStoredJson(raw, groupSchema);
       if (parsed.success) {
         groups.set(parsed.data.id, parsed.data);
+        known.set(parsed.data.id, raw);
       } else {
         const aside = `${filePath}.corrupt-${now()}`;
         await fsPromises.rename(filePath, aside).catch(() => undefined);
@@ -161,15 +179,47 @@ export const createSharePageStore = ({ fsPromises, path, dataDir, now = Date.now
     return run;
   };
 
+  const refresh = async (id: string) => {
+    let raw;
+    try {
+      raw = await fsPromises.readFile(jsonFile(id), 'utf8');
+    } catch (error) {
+      if (isMissingFileError(error)) return;
+      throw error;
+    }
+    if (raw === known.get(id)) return;
+    const parsed = parseStoredJson(raw, groupSchema);
+    if (!parsed.success) return;
+    const held = groups.get(id);
+    if (held) adopt(held, parsed.data);
+    else groups.set(id, parsed.data);
+    known.set(id, raw);
+  };
+
+  const locked = async <Result>(id: string, work: () => Promise<Result>, waitMs = 10_000) => {
+    await load();
+    await fsPromises.mkdir(directory, { recursive: true, mode: 0o700 });
+    return withSourceControlFileLock(`${jsonFile(id)}.lock`, async () => {
+      await refresh(id);
+      return work();
+    }, { fsImpl: fsPromises, waitMs });
+  };
+
+  const remove = async (group: ShareGroup) => {
+    if (!isFinished(group)) return;
+    groups.delete(group.id);
+    known.delete(group.id);
+    await fsPromises.rm(jsonFile(group.id), { force: true });
+    await fsPromises.rm(htmlFile(group.id), { force: true });
+    for (const recipient of group.recipients) await fsPromises.rm(sealedFile(group.id, recipient.recipientId), { force: true });
+  };
+
   const prune = async (savedId: string) => {
     const finished = [...groups.values()]
       .filter((group) => group.id !== savedId && isFinished(group))
       .sort((left, right) => left.createdAt - right.createdAt);
     for (const group of finished.slice(0, Math.max(0, groups.size - MAX_GROUPS))) {
-      groups.delete(group.id);
-      await fsPromises.rm(jsonFile(group.id), { force: true });
-      await fsPromises.rm(htmlFile(group.id), { force: true });
-      for (const recipient of group.recipients) await fsPromises.rm(sealedFile(group.id, recipient.recipientId), { force: true });
+      await locked(group.id, () => remove(group), 0);
     }
   };
 
@@ -178,7 +228,9 @@ export const createSharePageStore = ({ fsPromises, path, dataDir, now = Date.now
     await load();
     return enqueue(async () => {
       if (archive && groups.get(group.id) !== group) throw new Error('The shared page is no longer available');
-      await writeAtomic(jsonFile(group.id), snapshot(archive ? archive.archivedAt : group.archivedAt));
+      const content = snapshot(archive ? archive.archivedAt : group.archivedAt);
+      await writeAtomic(jsonFile(group.id), content);
+      known.set(group.id, content);
       if (archive) group.archivedAt = archive.archivedAt;
       groups.set(group.id, group);
       await prune(group.id).catch((error) => {
@@ -233,5 +285,5 @@ export const createSharePageStore = ({ fsPromises, path, dataDir, now = Date.now
     return [...groups.values()];
   };
 
-  return { load, save, saveDocument, readDocument, saveSealed, readSealed, removeSealed, get, list };
+  return { load, locked, save, saveDocument, readDocument, saveSealed, readSealed, removeSealed, get, list };
 };
