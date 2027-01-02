@@ -18,6 +18,7 @@ import { chooseRoute } from './route-choice.js';
 import { windowRoutes } from './windows.js';
 import { isPrivateAddress, openRouteConnection, parseJsonAnswer, sendToNode, sshArgs } from './transport.js';
 import type { RouteConnection, RouteContext } from './transport.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const ENROLL_TIMEOUT_MS = 15_000;
 const SSH_COMMAND_TIMEOUT_MS = 60_000;
@@ -180,7 +181,7 @@ const redeemPairing = async (connection: RouteConnection, pairing: { pairingId: 
 };
 
 const runSsh = (args: string[], timeoutMs = SSH_COMMAND_TIMEOUT_MS) => new Promise<string>((resolve, reject) => {
-  execFile('ssh', args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+  execFile('ssh', args, { env: envWithoutUiPassword(), timeout: timeoutMs, windowsHide: true, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
     if (!error) {
       resolve(stdout);
       return;

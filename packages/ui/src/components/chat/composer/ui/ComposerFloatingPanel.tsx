@@ -1,7 +1,8 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 import { GlassPopupMotion } from './GlassPopupMotion';
-import { holdPanelClearance, readPanelTailReserve } from '../state/floatingPanelStack';
+import { ActivityDisclosure } from './activityDisclosure';
+import { usePanelClearance } from '@/hooks/usePanelClearance';
 
 interface ComposerFloatingPanelProps {
     header: React.ReactNode;
@@ -15,30 +16,16 @@ interface ComposerFloatingPanelProps {
 
 export function ComposerFloatingPanel({ header, children, compact = false, role, ariaLabel, maxHeight, holdReserve = false }: ComposerFloatingPanelProps) {
     const panelRef = React.useRef<HTMLDivElement | null>(null);
-    const holdReserveRef = React.useRef(holdReserve);
-    holdReserveRef.current = holdReserve;
-
-    React.useLayoutEffect(() => {
-        const panel = panelRef.current;
-        const column = panel?.closest<HTMLElement>('[data-composer-bound]');
-        if (!panel || !column) return;
-        const held = holdPanelClearance(column);
-        let reserve = holdReserveRef.current ? readPanelTailReserve(column) : 0;
-        const update = () => {
-            const gap = Number.parseFloat(getComputedStyle(panel).marginBottom) || 0;
-            const height = panel.getBoundingClientRect().height;
-            const clearance = height > 0 ? Math.ceil(height + gap) : 0;
-            reserve = holdReserveRef.current ? Math.max(reserve, clearance) : clearance;
-            held.set({ clearance, tailReserve: reserve });
-        };
-        update();
-        const observer = globalThis.ResizeObserver ? new ResizeObserver(update) : null;
-        observer?.observe(panel, { box: 'border-box' });
-        return () => {
-            observer?.disconnect();
-            held.release();
-        };
-    }, []);
+    const disclosure = React.useContext(ActivityDisclosure);
+    usePanelClearance(panelRef, holdReserve);
+    if (disclosure) return (
+        <div role={role} aria-label={ariaLabel}>
+            <div className="flex min-h-8 items-center gap-2 px-2">{header}</div>
+            <div className="oc-activity-fold" data-open={disclosure.expanded} inert={!disclosure.expanded}>
+                <div className="min-h-0 overflow-hidden">{children}</div>
+            </div>
+        </div>
+    );
 
     return (
         <div ref={panelRef} data-floating-panel-root="true" className="chat-input-column absolute bottom-full inset-s-0 inset-e-0 z-30 mb-3" role={role} aria-label={ariaLabel}>

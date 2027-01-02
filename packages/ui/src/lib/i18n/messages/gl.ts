@@ -76,6 +76,7 @@ import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { leadBoardI18n } from './leadBoard.i18n';
 import { squadI18n } from './squad.i18n';
 import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
@@ -123,6 +124,15 @@ import { tooltipsPanelI18n } from './tooltips-panel.i18n';
 import { tooltipsChatI18n } from './tooltips-chat.i18n';
 
 export const dict: LocaleDictionary = {
+  'chat.activity.title': 'Actividade da sesión',
+  'chat.activity.titleMore': 'Actividade da sesión, {count} máis',
+  'chat.activity.status': 'Detalles do estado',
+  'chat.activity.permission': 'Permiso',
+  'chat.activity.question': 'Pregunta',
+  'chat.activity.queue': '{count} na cola',
+  'chat.activity.jobs': '{count} en execución',
+  'chat.activity.done': 'Parece rematado',
+  'chat.activity.review': 'Listo para revisar',
   "agents.builtin.build": "Desenvolvemento",
   "agents.builtin.plan": "Planificación",
   "agents.builtin.general": "Xeneralista",
@@ -336,6 +346,7 @@ export const dict: LocaleDictionary = {
   ...worktreeArchiveI18n.gl,
   ...operatorChildrenI18n.gl,
   ...leadI18n.gl,
+  ...leadBoardI18n.gl,
   ...squadI18n.gl,
   ...syncedItemsI18n.gl,
   ...omniSearchI18n.gl,
@@ -514,8 +525,6 @@ export const dict: LocaleDictionary = {
   "mobile.menu.instances": "Máquinas",
   "mobile.menu.update": "Actualizar",
   "mobile.menu.settings": "Axustes",
-  "mobile.sessions.empty.noProjectsTitle": "Sen proxectos",
-  "mobile.sessions.empty.noProjectsDescription": "Engade un proxecto para comezar a chatear co teu código.",
   "mobile.sessions.newChat": "Novo chat",
   "mobile.sessions.editOrder": "Reordenar os proxectos",
   "mobile.sessions.doneEditing": "Feito",
@@ -761,8 +770,7 @@ export const dict: LocaleDictionary = {
   "sessions.sidebar.footer.actions.updateApp": "Actualizar a app",
   "sessions.sidebar.empty.noSessions.title": "Aínda non hai sesións",
   "sessions.sidebar.empty.noSessions.description": "Crea a túa primeira sesión para comezar a programar.",
-  "sessions.sidebar.empty.noProjects.title": "Aínda non hai proxectos",
-  "sessions.sidebar.empty.noProjects.description": "Engade un proxecto para comezar a programar.",
+  "sessions.sidebar.empty.noProjects.description": "Escolle un cartafol co teu código.",
   "sessions.sidebar.empty.noMatches.title": "Non hai sesións coincidentes",
   "sessions.sidebar.empty.noMatches.description": "Téntao cun título ou unha rama diferente.",
   "sessions.sidebar.activity.chatsTitle": "Chats",
@@ -1987,6 +1995,9 @@ export const dict: LocaleDictionary = {
   "chat.prWatch.status.failed": "fallou unha comprobación",
   "chat.prWatch.status.waking": "espertando o axente",
   "chat.prWatch.actions.stop": "Deixar de seguir",
+  "chat.prWatch.status.open": "sen resultados de comprobacións",
+  "chat.prWatch.status.unknown": "agardando polo primeiro resultado",
+  "chat.prWatch.actions.stopOne": "Deixar de seguir {reference}",
   "chat.prWatch.actions.stopAll": "Deter todas",
   "chat.prWatch.toast.stopFailed": "Non se puido contactar co servidor para deixar de seguilo. Téntao de novo.",
   "chat.extensionWait.title": "Agardando {title}",
@@ -3563,6 +3574,7 @@ export const dict: LocaleDictionary = {
   "chat.permissionCard.summary.grep": "Buscar no contido dos ficheiros",
   "chat.permissionCard.summary.webfetch": "Abrir unha páxina web",
   "chat.permissionCard.summary.websearch": "Buscar na web",
+  "chat.tool.readSkill": "Ler habilidade",
   "chat.permissionCard.summary.skill": "Cargar unha habilidade",
   "chat.permissionCard.summary.tool": "Usar {tool}",
   "chat.permissionCard.summary.inPath": "en {path}",

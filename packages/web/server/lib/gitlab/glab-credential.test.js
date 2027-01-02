@@ -11,7 +11,7 @@ describe('glab credential lookup', () => {
     await expect(getGlabToken('https://gitlab.example.com:8443', { execFile, timeoutMs: 1234 })).resolves.toBe('cli-token');
     expect(execFile).toHaveBeenCalledTimes(1);
     expect(execFile).toHaveBeenCalledWith('glab', ['config', 'get', 'token', '--host', 'gitlab.example.com:8443'], {
-      encoding: 'utf8', timeout: 1234, windowsHide: true,
+      encoding: 'utf8', timeout: 1234, windowsHide: true, env: expect.any(Object),
     });
   });
 

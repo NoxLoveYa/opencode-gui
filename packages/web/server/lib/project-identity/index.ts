@@ -6,11 +6,12 @@ import { runGitCommand } from '../git/service.js';
 import { projectConfigFileStemOf } from '../projects/project-id.js';
 import { createGitIdentityProbe, type GitConfigStamp } from './git-probe.js';
 import { createProjectIdentityRuntime, type StorageAdopter } from './runtime.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const SSH_TIMEOUT_MS = 3_000;
 
 const resolveSshHostName = (alias: string) => new Promise<string | null>((resolve) => {
-  execFile('ssh', ['-G', alias], { timeout: SSH_TIMEOUT_MS, windowsHide: true }, (error, stdout) => {
+  execFile('ssh', ['-G', alias], { env: envWithoutUiPassword(), timeout: SSH_TIMEOUT_MS, windowsHide: true }, (error, stdout) => {
     if (error) return resolve(null);
     const line = String(stdout).split(/\r?\n/).find((entry) => entry.toLowerCase().startsWith('hostname '));
     resolve(line?.slice('hostname '.length).trim() || null);

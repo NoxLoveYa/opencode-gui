@@ -14,6 +14,8 @@ import {
   type BlockingFormRequest,
   type BlockingPermissionRequest,
 } from './global-blocking-requests';
+import { loadPermissionDraft, savePermissionDraft } from '@/components/chat/permissionDrafts';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { hostSessionStatusSnapshotSchema, type HostSessionStatusSnapshot } from '@/lib/opencode/session-status';
 import type { FormRequest } from '@/lib/opencode/model';
 import { setSessionParentResolver } from './global-session-status';
@@ -464,6 +466,15 @@ describe('a request asked again under an id that was settled', () => {
     await machineRead([], []);
     await machineRead([form('q', 'm')], [permission('p', 'm')]);
     expect(held()).toEqual([['q'], ['p']]);
+  });
+
+  test('a machine listing that no longer holds a permission drops its denial note', async () => {
+    applyGlobalBlockingRequestEvents(directory, asked);
+    savePermissionDraft(getRuntimeKey(), 'm', 'p', 'use ./docs');
+    await machineRead([], [permission('p', 'm')]);
+    expect(loadPermissionDraft(getRuntimeKey(), 'm', 'p')).toBe('use ./docs');
+    await machineRead([], []);
+    expect(loadPermissionDraft(getRuntimeKey(), 'm', 'p')).toBe('');
   });
 
   test('stays answered when a late or replayed ask is followed by its settlement, as the stream orders them', async () => {

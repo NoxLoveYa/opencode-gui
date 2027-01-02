@@ -3,6 +3,7 @@ import path from 'node:path';
 import { discover, ensure, headers } from '@opencode/client/service';
 import type { Endpoint } from '@opencode/client/service';
 import { isEnterpriseMode } from '../enterprise-mode.js';
+import { isUiPasswordVariable } from '../ui-auth/password-env.js';
 import { compareVersions } from '../version-order.js';
 import { isSupportedOpenCodeVersion, readExternalOpenCodeVersion, readOpenCodeCliVersion } from './compatibility.js';
 
@@ -110,6 +111,8 @@ export const sharedOpenCodeServiceEnvironment = (env: NodeJS.ProcessEnv | undefi
 const buildServiceLaunchSpec = (launch: ServiceCliLaunch, env: NodeJS.ProcessEnv | undefined, platform: NodeJS.Platform) => {
   const cli = [launch.binary, ...launch.args];
   const clean = sharedOpenCodeServiceEnvironment(env, platform);
+  const passwords = Object.keys({ ...process.env, ...env }).filter(isUiPasswordVariable);
+  Object.assign(clean, Object.fromEntries(passwords.map((name) => [name, undefined])));
   if (platform === 'win32') {
     for (const key of PROTECTED_SERVICE_ENV_KEYS) clean[key] = '';
     return { command: [...cli, 'serve', '--service'], env: clean };

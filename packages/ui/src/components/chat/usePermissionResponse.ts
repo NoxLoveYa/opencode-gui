@@ -1,11 +1,14 @@
 import { isChatActionUnavailable } from '@/components/connection/connectionRecovery';
 import React from 'react';
+import { ActivityDisclosure } from './composer/ui/activityDisclosure';
 import type { PermissionReply, PermissionRequest } from '@/types/permission';
 import { useChatColumnActions } from './chatColumnSession';
 import * as sessionActions from '@/sync/session-actions';
 import { canSavePermission } from './permissionSummary';
 import { eventMatchesShortcut, getEffectiveShortcutCombo, type ShortcutActionId } from '@/lib/shortcuts';
 import { useUIStore } from '@/stores/useUIStore';
+import { getRuntimeKey } from '@/lib/runtime-switch';
+import { loadPermissionDraft, savePermissionDraft } from './permissionDrafts';
 
 type ColumnKind = 'main' | 'pinned';
 
@@ -42,9 +45,16 @@ export const usePermissionResponse = (
   const column: ColumnKind = useChatColumnActions().pinned ? 'pinned' : 'main';
   const [responding, setResponding] = React.useState<PermissionReply | null>(null);
   const [hasResponded, setHasResponded] = React.useState(false);
-  const [denyReason, setDenyReason] = React.useState('');
+  const [runtimeKey] = React.useState(getRuntimeKey);
+  const [denyReason, setReason] = React.useState(() => loadPermissionDraft(runtimeKey, permission.sessionID, permission.id));
+  const setDenyReason = React.useCallback((reason: string) => {
+    savePermissionDraft(runtimeKey, permission.sessionID, permission.id, reason);
+    setReason(reason);
+  }, [runtimeKey, permission.sessionID, permission.id]);
   const actionsRef = React.useRef<HTMLDivElement>(null);
   const concealed = React.useContext(PermissionConcealedContext);
+  const disclosure = React.useContext(ActivityDisclosure);
+  const hidden = disclosure && (!disclosure.open || !disclosure.expanded);
   const respondToPermission = sessionActions.respondToPermission;
   const canSave = canSavePermission(permission.save);
 
@@ -61,7 +71,7 @@ export const usePermissionResponse = (
     } finally {
       setResponding(null);
     }
-  }, [denyReason, onResponse, permission.id, permission.sessionID, respondToPermission]);
+  }, [denyReason, onResponse, permission.id, permission.sessionID, respondToPermission, setDenyReason]);
 
   const respondRef = React.useRef(respond);
   respondRef.current = respond;
@@ -82,7 +92,7 @@ export const usePermissionResponse = (
         if (event.target instanceof Node && entry.actionsRef.current?.contains(event.target)) focused = entry;
       }
       if (focused && owner && focused.id === owner.id && focused.sessionId === owner.sessionId) owner = focused;
-      if (owner !== card) return;
+      if (owner !== card || hidden) return;
       if (isChatActionUnavailable()) return;
       const response = permissionShortcutReply(event, canSave, useUIStore.getState().shortcutOverrides);
       if (!response || document.querySelector('[data-overview-page]')) return;
@@ -96,7 +106,7 @@ export const usePermissionResponse = (
       const index = activePermissionCards.lastIndexOf(card);
       if (index !== -1) activePermissionCards.splice(index, 1);
     };
-  }, [canSave, column, concealed, hasResponded, permission.id, permission.sessionID]);
+  }, [canSave, column, concealed, hasResponded, permission.id, permission.sessionID, hidden]);
 
   return { isResponding: responding !== null, responding, hasResponded, respond, denyReason, setDenyReason, actionsRef };
 };

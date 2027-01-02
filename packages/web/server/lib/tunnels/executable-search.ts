@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { stripUiPasswordEnv } from '../ui-auth/password-env.js';
 
 export interface ExecutableSearchOptions {
   env?: NodeJS.ProcessEnv;
@@ -81,6 +82,7 @@ export function createExecutableSearchEnv({ env = process.env, platform = proces
     nextEnv.PATH = pathValue;
   }
 
+  stripUiPasswordEnv(nextEnv);
   return nextEnv;
 }
 

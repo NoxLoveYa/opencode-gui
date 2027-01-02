@@ -23,6 +23,15 @@ describe('OpenCode compatibility', () => {
     expect(await readOpenCodeCliVersion(launch)).toBe('2.3.0');
   });
 
+  it('keeps the interface password from the version check', async () => {
+    const launch = {
+      binary: process.execPath,
+      args: ['-e', 'console.log(process.env.OPENCHAMBER_UI_PASSWORD || process.env.OPENCHAMBER_UI_PASSWORD_FILE ? "leaked" : "2.3.0")', '--'],
+      env: { OPENCHAMBER_UI_PASSWORD_FILE: '/secret' },
+    };
+    expect(await readOpenCodeCliVersion(launch, { env: { ...process.env, OPENCHAMBER_UI_PASSWORD: 'secret' } })).toBe('2.3.0');
+  });
+
   it('does not accept HTTP 200 HTML or malformed JSON as readiness', async () => {
     expect(await readOpenCodeInfo(new Response('<html>OpenCode</html>'))).toBeNull();
     expect(await readOpenCodeInfo(Response.json({ healthy: true }))).toBeNull();

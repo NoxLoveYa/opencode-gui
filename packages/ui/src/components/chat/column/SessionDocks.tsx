@@ -7,6 +7,7 @@ import { PermissionDock } from '../PermissionDock';
 import { PermissionConcealedContext } from '../usePermissionResponse';
 import { showStageDock, StageDocksContext, useStageDock } from './stageDock';
 import { useShownSession } from './useShownSession';
+import { useSessionActivity } from '../composer/ui/activityDisclosure';
 
 const ignoreExit = () => {};
 
@@ -16,6 +17,7 @@ export function SessionDocks({ directory: columnDirectory, hidden, onExitBtw }: 
     onExitBtw?: () => void;
 }) {
     const { session, early } = useShownSession();
+    const activity = useSessionActivity();
     const { sessionId } = session;
     const directory = early ? session.directory ?? undefined : columnDirectory;
     const btw = useBtwPanelState(sessionId, directory);
@@ -23,7 +25,7 @@ export function SessionDocks({ directory: columnDirectory, hidden, onExitBtw }: 
     const forms = useScopedBlockingForms(sessionId, directory);
     const btwVisible = btwHoldsDock(btw, forms.length + permissions.length > 0);
     const covered = hidden || (onExitBtw !== undefined && (isBtwOpen(btw) || btwVisible));
-    const stage = React.useContext(StageDocksContext);
+    const stage = React.useContext(StageDocksContext) && !activity;
     const chosen = useStageDock((state) => state.requestID);
     const formShown = forms.some((form) => form.id === chosen) || permissions.length === 0;
     const [permissionAway, formAway] = [stage && formShown && forms.length > 0, stage && !formShown];
@@ -37,7 +39,7 @@ export function SessionDocks({ directory: columnDirectory, hidden, onExitBtw }: 
                 </PermissionConcealedContext.Provider>
             </div>
             <div className="contents" hidden={formAway} onPointerDownCapture={onForm} onFocusCapture={onForm}>
-                <FormDock sessionId={sessionId} directory={directory} hidden={covered || (!stage && permissions.length > 0)} />
+                <FormDock sessionId={sessionId} directory={directory} hidden={covered || (!activity && !stage && permissions.length > 0)} />
             </div>
             {onExitBtw && sessionId ? <BtwPanel parentSessionId={sessionId} panel={btw} hidden={!btwVisible} onExit={early ? ignoreExit : onExitBtw} /> : null}
         </React.Fragment>

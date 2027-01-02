@@ -4,6 +4,7 @@ import { machineRefusalOf, type AccountMachine, type MachineGrant, type MachineR
 import { hasDesktopInvoke, invokeDesktop } from '@/lib/desktop';
 import { forgetRelayResponses } from '@/lib/relay/response-store';
 import { createRelayTunnelClient, isRelayLimitReached } from '@/lib/relay/tunnel-client';
+import { pairingConnectOrder } from '@/lib/pairingCandidates';
 import { linkedServerId, parsePairingConnectionPayload, type PairingConnectionPayload, type PairingEndpointCandidate } from '@/lib/connectionPayload';
 import { OtherMachineError, savedIdentityOf } from '@/lib/savedHostIdentity';
 import { readPairingResponse } from '@/lib/pairingResponse';
@@ -165,7 +166,7 @@ const redeemRequest = (body: DesktopRedeemBody, requestHeaders: Record<string, s
   const headers = new Headers(requestHeaders);
   headers.set('Content-Type', 'application/json');
   headers.set('Accept', 'application/json');
-  return { method: 'POST', headers, body: JSON.stringify(body) };
+  return { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error' };
 };
 
 export const sendPairingSecret = async (
@@ -314,8 +315,7 @@ export const importDesktopHostPairing = async (
     throw new Error('server-mismatch');
   }
 
-  const candidates = [...payload.candidates]
-    .sort((a, b) => (a.type === 'relay' ? 1 : 0) - (b.type === 'relay' ? 1 : 0))
+  const candidates = pairingConnectOrder(payload.candidates)
     .map((candidate): DesktopRedeemCandidate => (candidate.type === 'relay'
       ? { kind: 'relay', relay: { relayUrl: candidate.relayUrl, serverId: candidate.serverId, hostEncPubJwk: candidate.hostEncPubJwk }, grant: candidate.grant }
       : { kind: 'direct', url: candidate.url, requestHeaders: payload.headers, serverId: linkedServerId(payload), confirmedAddresses }));

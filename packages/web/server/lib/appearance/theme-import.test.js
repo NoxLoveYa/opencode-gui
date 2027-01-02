@@ -138,6 +138,13 @@ describe('theme import persistence', () => {
     expect(await fs.readdir(themesDir)).toEqual(['unreadable.json']);
     await expect(runtime.deleteImportedTheme('possibly-unreadable')).rejects.toMatchObject({ code: 'EACCES' });
   });
+  it('marks an exported package as stripped of picture metadata', async () => {
+    const { app, runtime } = await setup();
+    const theme = await runtime.saveImportedTheme(definition);
+    const response = await request(app).get(`/api/config/themes/${theme.metadata.id}/package`).expect(200);
+    expect(response.headers['x-openchamber-theme-metadata']).toBe('stripped');
+  });
+
   it('saves through the API under a server-owned ID and returns it through reload', async () => {
     const { app, themesDir, root } = await setup();
     const response = await request(app).post('/api/config/themes').send({ theme: definition }).expect(201);

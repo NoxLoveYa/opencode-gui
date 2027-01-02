@@ -76,6 +76,7 @@ import { requestSessionArchiveBatch, requestSessionLinksUpdate, requestSessionMe
 import { registerBulkArchiveEchoes, releaseBulkArchiveEchoes } from "./bulk-archive-echo"
 import { markSessionUnreadSeen } from "./session-unread"
 import { captureRuntimeInstance, getRuntimeKey } from "@/lib/runtime-switch"
+import { captureReplyRuntime, createPermissionReplies } from "./blocking-replies"
 import { isCachedTranscriptRecord, openSessionMessages } from "./transcript-cache-sync"
 import { markDefiniteTransportFailure } from "@/lib/relay/transport-error"
 import { getErrorStatus, isAmbiguousSendFailure } from "./send-failure-classification"
@@ -88,7 +89,7 @@ import { noteSessionMoveEvent, requestSessionMove } from "./session-move-confirm
 import { promoteRestoredSessionOrdering } from "./session-ordering"
 import { normalizePath } from "@/lib/pathNormalization"
 import { createOptimisticRollbackPatch, createOptimisticUserMessage, isUnechoedOptimistic, mergeMessages, shouldMarkBusyFromIdle } from "./optimistic"
-import { trackPromptInFlight } from "./prompts-in-flight"
+import { trackPromptAdmission, type OptimisticConfirmInput } from "./prompt-admission"
 import { messagesBefore, messagesFrom } from "./message-ordering"
 import { deleteChatDirectory } from "@/lib/chatDirectories"
 import { createChatDraftIdentity, type ChatDraftIdentity } from "@/lib/chatDraftPersistence"
@@ -108,8 +109,7 @@ let _childStores: ChildStoreManager | null = null
 let _getDirectory: () => string = () => ""
 let _enqueueSessionMaterialization: ((directory: string, sessionID: string, messageID: string) => void) | null = null
 type OptimisticAddInput = { sessionID: string; directory?: string | null; message: Message; parts: Part[] }
-type OptimisticRemoveInput = { sessionID: string; directory?: string | null; messageID: string }
-type OptimisticConfirmInput = OptimisticRemoveInput
+type OptimisticRemoveInput = OptimisticConfirmInput
 
 let _optimisticAdd: ((input: OptimisticAddInput) => void) | null = null
 let _optimisticRemove: ((input: OptimisticRemoveInput) => void) | null = null
@@ -1683,7 +1683,10 @@ export async function optimisticSend(input: Pick<SendMessageOptions, "messageIds
       }
     : undefined
 
-  const releasePrompt = trackPromptInFlight(input.sessionId, markedBusyFromIdle)
+  const { releasePrompt, admit, confirmTail } = trackPromptAdmission({
+    input, markedBusyFromIdle, isSendRuntimeCurrent, store, messageID, targetDirectory, optimisticIDs,
+    currentAdmit: () => _optimisticAdmit, confirm: optimisticConfirm,
+  })
   let requestSent = false
   const background = watchAppBackground()
   try {
@@ -1691,8 +1694,7 @@ export async function optimisticSend(input: Pick<SendMessageOptions, "messageIds
     assertRuntimeUnchanged()
     requestSent = true
     await input.send(messageID, context, commitRevert)
-    for (const id of optimisticIDs) _optimisticAdmit?.({ sessionID: input.sessionId, directory: targetDirectory, messageID: id })
-    releasePrompt(true)
+    admit()
   } catch (error) {
     const status = getErrorStatus(error)
     const ambiguousFailure = requestSent && isAmbiguousSendFailure(error)
@@ -1702,8 +1704,7 @@ export async function optimisticSend(input: Pick<SendMessageOptions, "messageIds
 
     if (confirmation && isSendRuntimeCurrent()) {
       if (confirmation.kind === "tail") {
-        materializeConfirmedSendRecords(store, input.sessionId, optimisticIDs, confirmation.records)
-        for (const id of optimisticIDs) optimisticConfirm?.({ sessionID: input.sessionId, directory: targetDirectory, messageID: id })
+        confirmTail(confirmation.records)
       } else {
         const rows = store.getState().message[input.sessionId] ?? []
         for (const id of optimisticIDs) {
@@ -1777,33 +1778,6 @@ export async function optimisticSend(input: Pick<SendMessageOptions, "messageIds
   }
 }
 
-function materializeConfirmedSendRecords(
-  store: DirectoryStoreApi,
-  sessionId: string,
-  optimisticIDs: readonly string[],
-  records: Array<{ info: Message; parts: Part[] }>,
-): void {
-  const optimistic = new Set(optimisticIDs)
-  const confirmed = new Map(records.map((record) => [record.info.id, record.info]))
-  store.setState((state) => {
-    const currentMessages = state.message[sessionId]
-    const message = { ...state.message }
-    const part = { ...state.part }
-    if (currentMessages) {
-      message[sessionId] = currentMessages.flatMap((info) => optimistic.has(info.id) ? confirmed.get(info.id) ?? [] : [info])
-    }
-    for (const optimisticID of optimisticIDs) delete part[optimisticID]
-
-    const materialized = materializeSessionSnapshots(
-      { ...state, message, part },
-      sessionId,
-      records,
-    )
-    return { message: materialized.message, part: materialized.part }
-  })
-}
-
-
 export async function abortCurrentOperation(sessionId: string, options?: { resume?: boolean }): Promise<void> {
   const { directory } = dirStoreForSession(sessionId)
   try {
@@ -1814,50 +1788,14 @@ export async function abortCurrentOperation(sessionId: string, options?: { resum
 }
 
 
-export async function respondToPermission(
-  sessionId: string,
-  requestId: string,
-  response: "once" | "always" | "reject",
-  directoryOverride?: string,
-  message?: string,
-): Promise<void> {
-  await waitForConnectionOrThrow()
-  const directory = directoryOverride || (await resolveBlockingRequestTarget(
+export const { respondToPermission, dismissPermission } = createPermissionReplies({
+  waitForConnection: () => waitForConnectionOrThrow(),
+  resolveDirectory: async (sessionId, requestId) => (await resolveBlockingRequestTarget(
     sessionId,
     resolveDirectoryForBlockingRequest("permission", sessionId, requestId) || getSessionDirectory(sessionId),
-  )).directory
-  try {
-    const feedback = response === "reject" ? message?.trim() || undefined : undefined
-    if (await opencodeClient.replyToPermission(sessionId, requestId, response, { directory, message: feedback }) !== true) {
-      throw new Error("Permission reply failed")
-    }
-  } catch (error) {
-    if (isPermissionRequestNotFoundError(error)) {
-      removePermissionRequestFromChildStores(sessionId, requestId)
-    }
-    if (error instanceof Error && isRequestSettledError(error)) settleBlockingRequest("permissions", sessionId, requestId)
-    throw error
-  }
-}
-
-export async function dismissPermission(sessionId: string, requestId: string): Promise<void> {
-  await waitForConnectionOrThrow()
-  const { directory } = await resolveBlockingRequestTarget(
-    sessionId,
-    resolveDirectoryForBlockingRequest("permission", sessionId, requestId) || getSessionDirectory(sessionId),
-  )
-  try {
-    if (await opencodeClient.replyToPermission(sessionId, requestId, "reject", { directory }) !== true) {
-      throw new Error("Permission dismissal failed")
-    }
-  } catch (error) {
-    if (isPermissionRequestNotFoundError(error)) {
-      removePermissionRequestFromChildStores(sessionId, requestId)
-    }
-    if (error instanceof Error && isRequestSettledError(error)) settleBlockingRequest("permissions", sessionId, requestId)
-    throw error
-  }
-}
+  )).directory,
+  removeRequest: removePermissionRequestFromChildStores,
+})
 
 type OpenRequestCopy<T> = { store: DirectoryStoreApi; sessionId: string; request: T }
 
@@ -2042,20 +1980,23 @@ export async function replyToForm(
 }
 
 export async function cancelForm(sessionId: string, formId: string, message?: string): Promise<void> {
+  const { isCurrentRuntime, assertRuntimeCurrent } = captureReplyRuntime()
   const isReplaced = watchFormReplacement(_childStores, sessionId, formId)
   await waitForConnectionOrThrow()
+  assertRuntimeCurrent()
   const { directory } = await resolveBlockingRequestTarget(sessionId, getRequestReplyDirectory("form", sessionId, formId))
+  assertRuntimeCurrent()
   try {
     if (isReplaced()) throw formReplacedError()
     if (await opencodeClient.cancelForm(sessionId, formId, directory, message) !== true) {
       throw new Error("Form cancellation failed")
     }
-    if (isReplaced()) return
+    if (!isCurrentRuntime() || isReplaced()) return
     removeFormRequestFromChildStores(sessionId, formId)
     settleBlockingRequest("forms", sessionId, formId)
     noteLocalFormCancelled(sessionId, formId, message)
   } catch (error) {
-    if (error instanceof Error && isFormGoneError(error) && !isReplaced()) {
+    if (isCurrentRuntime() && error instanceof Error && isFormGoneError(error) && !isReplaced()) {
       removeFormRequestFromChildStores(sessionId, formId)
       if (isRequestSettledError(error)) settleBlockingRequest("forms", sessionId, formId)
       recoverStaleBlockingRequest(sessionId)

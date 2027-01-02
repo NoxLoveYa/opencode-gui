@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 export const runOpenCodeCliUpgrade = (
   launch: { binary: string; args: readonly string[] },
@@ -6,7 +7,7 @@ export const runOpenCodeCliUpgrade = (
 ) => new Promise<void>((resolve, reject) => {
   const child = execFile(launch.binary, [...launch.args, 'upgrade'], {
     cwd: options.cwd,
-    env: options.env,
+    env: envWithoutUiPassword(options.env),
     windowsHide: true,
     maxBuffer: 1024 * 1024,
   }, (error) => {

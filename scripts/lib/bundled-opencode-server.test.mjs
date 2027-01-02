@@ -66,6 +66,9 @@ test('a same-version bundle is stale when a source it is built from changed', ()
     for (const name of [
       'web/scripts/prepare-opencode-server.mjs',
       'web/scripts/opencode-bundle-env.mjs',
+      'web/scripts/opencode-session-plugins.mjs',
+      'web/server/lib/session-lead/lead-policy.ts',
+      'web/server/lib/opencode/model-request-hooks.ts',
       'web/scripts/pacote-git-fallback-plugin.mjs',
       'web/scripts/retry-kind-plugin.mjs',
       'web/scripts/wildcard-match-plugin.mjs',

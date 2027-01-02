@@ -4,7 +4,7 @@ import { dockedHeight, mascotRoom, type RoomInput } from './mascotRoom';
 
 const REM = 16;
 const chat = (over: Partial<RoomInput> = {}): RoomInput => ({
-    width: 1364, height: 1160, column: 48 * REM, composerColumn: 48 * REM, rtl: false, draft: false, expanded: false, composerTop: null, draftText: [], panel: 0, stage: null, ...over,
+    width: 1364, height: 1160, column: 48 * REM, composerColumn: 48 * REM, rtl: false, draft: false, expanded: false, composerTop: null, draftText: [], panel: 0, row: 0, stage: null, ...over,
 });
 
 describe('the room a mascot gets in the chat', () => {
@@ -42,8 +42,20 @@ describe('the room a mascot gets in the chat', () => {
     test('over a question she stays only while enough of the chat is left to read', () => {
         const asked = chat({ width: 804, height: 850, panel: 250 });
         expect(mascotRoom(asked).kind).toBe('bust');
-        expect(mascotRoom({ ...asked, height: 750 }).kind).toBe('none');
+        expect(mascotRoom({ ...asked, height: 750 })).toMatchObject({ kind: 'none', aside: true });
         expect(mascotRoom(chat({ height: 750, panel: 400 })).kind).toBe('stand');
+    });
+
+    test('the closed activity pill lifts her words above it, and only words on their own take more room', () => {
+        for (const width of [804, 560]) {
+            const free = mascotRoom(chat({ width, height: 850 }));
+            const beside = mascotRoom(chat({ width, height: 850, row: 36 }));
+            expect(beside.figure).toEqual(free.figure);
+            expect(dockedHeight(beside, true)).toBe(dockedHeight(free, true));
+            expect((beside.caption?.lift ?? 0) + (beside.caption?.maxHeight ?? 0)).toBeLessThanOrEqual(dockedHeight(beside, true));
+        }
+        const words = chat({ width: 374, height: 850 });
+        expect(dockedHeight(mascotRoom({ ...words, row: 36 }), true)).toBe(dockedHeight(mascotRoom(words), true) + 30);
     });
 
     test('she steps out when the editor is expanded, the chat is tiny or not laid out yet', () => {

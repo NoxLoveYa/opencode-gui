@@ -1,8 +1,9 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { withSourceControlFileLock } from './file-lock.js';
+import { withSourceControlFileLock, withSourceControlFileLockSync } from './file-lock.js';
 import { storageProcess } from './storage-process.test-support.js';
 
 const directories = [];
@@ -15,6 +16,24 @@ const setup = async () => {
 afterEach(async () => {
   await Promise.all(children.splice(0).map((child) => child.stop()));
   await Promise.all(directories.splice(0).map((directory) => fs.rm(directory, { recursive: true, force: true })));
+});
+
+it.runIf(process.platform === 'win32')('takes the lock once Windows has finished deleting the previous one, and gives up on a lasting refusal', async () => {
+  const lockPath = await setup();
+  const refuse = (times) => {
+    let left = times;
+    const check = (file) => {
+      if (file === lockPath && left-- > 0) throw Object.assign(new Error('delete pending'), { code: 'EPERM' });
+    };
+    return {
+      fsImpl: { ...fs, open: async (file, ...rest) => { check(file); return fs.open(file, ...rest); } },
+      fsSyncImpl: { ...fsSync, openSync: (file, ...rest) => { check(file); return fsSync.openSync(file, ...rest); } },
+    };
+  };
+  await expect(withSourceControlFileLock(lockPath, () => 'held', { fsImpl: refuse(3).fsImpl })).resolves.toBe('held');
+  expect(withSourceControlFileLockSync(lockPath, () => 'held', { fsImpl: refuse(3).fsSyncImpl })).toBe('held');
+  await expect(withSourceControlFileLock(lockPath, () => 'held', { fsImpl: refuse(Infinity).fsImpl })).rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_FAILED' });
+  expect(() => withSourceControlFileLockSync(lockPath, () => 'held', { fsImpl: refuse(Infinity).fsSyncImpl })).toThrow(expect.objectContaining({ code: 'SOURCE_CONTROL_LOCK_FAILED' }));
 });
 
 it('releases the lock after a transient unlink failure', async () => {
@@ -85,6 +104,42 @@ it('reclaims the lock of a process that died holding it', async () => {
   await expect(fs.stat(lockPath)).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it('takes over an old lock whose process id now belongs to another process, never one whose owner still runs', async () => {
+  const lockPath = await setup();
+  const owner = await storageProcess('lock', lockPath);
+  children.push(owner);
+  owner.call('hold-lock');
+  await expect.poll(() => owner.events.some((event) => event.event === 'locked')).toBe(true);
+  await expect.poll(async () => JSON.parse(await fs.readFile(lockPath, 'utf8')).start, { timeout: 10_000 }).toEqual(expect.any(String));
+  const record = JSON.parse(await fs.readFile(lockPath, 'utf8'));
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  await expect(withSourceControlFileLock(lockPath, () => { throw new Error('must not run'); }, { waitMs: 25 }))
+    .rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+
+  await fs.writeFile(lockPath, JSON.stringify({ ...record, start: `${record.start}0` }));
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  await expect(withSourceControlFileLock(lockPath, () => 1, { waitMs: 10_000 })).resolves.toBe(1);
+
+  await fs.writeFile(lockPath, JSON.stringify({ ...record, start: `${record.start}1` }));
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  await expect(withSourceControlFileLock(lockPath, () => 1, { waitMs: 0 })).rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+  await expect.poll(() => withSourceControlFileLock(lockPath, () => 1, { waitMs: 0 }).catch(() => 0), { timeout: 10_000 }).toBe(1);
+});
+
+it('a synchronous contender takes over a reused process id on a later attempt', async () => {
+  const lockPath = await setup();
+  await fs.writeFile(lockPath, JSON.stringify({ pid: process.pid, start: 'another process', host: os.hostname(), at: 1 }), { mode: 0o600 });
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  expect(() => withSourceControlFileLockSync(lockPath, () => 1, { waitMs: 0 })).toThrow(expect.objectContaining({ code: 'SOURCE_CONTROL_LOCK_BUSY' }));
+  await expect.poll(() => {
+    try {
+      return withSourceControlFileLockSync(lockPath, () => 1, { waitMs: 0 });
+    } catch {
+      return 0;
+    }
+  }, { timeout: 10_000 }).toBe(1);
+});
+
 // Two waiters judged the same dead lock; the faster one already replaced it
 // with its own by the time the slower one gets to remove what it judged.
 it('never reclaims a lock created after the abandoned one it inspected', async () => {
@@ -128,6 +183,55 @@ it('does not reclaim while another waiter holds the reclaim guard, and clears a 
   await expect(withSourceControlFileLock(lockPath, () => 1, { waitMs: 25 })).resolves.toBe(1);
   await expect(fs.stat(lockPath)).rejects.toMatchObject({ code: 'ENOENT' });
   await expect(fs.stat(guard)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+// A waiter that stalls between judging a dead lock and removing it.
+const stalledReclaimer = async (waitMs) => {
+  const lockPath = await setup();
+  await fs.writeFile(lockPath, '{"pid":999999999,"at":1}', { mode: 0o600 });
+  await fs.utimes(lockPath, new Date(0), new Date(0));
+  const stalled = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  let first = true;
+  const fsImpl = { ...fs, lstat: async (target, options) => {
+    const stats = await fs.lstat(target, options);
+    if (target === lockPath && first) {
+      first = false;
+      stalled.resolve();
+      await resume.promise;
+    }
+    return stats;
+  } };
+  const done = withSourceControlFileLock(lockPath, () => 'stalled', { fsImpl, waitMs });
+  await stalled.promise;
+  return { lockPath, done, resume: resume.resolve };
+};
+
+it('leaves the guard of a running waiter alone, even once it looks old', async () => {
+  const { lockPath, done, resume } = await stalledReclaimer(10_000);
+  const minuteAgo = new Date(Date.now() - 60_000);
+  await fs.utimes(`${lockPath}.guard`, minuteAgo, minuteAgo);
+
+  await expect(withSourceControlFileLock(lockPath, () => { throw new Error('must not run'); }, { waitMs: 25 }))
+    .rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+  resume();
+  await expect(done).resolves.toBe('stalled');
+});
+
+it('a waiter whose guard was taken over removes nothing', async () => {
+  const { lockPath, done, resume } = await stalledReclaimer(500);
+  await fs.utimes(`${lockPath}.guard`, new Date(0), new Date(0));
+  const entered = Promise.withResolvers();
+  const leave = Promise.withResolvers();
+  const next = withSourceControlFileLock(lockPath, async () => { entered.resolve(); await leave.promise; });
+  await entered.promise;
+  const held = await fs.readFile(lockPath, 'utf8');
+
+  resume();
+  await expect(done).rejects.toMatchObject({ code: 'SOURCE_CONTROL_LOCK_BUSY' });
+  expect(await fs.readFile(lockPath, 'utf8')).toBe(held);
+  leave.resolve();
+  await next;
 });
 
 it('gives up at its deadline when a stale guard cannot be removed', async () => {

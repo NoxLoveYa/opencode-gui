@@ -5,6 +5,7 @@ import path from 'node:path';
 import { SHARE_ENV, Worker } from 'node:worker_threads';
 import type { PackageManagerDetection } from './package-manager.js';
 import { compareVersions } from './version-order.js';
+import { envWithoutUiPassword } from './ui-auth/password-env.js';
 
 const WINDOWS_SHIM_MANAGERS = new Set(['npm', 'pnpm', 'yarn']);
 const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
@@ -17,7 +18,7 @@ let pendingDetection: Promise<PackageManagerDetection> | null = null;
 type ProbeEnv = Record<string, string | undefined>;
 
 export function getSpawnSyncBaseOptions() {
-  return process.platform === 'win32' ? { windowsHide: true } : {};
+  return { env: envWithoutUiPassword(), windowsHide: true };
 }
 
 function readEnv(env: ProbeEnv, name: string) {
@@ -63,9 +64,9 @@ export function spawnPackageManagerProbe(command: string, args: string[], option
     if (!shim) return probeError(`${command} was not found on PATH`);
     const shell = findWindowsCommandInterpreter();
     if (!shell) return probeError('No absolute path to cmd.exe in ComSpec or SystemRoot');
-    return spawnSync([`"${shim}"`, ...args].join(' '), { ...options, shell });
+    return spawnSync([`"${shim}"`, ...args].join(' '), { ...options, env: envWithoutUiPassword(options.env), shell });
   }
-  return spawnSync(command, args, options);
+  return spawnSync(command, args, { ...options, env: envWithoutUiPassword(options.env) });
 }
 
 export function getCommandOutput(command: string, args: string[]) {

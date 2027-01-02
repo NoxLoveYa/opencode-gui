@@ -21,6 +21,7 @@ import { noValueofTypeEscapeRule } from "./rules/no-valueof-type-escape.ts";
 import { noVirtualizerReturnFromHooksRule } from "./rules/no-virtualizer-return-from-hooks.ts";
 import { noWireClientImportsRule } from "./rules/no-wire-client-imports.ts";
 import { originCheckAwaitedRule } from "./rules/origin-check-awaited.ts";
+import { processLaunchDecidedRule } from "./rules/process-launch-decided.ts";
 import { serverJsSpecifiersRule } from "./rules/server-js-specifiers.ts";
 
 /**
@@ -52,6 +53,7 @@ const openchamberPlugin = eslintCompatPlugin({
     "no-virtualizer-return-from-hooks": noVirtualizerReturnFromHooksRule,
     "no-wire-client-imports": noWireClientImportsRule,
     "origin-check-awaited": originCheckAwaitedRule,
+    "process-launch-decided": processLaunchDecidedRule,
     "server-js-specifiers": serverJsSpecifiersRule,
   },
 });

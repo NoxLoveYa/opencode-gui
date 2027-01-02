@@ -15,6 +15,7 @@ import {
   toTimestamp,
   toUsageWindow
 } from '../utils/index.js';
+import { envWithoutUiPassword } from '../../ui-auth/password-env.js';
 
 const BASE_URL = 'https://api2.cursor.sh';
 const USAGE_URL = `${BASE_URL}/aiserver.v1.DashboardService/GetCurrentPeriodUsage`;
@@ -71,6 +72,7 @@ const readStateValue = (key: string) => {
       STATE_DB,
       `SELECT value FROM ItemTable WHERE key = '${escapedKey}' LIMIT 1;`
     ], {
+      env: envWithoutUiPassword(),
       encoding: 'utf8',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore']

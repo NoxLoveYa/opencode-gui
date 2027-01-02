@@ -23,6 +23,8 @@ let PermissionActions: typeof import('./PermissionCard').PermissionActions;
 let usePermissionResponse: typeof import('./usePermissionResponse').usePermissionResponse;
 let I18nProvider: typeof import('@/lib/i18n').I18nProvider;
 let opencodeClient: typeof import('@/lib/opencode/client').opencodeClient;
+let savePermissionDraft: typeof import('./permissionDrafts').savePermissionDraft;
+let getRuntimeKey: typeof import('@/lib/runtime-switch').getRuntimeKey;
 
 // React reads the DOM globals when it loads, so happy-dom goes first.
 beforeAll(async () => {
@@ -48,6 +50,8 @@ beforeAll(async () => {
   ({ usePermissionResponse } = await import('./usePermissionResponse'));
   ({ I18nProvider } = await import('@/lib/i18n'));
   ({ opencodeClient } = await import('@/lib/opencode/client'));
+  ({ savePermissionDraft } = await import('./permissionDrafts'));
+  ({ getRuntimeKey } = await import('@/lib/runtime-switch'));
 });
 
 afterAll(async () => {
@@ -92,6 +96,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  savePermissionDraft(getRuntimeKey(), permission.sessionID, permission.id, '');
   replySpy.mockRestore();
   if (root) await act(async () => root?.unmount());
   root = null;

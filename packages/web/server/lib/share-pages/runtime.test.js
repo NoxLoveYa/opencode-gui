@@ -105,6 +105,95 @@ const createHarness = async ({ dataDir, relayFake = createFakeRelay(), available
 
 const share = (input) => parseShareRequest({ recipients: ['Юля', 'Denis'], ...input });
 
+describe('two servers on one data folder', () => {
+  const callId = 'call';
+  const recipients = async (harness) => (await createSharePageStore({ fsPromises: fs, path, dataDir: harness.directory }).list())[0].recipients;
+
+  it('keeps a link the other server re-made when a stale copy is saved', async () => {
+    const first = await createHarness();
+    await first.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() });
+    await first.runtime.uploadDocument('s', callId, { html: '<p>page</p>' });
+    const second = await createHarness({ dataDir: first.directory, relayFake: first.relayFake });
+    await second.store.load();
+
+    await first.runtime.resendRecipient('s', callId, 'r1');
+    const [resent] = await recipients(first);
+    await second.runtime.cancelRecipient('s', callId, 'r2');
+
+    const [kept, cancelled] = await recipients(first);
+    expect(kept).toEqual(resent);
+    expect(cancelled.status).toBe('cancelled');
+    await second.runtime.cancelRecipient('s', callId, 'r1');
+    expect(first.relayFake.shares.get(resent.shareId).closed).toBe(true);
+  });
+
+  it('keeps the link when a server loaded before it was made gets the same call', async () => {
+    const first = await createHarness();
+    const second = await createHarness({ dataDir: first.directory, relayFake: first.relayFake });
+    await first.store.load();
+    await second.store.load();
+    await first.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() });
+    await first.runtime.uploadDocument('s', callId, { html: '<p>page</p>' });
+    const published = await recipients(first);
+
+    const replayed = await second.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() });
+
+    expect(replayed.recipients.map((recipient) => recipient.status)).toEqual(['link-ready', 'link-ready']);
+    expect(await recipients(first)).toEqual(published);
+  });
+
+  it('does not write back a group whose file the other server removed', async () => {
+    const first = await createHarness();
+    await first.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() });
+    await first.runtime.uploadDocument('s', callId, { html: '<p>page</p>' });
+    const second = await createHarness({ dataDir: first.directory, relayFake: first.relayFake });
+    const [link] = await recipients(first);
+    await second.store.load();
+    const file = path.join(first.directory, 'share-pages', `${shareGroupId(crypto, 's', callId)}.json`);
+    await fs.rm(file);
+
+    await first.relayFake.answer(`${link.url}#${link.linkKey}`, link.pin, { data: null, summary: 'ok' });
+    await second.runtime.poll();
+    await expect(second.runtime.cancelRecipient('s', callId, 'r2')).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(fs.access(file)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('leaves a file it cannot read as it is', async () => {
+    const harness = await createHarness();
+    await harness.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() });
+    const file = path.join(harness.directory, 'share-pages', `${shareGroupId(crypto, 's', callId)}.json`);
+    const newer = JSON.stringify({ ...JSON.parse(await fs.readFile(file, 'utf8')), version: 2 });
+    await fs.writeFile(file, newer);
+
+    await expect(harness.runtime.cancelRecipient('s', callId, 'r1')).rejects.toMatchObject({ statusCode: 409 });
+    await expect(harness.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(await fs.readFile(file, 'utf8')).toBe(newer);
+  });
+
+  it('never prunes a group the other server brought back to life', async () => {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openchamber-share-pages-'));
+    directories.push(dataDir);
+    const saved = (index, status) => ({
+      version: 1, id: shareGroupId(crypto, 's', `c${index}`), sessionId: 's', callId: `c${index}`, title: 'T', kind: 'page',
+      expectAnswer: false, summary: null, createdAt: index, expiresAt: index + 1, relayBase: BASE, documentState: 'ready',
+      recipients: [{
+        recipientId: 'r1', label: 'A', pin: '123456', linkKey: 'k', shareId: 'id', url: 'u', status, opens: [],
+        answeredAt: null, answer: null, delivery: null, relayClosed: status !== 'open', error: null,
+      }],
+    });
+    const stale = createSharePageStore({ fsPromises: fs, path, dataDir });
+    await stale.save(saved(0, 'expired'));
+    const other = createSharePageStore({ fsPromises: fs, path, dataDir });
+    await other.save(saved(0, 'open'));
+    for (let index = 1; index <= 100; index += 1) await stale.save(saved(index, 'expired'));
+
+    const reopened = await createSharePageStore({ fsPromises: fs, path, dataDir }).list();
+    expect(reopened.find((group) => group.callId === 'c0').recipients[0].status).toBe('open');
+  });
+});
+
 describe('parseShareRequest', () => {
   it('reads the documented shape, JSON text of it, and fields sent as text', () => {
     expect(parseShareRequest('{"recipients":[" Yulia "],"expectAnswer":false}')).toEqual({

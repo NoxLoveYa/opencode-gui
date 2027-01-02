@@ -4,6 +4,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { envWithoutUiPassword } from '@openchamber/web/server/lib/ui-auth/password-env.js';
 
 import { mutateDesktopSettings, parseJsonFileText } from './settings-writer.mjs';
 import { createDesktopMachines } from './desktop-machines.mjs';
@@ -419,17 +420,16 @@ export class ElectronSshManager {
 
   authEnvironment(parsed) {
     const auth = this.sshAuth.get(parsed);
-    if (!auth) return process.env;
+    if (!auth) return envWithoutUiPassword();
     const userAskpass = (process.env.SSH_ASKPASS || '').trim();
-    const env = {
+    return envWithoutUiPassword({
       ...process.env,
       SSH_ASKPASS_REQUIRE: 'force',
       SSH_ASKPASS: auth.askpassPath,
       DISPLAY: process.env.DISPLAY || '1',
       ...(auth.sshPassword ? { OPENCHAMBER_SSH_ASKPASS_VALUE: auth.sshPassword.trim() } : {}),
-    };
-    if (userAskpass && userAskpass !== auth.askpassPath) env.OPENCHAMBER_SSH_ASKPASS_FALLBACK = userAskpass;
-    return env;
+      OPENCHAMBER_SSH_ASKPASS_FALLBACK: (userAskpass !== auth.askpassPath && userAskpass) || process.env.OPENCHAMBER_SSH_ASKPASS_FALLBACK,
+    });
   }
 
   independentConnectionArgs() {

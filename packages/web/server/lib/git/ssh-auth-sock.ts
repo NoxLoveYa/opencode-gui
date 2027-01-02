@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const gpgconfCandidates = ['gpgconf', '/opt/homebrew/bin/gpgconf', '/usr/local/bin/gpgconf'];
 const GPGCONF_TIMEOUT_MS = 5_000;
@@ -38,7 +39,7 @@ const runGpgconfCandidate = (command: string, args: string[], env: NodeJS.Proces
   let stdout = '';
   let child: ReturnType<typeof spawn>;
   try {
-    child = spawn(command, args, { detached: true, env, stdio: ['ignore', 'pipe', 'ignore'] });
+    child = spawn(command, args, { detached: true, env: envWithoutUiPassword(env), stdio: ['ignore', 'pipe', 'ignore'] });
   } catch {
     resolve({ status: 'failed' });
     return;

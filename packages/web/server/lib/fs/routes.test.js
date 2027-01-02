@@ -9,7 +9,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { mintOutsideFileGrant, registerFsRoutes } from './routes.js';
+import { mintOutsideFileGrant } from './outside-file-grants.js';
+import { registerFsRoutes } from './routes.js';
 import { killCommandTree, runCommandInDirectory } from './exec-command.js';
 import { createProjectDirectoryRuntime } from '../projects/project-directory-runtime.js';
 
@@ -1874,7 +1875,7 @@ describe('fs reveal', () => {
 
     expect(res.statusCode).toBe(500);
     expect(res.body).toEqual({ error: 'Failed to launch file browser' });
-    expect(spawn).toHaveBeenCalledWith(command, args, { windowsHide: true, stdio: 'ignore', detached: true });
+    expect(spawn).toHaveBeenCalledWith(command, args, { windowsHide: true, stdio: 'ignore', detached: true, env: expect.any(Object) });
     expect(child.unref).not.toHaveBeenCalled();
     error.mockRestore();
   });
@@ -2212,6 +2213,22 @@ describe('fs exec command timeout', () => {
     const grandchild = Number(output.trim());
     expect(grandchild).toBeGreaterThan(1);
     await vi.waitFor(() => expect(() => process.kill(grandchild, 0)).toThrow());
+  });
+
+  it('keeps the interface password out of the command it runs', async () => {
+    const result = await runCommandInDirectory({
+      shell: process.platform === 'win32' ? 'cmd.exe' : '/bin/sh',
+      shellFlag: process.platform === 'win32' ? '/c' : '-c',
+      command: process.platform === 'win32' ? 'set OPENCHAMBER' : 'env | grep ^OPENCHAMBER',
+      resolvedCwd: process.cwd(),
+      maxOutputBytes: 4096,
+      spawn: nodeSpawn,
+      execEnv: { ...process.env, OPENCHAMBER_UI_PASSWORD: 'secret', OPENCHAMBER_UI_PASSWORD_FILE: '/secret', OPENCHAMBER_KEPT: '1' },
+      commandTimeoutMs: 10_000,
+    });
+
+    expect(result.stdout).toContain('OPENCHAMBER_KEPT=1');
+    expect(result.stdout).not.toContain('UI_PASSWORD');
   });
 
   it('waits for a slow failing taskkill and then kills the shell', async () => {
@@ -3255,6 +3272,7 @@ describe('fs stat directory error handling', () => {
       await mkdir(path.join(directory, 'fs'));
       await mkdir(path.join(directory, 'git'));
       await mkdir(path.join(directory, 'shared'));
+      await mkdir(path.join(directory, 'ui-auth'));
       const helpers = (await readdir(new URL('./', import.meta.url))).filter((name) => name.endsWith('.ts') && !name.includes('.test.'));
       const require = createRequire(import.meta.url);
       const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc');
@@ -3268,6 +3286,7 @@ describe('fs stat directory error handling', () => {
         fileURLToPath(new URL('../git/ignored-paths.ts', import.meta.url)),
         fileURLToPath(new URL('../git/directory-entry.ts', import.meta.url)),
         fileURLToPath(new URL('../git-process/index.ts', import.meta.url)),
+        fileURLToPath(new URL('../ui-auth/password-env.ts', import.meta.url)),
          fileURLToPath(new URL('../shared/object-guards.ts', import.meta.url)),
         fileURLToPath(new URL('../shared/keyed-serializer.ts', import.meta.url)),
          fileURLToPath(new URL('../path-realpath-cache.ts', import.meta.url)),

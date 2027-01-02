@@ -296,6 +296,29 @@ printf '4321\\n'`);
     }
   });
 
+  test('never hands an exported interface password to ssh, with or without saved credentials', () => {
+    const manager = new ElectronSshManager({
+      settingsFilePath: path.join(os.tmpdir(), 'unused-settings.json'),
+      appVersion: '0.0.0-test',
+      emit: () => undefined,
+    });
+    const saved = { destination: 'user@example.test', args: [] };
+    manager.sshAuth.set(saved, { askpassPath: '/tmp/oc/askpass.sh', sshPassword: 'secret-value', children: new Set() });
+    const names = ['OPENCHAMBER_UI_PASSWORD', 'OPENCHAMBER_UI_PASSWORD_FILE'];
+    const previous = names.map((name) => [name, process.env[name]]);
+    try {
+      for (const name of names) process.env[name] = 'exported';
+      for (const env of [manager.authEnvironment(saved), manager.authEnvironment({ destination: 'user@example.test', args: [] })]) {
+        for (const name of names) expect(env).not.toHaveProperty(name);
+      }
+    } finally {
+      for (const [name, value] of previous) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
   test('runs each Windows port forward as an independent hidden SSH process', async () => {
     const calls = [];
     const manager = new ElectronSshManager({

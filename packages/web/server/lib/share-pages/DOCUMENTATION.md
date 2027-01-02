@@ -1,5 +1,28 @@
 # Shared pages
 
+## Published walkthroughs
+
+`POST /api/openchamber/share-pages/walkthrough` reads, creates, updates or
+revokes one read-only link per source. `walkthroughs.ts` keeps the link key,
+optional PIN, original relay and expiry in an owner-only file. It checks the
+current policy for that relay on each operation. The signed `/w` upload
+contains encrypted HTML. Only the host knows the key until the owner shares
+the URL fragment. Updates reuse the key, access mode and expiry, with a fresh
+IV. The relay enforces expiry and revocation even while the host is offline.
+There is no session, answer slot or automatic republication.
+
+Two servers can share one data folder, so nothing here is cached. Every read
+and write of `walkthroughs.json` reloads it under a file lock, and each source
+has its own lock (`walkthrough-<hash>.lock`) for the whole operation, relay
+calls included; a second request for that source answers 409. Before `POST /w`
+the key, PIN, relay and expiry go into `walkthroughs-pending.json`. The link id
+exists only in the relay's reply, so a crash before it is saved leaves a link
+that cannot be revoked. Nobody was given its key and the relay drops it at
+expiry; the next operation on that source logs it and clears the record. The
+pending records live in their own file so that older builds still read
+`walkthroughs.json`. An older build running on the same folder takes no lock
+and can still overwrite both servers' records.
+
 ## Ownership
 
 An agent's `openchamber_render` call with `share` sends its page to other
@@ -30,6 +53,8 @@ crypto, the signed relay calls, polling, delivery and the card's routes.
   `POST /p/states`, `POST /p/:id/close`.
 - `store.ts`: `<dataDir>/share-pages/<groupId>.json` and `<groupId>.html`.
 - `runtime.ts`: groups, uploads, the poller, delivery, cancel.
+- `group-locks.ts`: runs a change to a group inside its lock, on the record as
+  read there.
 - `routes.ts`: the card's routes, and the received pages' routes.
 - `received-link.ts`, `received-store.ts`, `received-runtime.ts`: pages other
   people shared, opened in this app (*Receiving side*, below).
@@ -220,6 +245,17 @@ Every change to a group is broadcast on the OpenChamber control stream as
   queuing it. They publish the working object after the write succeeds;
   returned objects remain mutable references and do not prove a later edit is
   on disk.
+- Two servers can share one data folder. Every change to a group, creating it
+  included, runs under that group's file lock (`<groupId>.json.lock`): the
+  group is reloaded from disk and then looked up, so a stale copy never
+  replaces a link the other server made, and a stale poll result finds its
+  share id gone. A group whose file is gone is forgotten, never saved again. A
+  file this server cannot read is left as it is and the change answers 409.
+  Retention rechecks a group under the lock before removing it and skips a busy
+  or unreadable one. A busy lock answers 409. Lists show what this server has
+  loaded. `contacts.json` and `account-inbox.json` are reloaded under a lock of
+  their own for each read and change. Received pages have no such lock: a
+  server keeps the copy it loaded.
 - Both stores move malformed record files aside and continue loading other
   records. A directory read failure blocks writes until a load succeeds, so a
   partial view cannot overwrite records that have not loaded.

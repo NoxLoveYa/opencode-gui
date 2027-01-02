@@ -9,7 +9,8 @@ import { opencodeClient } from "@/lib/opencode/client"
 import { processVSCodeReconciledPermissionAutoAccept } from "./vscode-permission-auto-accept"
 import { toast } from "@/components/ui"
 import { showPermissionNeededToast } from "./permission-toast"
-import { captureRuntimeInstance } from "@/lib/runtime-switch"
+import { captureRuntimeInstance, getRuntimeKey } from "@/lib/runtime-switch"
+import { dropEndedPermissionDrafts } from "@/components/chat/permissionDrafts"
 import { isViewedInCurrentSession } from "./viewed-sessions"
 import { detachedChildDirectory } from "./detached-child"
 import { sessionReadDirectory } from "./session-read-directory"
@@ -89,6 +90,7 @@ async function resyncListedRequests(
   options?: ResyncOptions,
 ) {
   const isCurrentRuntime = captureRuntimeInstance()
+  const runtimeKey = getRuntimeKey()
   const before = store.getState()
   const indexedBefore = useGlobalBlockingRequestsStore.getState().bySession
   const candidateIds = new Set(candidates)
@@ -174,6 +176,7 @@ async function resyncListedRequests(
 
     store.setState((state: DirectoryStore) => ({ permission: mergeCandidateGroups(state.permission, grouped, candidates) }))
     settleAbsentBlockingRequests(listing, "permissions", candidates, indexedBefore, grouped)
+    dropEndedPermissionDrafts(runtimeKey, candidateIds, Object.values(grouped).flat())
     if (listing !== directory) {
       applyGlobalBlockingRequestEvents(listing, Object.values(grouped).flat().map((properties) => ({ type: "permission.asked", properties })))
     }

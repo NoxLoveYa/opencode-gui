@@ -196,6 +196,25 @@ describe('shared-service', () => {
     });
   });
 
+  it.each(['darwin', 'win32'])('starts the service on %s without the interface password it would inherit', async (platform) => {
+    vi.stubEnv('OPENCHAMBER_UI_PASSWORD', 'secret');
+    const ensureService = vi.fn(async () => ({ url: 'http://127.0.0.1:49375' }));
+
+    await connectSharedOpenCodeService({
+      binary: '/usr/local/bin/opencode',
+      platform,
+      enterpriseMode: false,
+      env: { PATH: '/usr/local/bin', OPENCHAMBER_UI_PASSWORD_FILE: '/secret' },
+      discoverService: async () => undefined,
+      ensureService,
+      readCliVersion: async () => '2.3.2',
+    });
+
+    const child = { ...process.env, ...ensureService.mock.calls[0][0].env };
+    expect([child.OPENCHAMBER_UI_PASSWORD, child.OPENCHAMBER_UI_PASSWORD_FILE]).toEqual([undefined, undefined]);
+    vi.unstubAllEnvs();
+  });
+
   it('refuses to spawn serve --service using a bundled .mjs server launcher when no CLI is on PATH', async () => {
     await expect(connectSharedOpenCodeService({
       binary: '/Applications/OpenChamber.app/Contents/Resources/opencode-server/server.mjs',

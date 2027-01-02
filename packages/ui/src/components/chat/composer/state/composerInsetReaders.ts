@@ -43,8 +43,8 @@ const createReaderChannel = <TValue>(attribute: string, apply: (reader: HTMLElem
             applyInside(column, value);
         },
         withdraw(column: HTMLElement) {
+            if (!publishedByColumn.delete(column)) return;
             column.removeAttribute(attribute);
-            publishedByColumn.delete(column);
             applyInside(column, null);
         },
     };

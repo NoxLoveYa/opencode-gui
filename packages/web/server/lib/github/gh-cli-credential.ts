@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { ghConfigDir } from './gh-config.js';
 import { hasProperty } from './contracts.js';
 import type { ExecFileOptionsWithStringEncoding } from 'node:child_process';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 interface GhTokenOptions extends ExecFileOptionsWithStringEncoding {
   stdio: ['pipe', 'pipe', 'pipe'];
@@ -54,7 +55,7 @@ async function ghStateStamp() {
 export const ghConfigStamp = ghStateStamp;
 
 async function fetchGhCliToken(hostKey: string, login: string): Promise<TokenAnswer> {
-  const env = { ...process.env };
+  const env = envWithoutUiPassword();
   env.GH_HOST = hostKey;
   const args = ['auth', 'token'];
   if (login) args.push('--user', login);

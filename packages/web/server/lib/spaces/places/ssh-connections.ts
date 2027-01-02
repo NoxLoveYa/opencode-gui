@@ -3,6 +3,7 @@ import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_pr
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { envWithoutUiPassword } from '../../ui-auth/password-env.js';
 
 const LEASES_PER_CONNECTION = 4;
 const OPEN_TIMEOUT_MS = 15_000;
@@ -53,7 +54,7 @@ interface Connection {
   idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
-const spawnProcess: SpawnMaster = (file, args) => spawn(file, args, { shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+const spawnProcess: SpawnMaster = (file, args) => spawn(file, args, { shell: false, windowsHide: true, env: envWithoutUiPassword(), stdio: ['pipe', 'pipe', 'pipe'] });
 
 const spawnGuardProcess: SpawnGuard = (pid) => spawn('/bin/sh', ['-c', 'read -r line; kill -TERM "$1"', 'sh', String(pid)], { shell: false, stdio: ['pipe', 'ignore', 'ignore'] });
 

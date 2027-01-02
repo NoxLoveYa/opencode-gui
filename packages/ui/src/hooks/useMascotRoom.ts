@@ -62,13 +62,17 @@ export const useMascotRoom = (
     const chatWidth = useUIStore((state) => state.chatWidth);
     const [room, setRoom] = React.useState(NO_ROOM);
     const [panel, setPanel] = React.useState(0);
+    const [row, setRow] = React.useState(0);
     const stagePresent = stage !== null;
     const stageBoard = stage?.board ?? false;
     const stageList = stage?.list ?? 'none';
 
     React.useLayoutEffect(() => {
         const column = layerRef.current?.parentElement;
-        return column ? watchPanelClearance(column, setPanel) : undefined;
+        return column ? watchPanelClearance(column, (height, rowHeight) => {
+            setPanel(height);
+            setRow(rowHeight);
+        }) : undefined;
     }, [layerRef]);
 
     React.useLayoutEffect(() => {
@@ -90,6 +94,7 @@ export const useMascotRoom = (
                 draft,
                 expanded,
                 panel,
+                row,
                 stage: stagePresent ? { scene: sceneWidth(column, frame, rtl), board: stageBoard, list: stageList } : null,
                 draftText: textBoxes(column, title, rtl),
                 composerTop: composer ? composer.getBoundingClientRect().top - column.getBoundingClientRect().top : null,
@@ -114,7 +119,7 @@ export const useMascotRoom = (
             retitled?.disconnect();
             frame?.removeAttribute('data-mascot-stage');
         };
-    }, [layerRef, draft, expanded, chatWidth, direction, panel, stagePresent, stageBoard, stageList]);
+    }, [layerRef, draft, expanded, chatWidth, direction, panel, row, stagePresent, stageBoard, stageList]);
 
     React.useLayoutEffect(() => {
         const column = layerRef.current?.parentElement;
@@ -129,14 +134,14 @@ export const useMascotRoom = (
     const docked = dockedHeight(room, speaking);
     React.useLayoutEffect(() => {
         const column = layerRef.current?.parentElement;
-        if (!column || docked === 0) return;
+        if (!column || (docked === 0 && !room.aside)) return;
         column.dataset.mascotDocked = '';
         const release = holdDockClearance(column, docked);
         return () => {
             column.removeAttribute('data-mascot-docked');
             release();
         };
-    }, [layerRef, docked]);
+    }, [layerRef, docked, room.aside]);
 
     return { room, panel };
 };

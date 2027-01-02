@@ -4,6 +4,7 @@ import type { Application, Response } from '../shared/http-contracts.js';
 import { findExecutableOnPath } from '../tunnels/executable-search.js';
 import type { FsRouteDependencies } from './routes.js';
 import { openWindowsFolder, selectInWindowsExplorer } from './windows-shell-open.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 type RevealDependencies = Pick<FsRouteDependencies, 'fsPromises' | 'path' | 'spawn'> & {
   platform: NodeJS.Platform;
@@ -17,7 +18,7 @@ export function registerRevealRoutes(app: Application, { fsPromises, path, platf
   const launch = (command: string, args: string[]) => new Promise<void>((resolve, reject) => {
     let child: ChildProcess;
     try {
-      child = spawn(command, args, { windowsHide: true, stdio: 'ignore', detached: true });
+      child = spawn(command, args, { env: envWithoutUiPassword(), windowsHide: true, stdio: 'ignore', detached: true });
     } catch (error) {
       reject(new Error('Failed to launch file browser', { cause: error }));
       return;

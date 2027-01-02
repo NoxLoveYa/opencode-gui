@@ -25,6 +25,7 @@ import { detachedChildReadDirectory } from "./session-admission"
 import { cleanupPersistedSessionState } from "./session-deletion-cleanup"
 import { toast } from "@/components/ui"
 import { dropFormDraftsForRequest } from "@/components/chat/formDrafts"
+import { dropEndedPermissionDrafts, savePermissionDraft } from "@/components/chat/permissionDrafts"
 import { applyGlobalSessionStatusEvent } from "./global-session-status"
 import { applyGlobalBlockingRequestEvents } from "./global-blocking-requests"
 import { applyBackgroundShellEvents, directoriesWithRunningShells, refreshBackgroundShells } from "./background-shells"
@@ -184,6 +185,10 @@ export function handleEvent(
 
   if (payload.type === "session.deleted" && expectedRuntimeKey === getRuntimeKey()) {
     const sessionID = syncEventSessionID(payload)
+    for (const [key, checked] of pendingVSCodePermissionEvents) {
+      if (checked.sessionID === sessionID) pendingVSCodePermissionEvents.delete(key)
+    }
+    if (sessionID) dropEndedPermissionDrafts(expectedRuntimeKey, new Set([sessionID]))
     if (sessionID && directory && directory !== "global") {
       cleanupPersistedSessionState({ runtimeKey: expectedRuntimeKey, directory, sessionId: sessionID })
     }
@@ -198,7 +203,9 @@ export function handleEvent(
 
   if (!globalEffectsAlreadyApplied && expectedRuntimeKey === getRuntimeKey()) noteSessionChildEvent(payload)
 
-  if (!globalEffectsAlreadyApplied) {
+  const awaitsAutoAnswer = payload.type === "permission.asked" && isVSCodeRuntime() && !autoAnswerDeclined && Boolean(directory) && directory !== "global"
+
+  if (!globalEffectsAlreadyApplied && !awaitsAutoAnswer) {
     if (batch) {
       batch.globalSessionEvents.push(payload)
       const statusEvents = batch.globalStatusEventsByDirectory.get(directory)
@@ -270,11 +277,13 @@ export function handleEvent(
   }
 
   if (payload.type === "permission.replied" || payload.type === "form.settled") settleRequestElsewhere(payload, store, childStores, batch)
+  if (payload.type === "permission.replied") savePermissionDraft(expectedRuntimeKey, payload.properties.sessionID, payload.properties.requestID, "")
 
   if (!store) {
     if (payload.type === "session.revert.committed") {
       getImperativeSessionMessageLoader()?.invalidateSession({ directory: resolvedDirectory, sessionID: payload.properties.sessionID })
     }
+    if (awaitsAutoAnswer) applyGlobalBlockingRequestEvents(directory, [payload])
     notifyBlockingRequestWithoutStore(payload, directory, childStores, batch)
     if (payload.type === "mcp.status.changed") scheduleMcpStatusRefresh(directory)
     const result = reduceGlobalEvent(payload)
@@ -291,9 +300,9 @@ export function handleEvent(
 
   if (payload.type === "permission.asked") {
     const permission: PermissionRequest = payload.properties
-    if (isVSCodeRuntime() && !autoAnswerDeclined) {
+    if (awaitsAutoAnswer) {
       const eventKey = getVSCodePermissionEventKey(expectedRuntimeKey, resolvedDirectory, permission.sessionID, permission.id)
-      const eventToken = Symbol(eventKey ?? permission.id)
+      const eventToken = { sessionID: permission.sessionID }
       if (eventKey) pendingVSCodePermissionEvents.set(eventKey, eventToken)
       updateRoutingIndexFromEvent(routingIndex, resolvedDirectory, payload)
       const completePermissionCheck = (accepted: boolean) => {
@@ -318,6 +327,7 @@ export function handleEvent(
       )
       return
     }
+    if (autoAnswerDeclined) applyGlobalBlockingRequestEvents(directory, [payload])
     notifyPermissionAsked(permission, resolvedDirectory, childStores, batch)
   }
 

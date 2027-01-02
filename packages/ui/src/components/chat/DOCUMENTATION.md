@@ -39,7 +39,7 @@ OpenCode access.
   cannot supply source offsets.
 - Search steps through matches, not messages: the count adds up the server's
   per-message `matchCount` (one per message from a server without it), and
-  each step centres one match between the top fade and the floating composer
+  each step centres one match between the top margin and the floating composer
   and paints only that one solid. A step also shows its match again when it is
   the match already shown, so a search with one match returns to it after the
   reader scrolled away. Jumps are instant: rows above are measured while the
@@ -229,8 +229,13 @@ OpenCode access.
   and Subagents show that same request, the focused actions answer with their
   own draft. Always requires save patterns because an unsavable rule behaves
   like Allow once.
-- A denial note opens on request and stays with that permission until answered
-  or unmounted. Failed replies leave the draft available for retry. The field
+- A denial note opens on request and stays with that permission until it is
+  settled: `permissionDrafts.ts` keeps it per runtime, session and request, so
+  a card that is rebuilt (the expanded message box moves the request between
+  the activity card and the floating dock) shows it again. A request ends with an
+  accepted reply, a reply event, a listing that no longer holds it, a not-found
+  answer or the deletion of its session, and each drops the note. A failed reply
+  or list read keeps it for retry. The field
   owns its keys: permission shortcuts skip it in capture, Enter leaves the
   request and composer alone, and Escape clears the note before `/btw` can exit.
 - A permission card never shows a bare `*` as a folder: OpenCode asks for `*`

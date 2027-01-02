@@ -7,6 +7,7 @@ import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_pr
 import type { CommandOptions, CommandResult } from './command-contracts.js';
 
 import { SpaceError } from './errors.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -128,7 +129,7 @@ export function runCommand(file: string, args: string[], options: CommandOptions
         shell: false,
         windowsHide: true,
         cwd: options.cwd,
-        env: options.env,
+        env: envWithoutUiPassword(options.env),
         detached: killTree && process.platform !== 'win32',
         stdio: errorFile === null ? ['pipe', 'pipe', 'pipe'] : ['pipe', 'ignore', errorFile.fd],
       });
@@ -460,7 +461,7 @@ export class CommandStream extends Duplex {
 export function openCommandStream(file: string, args: string[], options: CommandStreamOptions = {}) {
   let child;
   try {
-    child = spawn(file, args, { shell: false, windowsHide: true, env: options.env, stdio: ['pipe', 'pipe', 'pipe'] });
+    child = spawn(file, args, { shell: false, windowsHide: true, env: envWithoutUiPassword(options.env), stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (error) {
     throw new SpaceError('command_spawn_failed', `Could not start ${file}: ${errorField(error, 'message')}`, { errno: errorField(error, 'code') ?? null });
   }

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { isString } from '../shared/guards.js';
 import type { ChildProcessByStdio } from 'node:child_process';
 import type { Readable } from 'node:stream';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 interface SshHost {
   hostname: string | null;
@@ -57,7 +58,7 @@ const readHost = (host: string, user: string, configFile: string | undefined) =>
   };
   let child: ChildProcessByStdio<null, Readable, null>;
   try {
-    child = spawn('ssh', ['-G', ...(configFile ? ['-F', configFile] : []), ...(user ? ['-l', user] : []), host], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    child = spawn('ssh', ['-G', ...(configFile ? ['-F', configFile] : []), ...(user ? ['-l', user] : []), host], { env: envWithoutUiPassword(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   } catch {
     finish(null);
     return;

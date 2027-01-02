@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { isString } from './validation.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -19,7 +20,7 @@ export interface GlabProcessOutput {
 type GlabCommandOutput = (string | GlabProcessOutput) & { failed?: GlabFailure | null | undefined };
 
 export interface GlabLookupOptions {
-  execFile?: ((file: string, args: string[], options: { encoding: 'utf8'; timeout: number; windowsHide: true }) => Promise<GlabCommandOutput>) | undefined;
+  execFile?: ((file: string, args: string[], options: { encoding: 'utf8'; timeout: number; windowsHide: true; env: NodeJS.ProcessEnv }) => Promise<GlabCommandOutput>) | undefined;
   timeoutMs?: number | undefined;
 }
 
@@ -43,7 +44,7 @@ function readToken(result: GlabCommandOutput) {
 
 async function runGlab(run: NonNullable<GlabLookupOptions['execFile']>, args: string[], timeoutMs: number): Promise<GlabCommandOutput> {
   try {
-    return await run('glab', args, { encoding: 'utf8', timeout: timeoutMs, windowsHide: true });
+    return await run('glab', args, { encoding: 'utf8', timeout: timeoutMs, windowsHide: true, env: envWithoutUiPassword() });
   } catch (error) {
     if (!hasFailureFields(error)) return { stdout: undefined, stderr: undefined, failed: error === null ? null : undefined };
     if (error.code === 'ENOENT') throw error;

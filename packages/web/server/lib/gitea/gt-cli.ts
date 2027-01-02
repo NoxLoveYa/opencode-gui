@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { isString } from '../shared/guards.js';
 import { normalizeOriginInstance } from '../source-control/origin-instance.js';
+import { envWithoutUiPassword } from '../ui-auth/password-env.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -36,7 +37,7 @@ const outputText = (value: string | Buffer) => (isOutputString(value) ? value : 
 const isGtFailure = (value: unknown): value is GtFailure => value !== null && value !== undefined;
 
 const runGt = (run: RunGt, args: string[], timeoutMs: number) => run('gt', [...args, '--no-input'], {
-  encoding: 'utf8', timeout: timeoutMs, windowsHide: true,
+  encoding: 'utf8', timeout: timeoutMs, windowsHide: true, env: envWithoutUiPassword(),
 });
 
 function failureReason(error: GtFailure | undefined) {

@@ -5,7 +5,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
-import { hasSourceControlErrorCode, hasSourceControlStringCode, isSourceControlInteger } from './input-guards.js';
+import { readProcessInstance } from '../scheduled-tasks/process-instance.js';
+import { hasSourceControlErrorCode, hasSourceControlStringCode, isSourceControlInteger, isSourceControlString } from './input-guards.js';
 import type { BigIntStats } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 
@@ -20,6 +21,7 @@ export interface SourceControlFileLockSyncOptions {
 }
 
 const STALE_LOCK_MS = 5 * 60_000;
+const VERIFY_OWNER_AFTER_MS = 5_000;
 
 const lockError = (lockPath: string, busy: boolean, cause?: ErrorOptions['cause']) => Object.assign(new Error(
   `Source control lock ${path.basename(lockPath)} ${busy ? 'is busy' : 'failed'}. Retry in a moment.`,
@@ -30,14 +32,21 @@ const validateWait = (waitMs: number) => {
   if (!Number.isSafeInteger(waitMs) || waitMs < 0) throw new TypeError('Invalid source control lock wait');
 };
 
-const ownerRecord = () => `${JSON.stringify({ pid: process.pid, host: os.hostname(), at: Date.now(), nonce: randomUUID() })}\n`;
+let ownStart: string | undefined;
+let ownStartRead: Promise<void> | undefined;
+const readOwnStart = () => ownStartRead ??= Promise.resolve()
+  .then(() => readProcessInstance(process.pid))
+  .then((start) => { ownStart = start ?? undefined; })
+  .catch((error) => console.warn('[source-control] This process has no start identity. A lock it leaves behind is judged by its process id alone.', error));
+
+const ownerRecord = () => `${JSON.stringify({ pid: process.pid, start: ownStart, host: os.hostname(), at: Date.now(), nonce: randomUUID() })}\n`;
 
 const processAlive = (pid: number) => {
   try { process.kill(pid, 0); return true; }
   catch (error) { return hasSourceControlErrorCode(error) && error.code === 'EPERM'; }
 };
 
-const isLocalLockOwner = (value: unknown): value is { pid: number; host: string } =>
+const isLocalLockOwner = (value: unknown): value is { pid: number; host: string; start?: unknown } =>
   value !== null && typeof value === 'object' && 'pid' in value && 'host' in value
   && isSourceControlInteger(value.pid) && value.pid > 0 && value.host === os.hostname();
 
@@ -55,6 +64,41 @@ const isAbandoned = (content: string, mtimeMs: number, now = Date.now()) => {
   if (isReleased(owner)) return true;
   if (isLocalLockOwner(owner)) return !processAlive(owner.pid);
   return now - mtimeMs > STALE_LOCK_MS;
+};
+
+const ownerToVerify = (content: string, mtimeMs: number) => {
+  if (Date.now() - mtimeMs <= VERIFY_OWNER_AFTER_MS) return null;
+  let owner: unknown;
+  try {
+    owner = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  return isLocalLockOwner(owner) && isSourceControlString(owner.start) ? { pid: owner.pid, start: owner.start } : null;
+};
+
+const isPidReused = ({ pid, start }: { pid: number; start: string }) => Promise.resolve()
+  .then(() => readProcessInstance(pid))
+  .then((current) => current !== start, () => false);
+
+const reusedRecords = new Set<string>();
+const verifying = new Set<string>();
+
+const verifyInBackground = (content: string, owner: { pid: number; start: string }, confirmedLive?: Set<string>) => {
+  if (verifying.has(content)) return;
+  verifying.add(content);
+  void isPidReused(owner).then((reused) => {
+    if (reused) reusedRecords.add(content);
+    else confirmedLive?.add(content);
+    verifying.delete(content);
+  });
+};
+
+const judgeReclaimable = (content: string, mtimeMs: number, confirmedLive?: Set<string>) => {
+  if (isAbandoned(content, mtimeMs) || reusedRecords.delete(content)) return true;
+  const owner = confirmedLive?.has(content) ? null : ownerToVerify(content, mtimeMs);
+  if (owner) verifyInBackground(content, owner, confirmedLive);
+  return false;
 };
 
 const sleepSync = (milliseconds: number) => {
@@ -77,6 +121,9 @@ const closeLockSync = (fsImpl: typeof fsSync, lockPath: string, handle: number) 
 
 const RELEASE_ATTEMPTS = 6;
 const TRANSIENT_UNLINK_CODES = new Set<unknown>(['EPERM', 'EACCES', 'EBUSY']);
+
+const REFUSED_OPEN_ATTEMPTS = 50;
+const DELETE_PENDING_CODES = process.platform === 'win32' ? TRANSIENT_UNLINK_CODES : new Set<unknown>();
 
 const unlinkReleased = async (fsImpl: typeof fs, lockPath: string, owned: Pick<BigIntStats, 'dev' | 'ino'>) => {
   for (let attempt = 1; ; attempt += 1) {
@@ -131,7 +178,20 @@ const GUARD_STALE_MS = 10_000;
 const guardPath = (lockPath: string) => `${lockPath}.guard`;
 const sameFile = (left: Pick<BigIntStats, 'dev' | 'ino'>, right: Pick<BigIntStats, 'dev' | 'ino'>) => left.dev === right.dev && left.ino === right.ino;
 
-async function withReclaimGuard(fsImpl: typeof fs, lockPath: string, deadline: number, operation: () => Promise<boolean>) {
+const isGuardAbandoned = (content: string, mtimeMs: number) => {
+  const age = Date.now() - mtimeMs;
+  if (age <= GUARD_STALE_MS) return false;
+  if (age > STALE_LOCK_MS) return true;
+  let owner: unknown;
+  try {
+    owner = JSON.parse(content);
+  } catch {
+    return true;
+  }
+  return !isLocalLockOwner(owner) || !processAlive(owner.pid);
+};
+
+async function withReclaimGuard(fsImpl: typeof fs, lockPath: string, deadline: number, operation: (ownsGuard: () => Promise<boolean>) => Promise<boolean>) {
   const guard = guardPath(lockPath);
   let handle;
   while (!handle) {
@@ -140,8 +200,9 @@ async function withReclaimGuard(fsImpl: typeof fs, lockPath: string, deadline: n
     } catch (error) {
       if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') return false;
       try {
-        const stats = await fsImpl.lstat(guard);
-        if (Date.now() - stats.mtimeMs > GUARD_STALE_MS) {
+        const stats = await fsImpl.lstat(guard, { bigint: true });
+        const content = await fsImpl.readFile(guard, 'utf8').catch(() => '');
+        if (isGuardAbandoned(content, Number(stats.mtimeMs)) && sameFile(stats, await fsImpl.lstat(guard, { bigint: true }))) {
           const cleared = await fsImpl.unlink(guard).then(() => true, () => false);
           if (cleared) continue;
         }
@@ -152,15 +213,24 @@ async function withReclaimGuard(fsImpl: typeof fs, lockPath: string, deadline: n
       await delay(2);
     }
   }
+  const owned = handle;
+  const ownsGuard = async () => {
+    try {
+      return sameFile(await owned.stat({ bigint: true }), await fsImpl.lstat(guard, { bigint: true }));
+    } catch {
+      return false;
+    }
+  };
   try {
-    return await operation();
+    await owned.writeFile(ownerRecord(), 'utf8').catch(() => {});
+    return await operation(ownsGuard);
   } finally {
-    await handle.close().catch(() => {});
-    await fsImpl.unlink(guard).catch(() => {});
+    if (await ownsGuard()) await fsImpl.unlink(guard).catch(() => {});
+    await owned.close().catch(() => {});
   }
 }
 
-function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline: number, operation: () => boolean) {
+function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline: number, operation: (ownsGuard: () => boolean) => boolean) {
   const guard = guardPath(lockPath);
   let handle: number | undefined;
   while (handle === undefined) {
@@ -169,8 +239,10 @@ function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline:
     } catch (error) {
       if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') return false;
       try {
-        const stats = fsImpl.lstatSync(guard);
-        if (Date.now() - stats.mtimeMs > GUARD_STALE_MS) {
+        const stats = fsImpl.lstatSync(guard, { bigint: true });
+        let content = '';
+        ignoreFailureSync(() => { content = fsImpl.readFileSync(guard, 'utf8'); });
+        if (isGuardAbandoned(content, Number(stats.mtimeMs)) && sameFile(stats, fsImpl.lstatSync(guard, { bigint: true }))) {
           fsImpl.unlinkSync(guard);
           continue;
         }
@@ -182,24 +254,32 @@ function withReclaimGuardSync(fsImpl: typeof fsSync, lockPath: string, deadline:
     }
   }
   const acquired = handle;
+  const ownsGuard = () => {
+    try {
+      return sameFile(fsImpl.fstatSync(acquired, { bigint: true }), fsImpl.lstatSync(guard, { bigint: true }));
+    } catch {
+      return false;
+    }
+  };
   try {
-    return operation();
+    ignoreFailureSync(() => fsImpl.writeFileSync(acquired, ownerRecord(), 'utf8'));
+    return operation(ownsGuard);
   } finally {
+    if (ownsGuard()) ignoreFailureSync(() => fsImpl.unlinkSync(guard));
     ignoreFailureSync(() => fsImpl.closeSync(acquired));
-    ignoreFailureSync(() => fsImpl.unlinkSync(guard));
   }
 }
 
-async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string) {
+async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string, confirmedLive: Set<string>, ownsGuard: () => Promise<boolean>) {
   let handle;
   try { handle = await fsImpl.open(lockPath, 'r'); } catch { return false; }
   try {
     const stats = await handle.stat({ bigint: true });
     if (!stats.isFile()) return false;
     const content = await handle.readFile('utf8');
-    if (!isAbandoned(content, Number(stats.mtimeMs))) return false;
+    if (!judgeReclaimable(content, Number(stats.mtimeMs), confirmedLive)) return false;
     const current = await fsImpl.lstat(lockPath, { bigint: true });
-    if (!sameFile(current, stats)) return false;
+    if (!sameFile(current, stats) || !await ownsGuard()) return false;
     await fsImpl.unlink(lockPath);
     return true;
   } catch {
@@ -209,16 +289,16 @@ async function reclaimAbandoned(fsImpl: typeof fs, lockPath: string) {
   }
 }
 
-function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string) {
+function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string, ownsGuard: () => boolean) {
   let handle;
   try { handle = fsImpl.openSync(lockPath, 'r'); } catch { return false; }
   try {
     const stats = fsImpl.fstatSync(handle, { bigint: true });
     if (!stats.isFile()) return false;
     const content = fsImpl.readFileSync(handle, 'utf8');
-    if (!isAbandoned(content, Number(stats.mtimeMs))) return false;
+    if (!judgeReclaimable(content, Number(stats.mtimeMs))) return false;
     const current = fsImpl.lstatSync(lockPath, { bigint: true });
-    if (!sameFile(current, stats)) return false;
+    if (!sameFile(current, stats) || !ownsGuard()) return false;
     fsImpl.unlinkSync(lockPath);
     return true;
   } catch {
@@ -231,17 +311,23 @@ function reclaimAbandonedSync(fsImpl: typeof fsSync, lockPath: string) {
 export async function withSourceControlFileLock<Result>(lockPath: string, operation: () => Result | Promise<Result>, { fsImpl = fs, waitMs = 2_000 }: SourceControlFileLockOptions = {}) {
   validateWait(waitMs);
   const deadline = performance.now() + waitMs;
+  const confirmedLive = new Set<string>();
   let handle: FileHandle | undefined;
   let reclaimed = false;
+  let refusedOpens = 0;
   try {
     await fsImpl.mkdir(path.dirname(lockPath), { recursive: true });
     while (!handle) {
       try {
         handle = await fsImpl.open(lockPath, 'wx', 0o600);
       } catch (error) {
+        if (hasSourceControlErrorCode(error) && DELETE_PENDING_CODES.has(error.code) && ++refusedOpens < REFUSED_OPEN_ATTEMPTS && performance.now() < deadline) {
+          await delay(5);
+          continue;
+        }
         if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') throw lockError(lockPath, false, error);
         if (!reclaimed) {
-          reclaimed = await withReclaimGuard(fsImpl, lockPath, deadline, () => reclaimAbandoned(fsImpl, lockPath));
+          reclaimed = await withReclaimGuard(fsImpl, lockPath, deadline, (ownsGuard) => reclaimAbandoned(fsImpl, lockPath, confirmedLive, ownsGuard));
           if (reclaimed) continue;
         }
         const remaining = deadline - performance.now();
@@ -254,33 +340,43 @@ export async function withSourceControlFileLock<Result>(lockPath: string, operat
     throw lockError(lockPath, false, error);
   }
 
+  const owned = handle;
+  let held = true;
   try {
     try {
-      await handle.writeFile(ownerRecord(), 'utf8');
+      await owned.writeFile(ownerRecord(), 'utf8');
     } catch (error) {
       throw lockError(lockPath, false, error);
     }
+    if (!ownStart) void readOwnStart().then(async () => { if (held && ownStart) await owned.write(ownerRecord(), 0, 'utf8'); }).catch(() => {});
     return await operation();
   } finally {
-    await releaseLock(fsImpl, lockPath, handle);
+    held = false;
+    await releaseLock(fsImpl, lockPath, owned);
   }
 }
 
 
 export function withSourceControlFileLockSync<Result>(lockPath: string, operation: () => Result, { fsImpl = fsSync, waitMs = 2_000 }: SourceControlFileLockSyncOptions = {}) {
   validateWait(waitMs);
+  void readOwnStart();
   const deadline = performance.now() + waitMs;
   let handle;
   let reclaimed = false;
+  let refusedOpens = 0;
   try {
     fsImpl.mkdirSync(path.dirname(lockPath), { recursive: true });
     while (handle === undefined) {
       try {
         handle = fsImpl.openSync(lockPath, 'wx', 0o600);
       } catch (error) {
+        if (hasSourceControlErrorCode(error) && DELETE_PENDING_CODES.has(error.code) && ++refusedOpens < REFUSED_OPEN_ATTEMPTS && performance.now() < deadline) {
+          sleepSync(5);
+          continue;
+        }
         if (!hasSourceControlErrorCode(error) || error.code !== 'EEXIST') throw lockError(lockPath, false, error);
         if (!reclaimed) {
-          reclaimed = withReclaimGuardSync(fsImpl, lockPath, deadline, () => reclaimAbandonedSync(fsImpl, lockPath));
+          reclaimed = withReclaimGuardSync(fsImpl, lockPath, deadline, (ownsGuard) => reclaimAbandonedSync(fsImpl, lockPath, ownsGuard));
           if (reclaimed) continue;
         }
         const remaining = deadline - performance.now();
