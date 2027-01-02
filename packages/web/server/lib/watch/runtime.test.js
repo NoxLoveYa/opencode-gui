@@ -357,7 +357,7 @@ describe('a lead that started no watch', () => {
   });
 
   const dispatch = execute => routeAssignments({ watchRuntime: runtime }, {
-    assertAllowed: async () => ({ openchamber: { lead: { at: 1 } } }),
+    assertAllowed: async () => ({ metadata: { openchamber: { lead: { at: 1 } } } }),
   }, execute);
   const send = (execute, sessionId, wakeOnDone) => dispatch(execute)('session.send', { sessionId, prompt: 'Build', wakeOnDone }, '/repo', { contextSessionId: owner });
 
