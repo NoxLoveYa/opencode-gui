@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertRuntimeNodeEnv } from './opencode-bundle-env.mjs';
 import { applyLeadPolicy, chatCardsPlugin, leadPolicyPlugin, singleCorePlugin } from './opencode-session-plugins.mjs';
 import { pacoteGitFallbackPlugin } from './pacote-git-fallback-plugin.mjs';
+import { quietSubagentReportPlugin } from './quiet-subagent-report-plugin.mjs';
 import { retryKindPlugin } from './retry-kind-plugin.mjs';
 import { assertWildcardMatchersRewritten, wildcardMatchPlugin } from './wildcard-match-plugin.mjs';
 
@@ -558,6 +559,7 @@ export const bundleOpenCodeServer = async ({
   const chatCards = new Set();
   const leadPolicy = new Set();
   const retryKinds = new Set();
+  const quietSubagentReports = new Set();
   const mcpPoolCwds = new Set();
   const generateLocations = new Set();
   const preserveRevertFiles = new Set();
@@ -589,6 +591,7 @@ export const bundleOpenCodeServer = async ({
       headWatchPlugin(headWatches),
       worktreeReleasePlugin(worktreeReleases),
       retryKindPlugin(retryKinds),
+      quietSubagentReportPlugin(quietSubagentReports),
       mcpPoolCwdPlugin(mcpPoolCwds),
       generateLocationPlugin(generateLocations),
       pluginOptionsPlugin(rewrittenPluginOptions, path.join(webRoot, 'opencode-server', 'plugin-secrets.mjs')),
@@ -611,6 +614,7 @@ export const bundleOpenCodeServer = async ({
   await assertRuntimeNodeEnv(result.outputs);
   if (headWatches.size === 0) throw new Error('Failed to rewrite the HEAD watch');
   if (retryKinds.size !== 2) throw new Error('Failed to pass the request kind and session model to the OpenCode retry hook');
+  if (quietSubagentReports.size !== 1) throw new Error('Failed to hold interim subagent notes');
   if (!chatCards.size) throw new Error('Failed to bundle Code Mode chat cards');
   for (const part of ['catalog', 'permission', 'internal', 'handlers', 'projector']) {
     if (!leadPolicy.has(part)) throw new Error(`Failed to apply OpenCode lead policy: ${part}`);
