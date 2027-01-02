@@ -96,8 +96,9 @@ definitions make no progress.
 Three rejected reports without progress escalate recorded verdicts. Six
 consecutive turns for the same unresolved decision pause the coordinator
 with its last words and the reason for resuming it, without producing a result.
-Event turns and messages sent by the coordinator reset the counter. A message
-delivered during a turn has been read and does not prevent a conclusion.
+Event turns and messages sent by the coordinator reset the counter, except
+messages between squads that follow an answer or passed the wake limit. A
+message delivered during a turn has been read and does not prevent a conclusion.
 Planning a new task, starting a member attempt, finishing, cancelling or
 accepting member work, or answering a question resets the empty pass count.
 The count persists across restarts. A lead answer resumes the coordinator.
@@ -595,7 +596,15 @@ individual running or queued tasks with `squad.message {squadId,to:{task:"key"},
 The prompt supplies the public squad ID. With a peer's ID or exact title
 and no `to`, the message goes to that squad's coordinator. Both squads
 list the exchange in `squad.status`. After ten minutes without a reply,
-`lead.board` shows up to three such messages. If a
+`lead.board` shows up to three such messages.
+
+A message that answers a delivered request asks for no acknowledgement. Since a
+model can thank anyway, the exchange between two squads is also capped: once six
+messages have passed with neither squad planning, starting, finishing or
+answering work, a further one is saved without waking the recipient, who reads it
+with its next turn, and the sender is told so. Work on either side starts the
+count again. From the first answer on, neither sending nor receiving one of these
+messages resets the empty pass count. If a
 coordinator ends the turn that received a request without replying, its
 last words go to the asking coordinator with the first 300 characters of
 the request. The receiver waits for its own background jobs and subagents
@@ -603,7 +612,8 @@ to finish before handing over text. For both members and coordinators only
 assistant text after the last incoming message counts. Without such text
 the request stays open on the board. The hub marks both copies answered and queues the notice in
 one transaction. A pending request stays pending. The notice is an answer
-and cannot trigger another automatic reply. Once delivered, it lets the
+and cannot trigger another automatic reply. The notice for a request sent after
+an answer wakes nobody, since that request may only be thanks. Once delivered, it lets the
 asker repeat even the same request in the same turn. Earlier unaddressed
 instructions remain visible only to the coordinator. Manual squads still
 apply unaddressed instructions to current and future attempts. A sender cannot wake

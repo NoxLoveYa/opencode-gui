@@ -79,8 +79,20 @@ export async function themePackageError(response: Response): Promise<ThemeImport
   return new ThemeImportError(body.data.error, body.data.name ?? null);
 }
 
-export async function downloadThemePackage(themeId: string): Promise<File> {
+async function requestThemePackage(themeId: string): Promise<Response> {
   const response = await runtimeFetch(`/api/config/themes/${encodeURIComponent(themeId)}/package`, { credentials: credentials() });
   if (!response.ok) throw new Error('export');
-  return new File([await response.blob()], `${themeId}${THEME_PACKAGE_EXTENSION}`, { type: 'application/zip' });
+  return response;
+}
+
+const packageFile = async (themeId: string, response: Response) =>
+  new File([await response.blob()], `${themeId}${THEME_PACKAGE_EXTENSION}`, { type: 'application/zip' });
+
+export async function downloadThemePackage(themeId: string): Promise<File> {
+  return packageFile(themeId, await requestThemePackage(themeId));
+}
+
+export async function downloadStrippedThemePackage(themeId: string): Promise<File | null> {
+  const response = await requestThemePackage(themeId);
+  return response.headers.get('x-openchamber-theme-metadata') === 'stripped' ? packageFile(themeId, response) : null;
 }

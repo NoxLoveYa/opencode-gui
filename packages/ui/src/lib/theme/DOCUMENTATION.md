@@ -50,6 +50,8 @@ in the URL fragment. The gallery does not sign the author in or verify the nickn
 
 **Publish to gallery** hands the exported `.octheme` bytes to openchamber.dev (`galleryHandoff.ts`, `useThemeGalleryPublisher.tsx`). After the user agrees, the renderer encrypts them with a fresh AES-256-GCM key and posts only the ciphertext, tag appended, without credentials. The website keeps it for 15 minutes. The key and IV travel in the fragment of the gallery link, which browsers never send to a server, so that link must stay out of logs, storage and error text. Web Crypto needs a secure page: plain HTTP on a network address gets an explanation.
 
+Only a package the server marks as stripped is published: the export route sets `X-OpenChamber-Theme-Metadata: stripped`, which CORS exposes. A server from before the export removed photo metadata sends no such header, so the transfer is refused before anything is encrypted or sent. Export to a file still works there.
+
 The transfer reads the enterprise policy again right before it starts and refuses when the mode is on or the policy cannot be read. A server switch before the upload cancels it. Desktop opens the browser right after the upload. Elsewhere the dialog asks for one more click, since a browser silently blocks a window opened long after the click that asked for it.
 
 ### Why theme fonts are files and not `@font-face`

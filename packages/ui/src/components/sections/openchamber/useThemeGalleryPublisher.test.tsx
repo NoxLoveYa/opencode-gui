@@ -20,7 +20,7 @@ test('uploads only after consent, then opens the gallery from a click', async ()
         uploads.push(url);
         return Response.json({ id: '3f2b8a52-6f0e-4c1b-9d57-0a4c2f7e9b11' }, { status: uploadStatus });
       }
-      if (url.endsWith('/package')) return new Response(new Uint8Array([1, 2, 3]));
+      if (url.endsWith('/package')) return new Response(new Uint8Array([1, 2, 3]), { headers: { 'x-openchamber-theme-metadata': 'stripped' } });
       return Response.json({}, { status: 404 });
     },
   };

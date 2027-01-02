@@ -57,6 +57,7 @@ function recordProgress(pool: Pool) {
   delete request.passPending;
   delete request.instruction;
   request.emptyPasses = 0;
+  pool.exchangeFrom = pool.messages.length;
 }
 
 export function enqueue(pool: Pool, tasks: Task[], source?: string) {

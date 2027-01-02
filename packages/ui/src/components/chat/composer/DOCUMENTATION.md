@@ -2202,7 +2202,8 @@ command can leave the queue untouched and delivery can take only part of it.
   means the reading failed, is unavailable or is older than 30 seconds on
   the hub. A new list invalidates a missing or offline Auto destination.
   Auto confirms the displayed destination on click and names the machine
-  actually chosen in the row and toast. Send checks that machine again and
+  actually chosen in the row and toast. A host without the confirmation route
+  is asked for its choice again instead. Send checks that machine again and
   never switches to another. A draft does not count as a pending start.
   No usable remote or a known policy prohibition disables these reads.
   A policy refusal pauses both reads until the policy changes or the draft

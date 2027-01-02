@@ -249,6 +249,7 @@ describe('client CORS headers', () => {
     expect(exposed).toContain('content-length');
     expect(exposed).toContain('content-encoding');
     expect(exposed).toContain('x-openchamber-file-type');
+    expect(exposed).toContain('x-openchamber-theme-metadata');
   });
 
   test('reflects any valid field-name token, with space or tab around commas', () => {

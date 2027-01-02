@@ -208,3 +208,66 @@ it('replaces keyed team facts, adds them to member and coordinator prompts and s
   expect(prompts.at(-1).text).not.toContain('Other squads of this team:');
   expect(prompts.at(-1).text).toContain('new-path');
 }, 2, true));
+
+const planned = async (run, coordinator, key) => {
+  await plan(run, coordinator, key);
+  await run.idle(coordinator);
+};
+
+it('stops waking two coordinators that keep thanking each other, and wakes them again once work is done', () => runSquad(null, async run => {
+  const { prompts, act, idle, tick, squadId } = run;
+  const other = await second(run);
+  await planned(run, prompts[1], 'compile');
+  await planned(run, prompts[0], 'test');
+  await act('squad.message', { text: 'Ask Build for the binary path' });
+  await tick();
+  const coordinators = [{ id: prompts[0].id, to: other }, { id: prompts[1].id, to: squadId }];
+  const turn = side => prompts.filter(p => p.id === coordinators[side].id);
+  const say = async (side, text) => {
+    const worker = turn(side).at(-1);
+    const receipt = await send(run, worker, coordinators[side].to, text);
+    await act('report.send', { state: 'waiting', summary: 'Working' }, worker);
+    await idle(worker);
+    return receipt;
+  };
+  await say(0, 'Need the binary path');
+  expect(turn(1).at(-1).text).toContain(`Reply with squad.message {squadId:"${squadId}", text}.`);
+  await say(1, 'It is in out/bin');
+  expect(turn(0).at(-1).text).toContain('This answers your message. Do not reply to thank or acknowledge');
+  for (const [side, text] of [[0, 'Thanks'], [1, 'Welcome'], [0, 'Great'], [1, 'Sure']]) await say(side, text);
+  const woken = [turn(0).length, turn(1).length];
+  expect(await say(0, 'And the checksum?')).toContain('is not woken for it');
+  expect([turn(0).length, turn(1).length]).toEqual(woken);
+
+  const member = prompts.find(p => p.text.includes('Task compile:'));
+  await run.report(member, 'Compiled');
+  await idle(member);
+  const next = turn(1).at(-1);
+  expect(turn(1)).toHaveLength(woken[1] + 1);
+  expect(next.text).toContain('And the checksum?');
+  expect(await send(run, next, squadId, 'It is beside the binary')).toMatchObject({ text: 'It is beside the binary' });
+  await tick();
+  expect(turn(0).at(-1).text).toContain('It is beside the binary');
+  expect(turn(0)).toHaveLength(woken[0] + 1);
+}, 2, true));
+
+it('does not let acknowledgements between squads reset the empty pass limit', () => runSquad(null, async run => {
+  const { prompts, tick, saved } = run;
+  const other = await second(run);
+  prompts[1].session.state.active = true;
+  await planned(run, prompts[0], 'build');
+  await tick();
+  prompts[2].session.endTurn('Built it');
+  await tick();
+  for (let i = 0; i <= 6; i++) {
+    const manager = prompts.filter(p => p.id === prompts[0].id).at(-1);
+    await send(run, i ? prompts[1] : manager, i ? run.squadId : other, i ? `Welcome ${i}` : 'Where?');
+    await tick();
+    await send(run, i ? manager : prompts[1], i ? other : run.squadId, i ? `Thanks ${i}` : 'Here');
+    await tick();
+    manager.session.endTurn('Nothing');
+    await vi.advanceTimersByTimeAsync(45000);
+    expect(saved().requests[0].emptyPasses).toBe(i);
+  }
+  expect(saved().tasks[0].question).toContain('build ended its turn without a report');
+}, 2, true));

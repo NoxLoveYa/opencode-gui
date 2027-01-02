@@ -25,6 +25,7 @@ import { detachedChildReadDirectory } from "./session-admission"
 import { cleanupPersistedSessionState } from "./session-deletion-cleanup"
 import { toast } from "@/components/ui"
 import { dropFormDraftsForRequest } from "@/components/chat/formDrafts"
+import { savePermissionDraft } from "@/components/chat/permissionDrafts"
 import { applyGlobalSessionStatusEvent } from "./global-session-status"
 import { applyGlobalBlockingRequestEvents } from "./global-blocking-requests"
 import { applyBackgroundShellEvents, directoriesWithRunningShells, refreshBackgroundShells } from "./background-shells"
@@ -275,6 +276,7 @@ export function handleEvent(
   }
 
   if (payload.type === "permission.replied" || payload.type === "form.settled") settleRequestElsewhere(payload, store, childStores, batch)
+  if (payload.type === "permission.replied") savePermissionDraft(expectedRuntimeKey, payload.properties.sessionID, payload.properties.requestID, "")
 
   if (!store) {
     if (payload.type === "session.revert.committed") {

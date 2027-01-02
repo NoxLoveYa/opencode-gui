@@ -3,7 +3,9 @@ import { REPORT_TOOL, WORKFLOW_ANSWER_TOOL } from '../openchamber-control/action
 import { taskDefinition, workerReport } from '../pools/contracts.js';
 import { workerActions } from '../pools/worker-policy.js';
 import { MODEL_REQUEST_HOOKS } from '../opencode/model-request-hooks.js';
+import { INTERIM_NOTE_HOOK } from './interim-note.js';
 export { SUBAGENT_CONTEXT_HOOK } from '../dispatch-results/subagent-context.js';
+export { INTERIM_NOTE_ENTRY } from './interim-note.js';
 import {
   REPORT_MAX_MINUTES,
   REPORT_STATES,
@@ -104,7 +106,7 @@ export const REPORT_SUBAGENT_HOOK = `
       const session = await ctx.session.get({ sessionID: draft.sessionID }).catch(() => null)
       if (session?.parentID ?? session?.data?.parentID) delete draft.tools[${JSON.stringify(REPORT_TOOL)}]${SQUAD_REPORT_HOOK}
     }
-    for (const name of ${JSON.stringify(MODEL_REQUEST_HOOKS)}) await ctx.session.hook(name, removeReportFromSubagents)`;
+    for (const name of ${JSON.stringify(MODEL_REQUEST_HOOKS)}) await ctx.session.hook(name, removeReportFromSubagents)${INTERIM_NOTE_HOOK}`;
 
 export const managedPermissionRules = ({ includeControl = false, includeWorkflow = false }: { includeControl?: boolean | undefined; includeWorkflow?: boolean | undefined } = {}) => [
   ...(includeWorkflow ? [WORKFLOW_ANSWER_TOOL] : []),

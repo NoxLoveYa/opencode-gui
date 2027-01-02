@@ -104,6 +104,7 @@ export const registerThemeRoutes = (app: Application, themes: ThemeRoutesRuntime
       res.setHeader('Content-Disposition', `attachment; filename="${pack.fileName}"`);
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-OpenChamber-Theme-Metadata', 'stripped');
       res.send(pack.bytes);
     } catch {
       res.status(500).json({ error: 'read' });

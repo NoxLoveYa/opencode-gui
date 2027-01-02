@@ -198,6 +198,7 @@ export const messageInput = z.strictObject({
 export const poolMessage = messageInput.extend({
   fallbackFor: z.number().int().positive().optional(),
   peer: z.object({ squadId: key, title: text, incoming: z.boolean(), answered: z.boolean().optional(), seen: z.boolean().optional(),
+    reply: z.boolean().optional(), late: z.boolean().optional(), quiet: z.boolean().optional(),
     deliveredAttempt: z.number().int().positive().optional(),
     sourceId: z.number().int().positive().optional(), leadReceipt: text.optional() }).optional(),
   id: z.number().int().positive(), at: z.number(), from: key, recipients: z.array(key),
@@ -219,7 +220,7 @@ export const poolSchema = config.extend({
   batches: z.array(z.object({ batch: z.number(), outcome: text, authority: text.optional(), result: unitResult.optional() })).optional(),
   result: unitResult.optional(), changedInstructions: z.boolean().optional(),
   roster: z.string().optional(), questionAttempt: z.number().optional(),
-  peerQuestion: z.boolean().optional(), messageRevision: z.number().optional(),
+  peerQuestion: z.boolean().optional(), messageRevision: z.number().optional(), exchangeFrom: z.number().int().nonnegative().optional(),
   inheritedRoles: z.array(key).optional(),
   version: z.literal(1), poolId: key, owner: z.string().min(1), directory: z.string().min(1), pid: z.number().int().optional(),
   goal: text, state: poolState,
