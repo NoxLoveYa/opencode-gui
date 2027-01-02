@@ -127,6 +127,21 @@ describe('two servers on one data folder', () => {
     expect(first.relayFake.shares.get(resent.shareId).closed).toBe(true);
   });
 
+  it('keeps the link when a server loaded before it was made gets the same call', async () => {
+    const first = await createHarness();
+    const second = await createHarness({ dataDir: first.directory, relayFake: first.relayFake });
+    await first.store.load();
+    await second.store.load();
+    await first.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() });
+    await first.runtime.uploadDocument('s', callId, { html: '<p>page</p>' });
+    const published = await recipients(first);
+
+    const replayed = await second.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() });
+
+    expect(replayed.recipients.map((recipient) => recipient.status)).toEqual(['link-ready', 'link-ready']);
+    expect(await recipients(first)).toEqual(published);
+  });
+
   it('never prunes a group the other server brought back to life', async () => {
     const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openchamber-share-pages-'));
     directories.push(dataDir);

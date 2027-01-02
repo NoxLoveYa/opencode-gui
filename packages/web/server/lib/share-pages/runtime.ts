@@ -223,6 +223,10 @@ export const createSharePagesRuntime = ({
       throw new OpenChamberControlError('This connection cannot share pages; show the page without share', 400);
     }
     const id = shareGroupId(crypto, sessionId, callId);
+    return withLock(id, () => createMissingGroup(id, { sessionId, callId, title, share }));
+  };
+
+  const createMissingGroup = async (id: string, { sessionId, callId, title, share }: CreateShareGroupInput & { sessionId: string; callId: string }) => {
     const existing = await store.get(id);
     if (existing) return shareToolSnapshot(existing);
     const emails = share.recipients.flatMap(({ email }) => email ? [email] : []);
