@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -127,6 +127,33 @@ it('keeps the old version with its rows, including those still in the WAL, and n
   expect(snapshots()).toEqual(['openchamber.v9-backup-2.sqlite', 'openchamber.v9-backup.sqlite']);
   expect(contents('openchamber.v9-backup.sqlite')).toEqual(before);
   expect(contents('openchamber.v9-backup-2.sqlite').decisions).toMatchObject([{ id: 'after-downgrade' }]);
+});
+
+it('compares a large snapshot to its last page', () => {
+  versionNine();
+  const fill = (last) => {
+    const body = new Uint8Array(3_000_000);
+    body[body.length - 1] = last;
+    const db = loadSqliteOpener()(join(directory, 'openchamber.sqlite'));
+    db.exec('CREATE TABLE IF NOT EXISTS filler(id PRIMARY KEY, body BLOB)');
+    db.run('INSERT OR REPLACE INTO filler VALUES(1,?)', [body]);
+    db.close();
+  };
+  fill(0);
+  openOrchestrator(directory).close();
+  copyFileSync(join(directory, 'openchamber.v9-backup.sqlite'), join(directory, 'openchamber.sqlite'));
+  fill(1);
+  openOrchestrator(directory).close();
+  expect(snapshots()).toEqual(['openchamber.v9-backup-2.sqlite', 'openchamber.v9-backup.sqlite']);
+});
+
+it('upgrades beside a snapshot too large to read whole', () => {
+  versionNine();
+  const large = join(directory, 'openchamber.v9-backup.sqlite');
+  writeFileSync(large, '');
+  truncateSync(large, 2 ** 31 + 1);
+  openOrchestrator(directory).close();
+  expect(snapshots()).toEqual(['openchamber.v9-backup-2.sqlite', 'openchamber.v9-backup.sqlite']);
 });
 
 it('does not upgrade when the snapshot cannot be written', () => {

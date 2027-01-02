@@ -1,9 +1,41 @@
-import { chmodSync, closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, closeSync, fsyncSync, openSync, readSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SqliteOpener } from '../message-search/sqlite.js';
 import { OpenChamberControlError } from '../openchamber-control/error.js';
 
 const HEADER_BYTES = 100;
+const CHUNK_BYTES = 1024 * 1024;
+
+const readAt = (handle: number, buffer: Buffer, length: number, position: number) => {
+  for (let filled = 0; filled < length;) {
+    const count = readSync(handle, buffer, filled, length - filled, position + filled);
+    if (!count) throw new Error('A snapshot changed while it was compared');
+    filled += count;
+  }
+  return buffer.subarray(0, length);
+};
+
+const samePages = (left: string, right: string) => {
+  const { size } = statSync(left);
+  if (statSync(right).size !== size) return false;
+  const first = openSync(left, 'r');
+  try {
+    const second = openSync(right, 'r');
+    try {
+      const one = Buffer.alloc(CHUNK_BYTES);
+      const other = Buffer.alloc(CHUNK_BYTES);
+      for (let at = HEADER_BYTES; at < size; at += CHUNK_BYTES) {
+        const length = Math.min(CHUNK_BYTES, size - at);
+        if (!readAt(first, one, length, at).equals(readAt(second, other, length, at))) return false;
+      }
+      return true;
+    } finally {
+      closeSync(second);
+    }
+  } finally {
+    closeSync(first);
+  }
+};
 
 const flush = (path: string, flags: string) => {
   const handle = openSync(path, flags);
@@ -32,10 +64,9 @@ export function keepSnapshot({ directory, path, version, open }: {
       reader.close();
     }
     flush(temporary, 'r+');
-    const pages = (file: string) => readFileSync(file).subarray(HEADER_BYTES);
     let copy = 1;
     for (; statSync(named(copy), { throwIfNoEntry: false }); copy += 1) {
-      if (pages(named(copy)).equals(pages(temporary))) {
+      if (samePages(named(copy), temporary)) {
         rmSync(temporary);
         return;
       }
