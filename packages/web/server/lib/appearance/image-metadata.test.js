@@ -63,6 +63,28 @@ describe('stripImageMetadata', () => {
     });
   }
 
+  it('removes hidden data from inside the frames of an animated picture', () => {
+    const frameHeader = Buffer.alloc(16);
+    const pixels = webpChunk('VP8L', latin('pixels!'));
+    const alpha = webpChunk('ALPH', latin('alpha'));
+    const bytes = webp(
+      webpChunk('VP8X', Buffer.concat([Buffer.from([0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0]), latin(secret)])),
+      webpChunk('ANIM', Buffer.concat([Buffer.alloc(6), latin(secret)])),
+      webpChunk('ANMF', Buffer.concat([frameHeader, alpha, pixels, webpChunk('XMP ', latin(secret)), webpChunk('JUNK', latin(secret))])),
+      webpChunk('ANMF', Buffer.concat([frameHeader, pixels, webpChunk('VP8L', latin(secret))])),
+    );
+    const clean = Buffer.from(stripImageMetadata(bytes));
+    expect(clean.includes('GPS')).toBe(false);
+    expect(clean.includes(webpChunk('ANMF', Buffer.concat([frameHeader, alpha, pixels])))).toBe(true);
+    expect(clean.includes(webpChunk('ANMF', Buffer.concat([frameHeader, pixels])))).toBe(true);
+    expect(stripImageMetadata(clean)).toBe(clean);
+  });
+
+  it('removes reserved JPEG segments that follow a scan', () => {
+    const bytes = Buffer.concat([SOI, SCANS, segment(0xf0, latin(secret)), segment(0xd8, latin(secret)), END]);
+    expect(Buffer.from(stripImageMetadata(bytes))).toEqual(Buffer.concat([SOI, SCANS, END]));
+  });
+
   it('refuses a picture split into an absurd number of chunks', () => {
     const empty = pngChunk('IDAT', Buffer.alloc(0));
     const bytes = Buffer.concat([latin('\x89PNG\r\n\x1a\n'), pngChunk('IHDR', Buffer.alloc(13)), ...Array(70000).fill(empty), pngChunk('IEND', Buffer.alloc(0))]);

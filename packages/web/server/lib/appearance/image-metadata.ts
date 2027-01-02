@@ -1,5 +1,7 @@
 const PNG_CHUNKS = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'cICP', 'mDCV', 'cLLI', 'bKGD', 'pHYs', 'acTL', 'fcTL', 'fdAT']);
 const WEBP_CHUNKS = new Set(['VP8X', 'ICCP', 'ANIM', 'ANMF', 'ALPH', 'VP8 ', 'VP8L']);
+const WEBP_FIXED_SIZES = new Map([['VP8X', 10], ['ANIM', 6]]);
+const WEBP_FRAME_HEADER = 16;
 const EXIF_HEADER = 'Exif\0\0';
 const MAX_PARTS = 65536;
 
@@ -92,7 +94,7 @@ function stripJpeg(bytes: Uint8Array): Uint8Array[] {
       if (text(bytes, data, 12) === 'ICC_PROFILE\0') keep(kept, bytes.subarray(at, end));
     } else if (marker === 0xee) {
       if (length === 14 && text(bytes, data, 5) === 'Adobe') keep(kept, bytes.subarray(at, end));
-    } else if (marker !== 0xfe && (marker < 0xe0 || marker > 0xef)) {
+    } else if (marker >= 0xc0 && marker <= 0xdf && marker !== 0xc8 && (marker < 0xd0 || marker > 0xd8)) {
       keep(kept, bytes.subarray(at, end));
     }
     at = end;
@@ -147,6 +149,39 @@ function webpChunk(type: string, data: Uint8Array): Uint8Array {
   return chunk;
 }
 
+function readWebpChunks(bytes: Uint8Array, from: number, limit: number, visit: (type: string, chunk: Uint8Array, data: Uint8Array) => void): void {
+  const view = viewOf(bytes);
+  for (let at = from; at < limit;) {
+    if (at + 8 > limit) throw new Error('Unreadable WebP');
+    const size = view.getUint32(at + 4, true);
+    const start = at + 8;
+    const end = start + size + (size & 1);
+    if (start + size > limit) throw new Error('Unreadable WebP');
+    const type = text(bytes, at, 4);
+    const data = bytes.subarray(start, start + size);
+    const padded = end <= limit && (!(size & 1) || bytes[end - 1] === 0);
+    visit(type, padded ? bytes.subarray(at, end) : webpChunk(type, data), data);
+    at = end;
+  }
+}
+
+function stripWebpFrame(frame: Uint8Array): Uint8Array {
+  if (frame.length < WEBP_FRAME_HEADER) throw new Error('Unreadable WebP');
+  const parts = [frame.subarray(0, WEBP_FRAME_HEADER)];
+  let alpha = false;
+  let picture = false;
+  readWebpChunks(frame, WEBP_FRAME_HEADER, frame.length, (type, chunk) => {
+    if (type === 'ALPH' && !alpha) {
+      alpha = true;
+      parts.push(chunk);
+    } else if ((type === 'VP8 ' || type === 'VP8L') && !picture) {
+      picture = true;
+      parts.push(chunk);
+    }
+  });
+  return webpChunk('ANMF', concat(parts));
+}
+
 function stripWebp(bytes: Uint8Array): Uint8Array[] {
   const view = viewOf(bytes);
   const limit = 8 + view.getUint32(4, true);
@@ -154,22 +189,17 @@ function stripWebp(bytes: Uint8Array): Uint8Array[] {
   const kept: Uint8Array[] = [];
   let orientation = 0;
   let extended = false;
-  for (let at = 12; at < limit;) {
-    if (at + 8 > limit) throw new Error('Unreadable WebP');
-    const size = view.getUint32(at + 4, true);
-    const data = at + 8;
-    const end = data + size + (size & 1);
-    if (data + size > limit) throw new Error('Unreadable WebP');
-    const type = text(bytes, at, 4);
+  readWebpChunks(bytes, 12, limit, (type, chunk, data) => {
     if (type === 'EXIF' && !orientation) {
-      const start = text(bytes, data, 6) === EXIF_HEADER ? data + 6 : data;
-      orientation = orientationOf(bytes.subarray(start, data + size));
+      const start = text(data, 0, 6) === EXIF_HEADER ? 6 : 0;
+      orientation = orientationOf(data.subarray(start));
     } else if (WEBP_CHUNKS.has(type)) {
       if (type === 'VP8X') extended = true;
-      keep(kept, end > limit ? webpChunk(type, bytes.subarray(data, data + size)) : bytes.subarray(at, end));
+      const size = WEBP_FIXED_SIZES.get(type);
+      if (type === 'ANMF') keep(kept, stripWebpFrame(data));
+      else keep(kept, size !== undefined && data.length > size ? webpChunk(type, data.subarray(0, size)) : chunk);
     }
-    at = end;
-  }
+  });
   if (!extended) orientation = 0;
   const chunks = kept.map((chunk) => {
     if (text(chunk, 0, 4) !== 'VP8X' || chunk.length < 9) return chunk;
