@@ -6,7 +6,7 @@ import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useActivityPillLayout } from '@/hooks/useActivityPillLayout';
 import { useReportActivityCard } from '@/hooks/useActivityRow';
 import { ComposerPromptReadOnlyContext } from '@/lib/dictation/composerRecording';
-import { useActivityCardDismiss, useActivitySectionInView } from '@/hooks/useActivityCard';
+import { useActivityCardClearance, useActivityCardDismiss, useActivitySectionInView } from '@/hooks/useActivityCard';
 import { useShownSession } from '../../column/useShownSession';
 import { useMobileAutocompleteMaxHeight } from '../../useMobileAutocompleteMaxHeight';
 import { useStableHandler } from '../input/useStableHandler';
@@ -148,6 +148,7 @@ function ActivityPanel({ items, segments, early }: { items: Entry[]; segments: E
         else reveal(first.kind);
     });
     const hasCard = !switching && !quickOnly;
+    useActivityCardClearance(anchor, hasCard && open);
     useReportActivityCard({ id, present: hasCard, open, toggle: toggleCard });
     const quick = segments.find(item => item.quick);
     const activeSegment = open && current && expanded.includes(current) ? current : null;

@@ -15,6 +15,11 @@ const sessionActions = await import('@/sync/session-actions');
 const { ChatColumnSessionContext } = await import('../chatColumnSession');
 const { SessionDocks } = await import('./SessionDocks');
 const { showStageDock, StageDocksContext } = await import('./stageDock');
+const { SessionActivity } = await import('../composer/ui/SessionActivity');
+const { ActivityRowContext } = await import('@/hooks/useActivityRow');
+const { createActivityRow } = await import('../composer/state/activityRow');
+const { watchPanelClearance } = await import('../composer/state/floatingPanelStack');
+const { registerComposerInsetReader } = await import('../composer/state/composerInsetReaders');
 
 const sdk = OpenCode.make({ baseUrl: 'http://docks.test', fetch: () => new Promise<Response>(() => undefined) });
 
@@ -76,5 +81,56 @@ test('on Stage the two docks take turns, keep what was typed and only the one sh
         reply.mockRestore();
         await act(async () => root.unmount());
         host.remove();
+    }
+});
+
+test('on Stage session activity holds both requests, and its open card lifts the mascot without taking transcript room', async () => {
+    const column = document.createElement('div');
+    column.setAttribute('data-composer-bound', '');
+    const spacer = document.createElement('div');
+    const host = document.createElement('div');
+    column.append(spacer, host);
+    document.body.append(column);
+    const releaseSpacer = registerComposerInsetReader(spacer);
+    let lifted = 0;
+    const releaseWatch = watchPanelClearance(column, (height) => { lifted = height; });
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+        const rect = measure.call(this);
+        if (this.classList.contains('oc-activity-anchor')) rect.height = 200;
+        return rect;
+    };
+    const root = createRoot(host);
+    useSessionUIStore.setState({ currentSessionId: 'b' });
+    await act(async () => root.render(
+        <SyncProvider sdk={sdk} directory="/repo"><I18nProvider>
+            <ChatColumnSessionContext.Provider value={{ sessionId: 'b', directory: '/repo' }}>
+                <ActivityRowContext.Provider value={createActivityRow()}>
+                    <StageDocksContext.Provider value><SessionActivity enabled><SessionDocks directory="/repo" hidden={false} /></SessionActivity></StageDocksContext.Provider>
+                </ActivityRowContext.Provider>
+            </ChatColumnSessionContext.Provider>
+        </I18nProvider></SyncProvider>,
+    ));
+    await act(async () => {
+        getSyncChildStores().getChild('/repo')?.setState({
+            permission: { b: [{ id: 'per_b', sessionID: 'b', action: 'webfetch', resources: ['https://example.com/'] }] },
+            form: { b: [{ id: 'form_b', sessionID: 'b', title: 'Which port', fields: [{ key: 'port', type: 'string', title: 'Port' }] }] },
+        });
+    });
+    const opened = (kind: string) => host.querySelector(`[data-section=${kind}] .oc-activity-fold`)?.getAttribute('data-open');
+    try {
+        expect([opened('permission'), opened('question')]).toEqual(['true', 'false']);
+        expect(lifted).toBe(200);
+        await act(async () => revealRequest('form_b'));
+        expect(opened('question')).toBe('true');
+        await act(async () => host.querySelector<HTMLElement>('[data-activity-arrow]')?.click());
+        expect(lifted).toBe(0);
+        expect(spacer.style.getPropertyValue('--chat-floating-panel-reserve')).toBe('');
+    } finally {
+        HTMLElement.prototype.getBoundingClientRect = measure;
+        await act(async () => root.unmount());
+        releaseWatch();
+        releaseSpacer?.();
+        column.remove();
     }
 });

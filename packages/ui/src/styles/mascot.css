@@ -162,7 +162,7 @@
   background-color: var(--surface-elevated);
 }
 
-.oc-chat-frame[data-mascot-scene] [data-floating-panel-root] .oc-glass-popover {
+.oc-chat-frame[data-mascot-scene] :is([data-floating-panel-root] .oc-glass-popover, .oc-activity-card) {
   background: var(--surface-elevated);
   backdrop-filter: none;
 }

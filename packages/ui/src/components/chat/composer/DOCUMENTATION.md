@@ -825,8 +825,12 @@ the last removal withdraws the offset and marker.
 
 The docked mascot adds her own height below the newest panel's
 (`holdDockClearance` in `state/floatingPanelStack.ts`): she sits on top of an
-open question or permission, so the clearance and reserve are the sum of both.
-`watchPanelClearance` tells her how high the panel is.
+floating question, permission or BTW panel, so the clearance and reserve are the
+sum of both. `watchPanelClearance` tells her how high the panel is. The open
+session activity card floats over the transcript and asks for no room
+(`holdOverlayClearance`, held by `useActivityCardClearance`): only the watchers
+hear its height, so she and Stage's words and board rise above it while the
+tail reserve and the riders stay where they are.
 
 ## Floating composer
 

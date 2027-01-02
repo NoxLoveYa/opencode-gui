@@ -1,4 +1,5 @@
 import React from 'react';
+import { holdOverlayClearance } from '@/components/chat/composer/state/floatingPanelStack';
 import { hasOpenDropdown } from './keyboard-shortcut-dom';
 
 export function useActivitySectionInView(card: React.RefObject<HTMLElement | null>, target: string | null, items: readonly object[]) {
@@ -18,6 +19,27 @@ export function useActivitySectionInView(card: React.RefObject<HTMLElement | nul
         for (const child of scroller.children) observer?.observe(child);
         return () => observer?.disconnect();
     }, [card, target, items]);
+}
+
+export function useActivityCardClearance(anchor: React.RefObject<HTMLElement | null>, open: boolean) {
+    React.useLayoutEffect(() => {
+        const node = anchor.current;
+        const column = node?.closest<HTMLElement>('[data-composer-bound]');
+        if (!open || !node || !column) return;
+        const held = holdOverlayClearance(column);
+        const update = () => {
+            const gap = Number.parseFloat(getComputedStyle(node).marginBottom) || 0;
+            const height = node.getBoundingClientRect().height;
+            held.set(height > 0 ? Math.ceil(height + gap) : 0);
+        };
+        update();
+        const observer = globalThis.ResizeObserver ? new ResizeObserver(update) : null;
+        observer?.observe(node, { box: 'border-box' });
+        return () => {
+            observer?.disconnect();
+            held.release();
+        };
+    }, [anchor, open]);
 }
 
 export function useActivityCardDismiss(anchor: React.RefObject<HTMLElement | null>, { open, onEscape, onOutside }: {

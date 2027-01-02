@@ -8,6 +8,7 @@ import {
 interface ColumnPanels {
     stack: FloatingPanelClearance[];
     dock: number;
+    overlays: { height: number }[];
     watchers: Set<(height: number) => void>;
 }
 
@@ -19,7 +20,7 @@ interface HeldClearance {
 const columns = new WeakMap<HTMLElement, ColumnPanels>();
 
 const panelsOf = (column: HTMLElement): ColumnPanels => {
-    const panels = columns.get(column) ?? { stack: [], dock: 0, watchers: new Set() };
+    const panels = columns.get(column) ?? { stack: [], dock: 0, overlays: [], watchers: new Set() };
     columns.set(column, panels);
     return panels;
 };
@@ -27,11 +28,17 @@ const panelsOf = (column: HTMLElement): ColumnPanels => {
 const topOf = (stack: readonly FloatingPanelClearance[]): FloatingPanelClearance | undefined =>
     [...stack].reverse().find((entry) => entry.clearance > 0) ?? stack.at(-1);
 
-const publish = (column: HTMLElement, { stack, dock, watchers }: ColumnPanels) => {
+const raisedBy = ({ stack, overlays }: ColumnPanels): number =>
+    Math.max(topOf(stack)?.clearance ?? 0, ...overlays.map((overlay) => overlay.height));
+
+const tellWatchers = (panels: ColumnPanels) => panels.watchers.forEach((watch) => watch(raisedBy(panels)));
+
+const publish = (column: HTMLElement, panels: ColumnPanels) => {
+    const { stack, dock, overlays, watchers } = panels;
     const top = topOf(stack);
-    watchers.forEach((watch) => watch(top?.clearance ?? 0));
+    tellWatchers(panels);
     if (!top && dock === 0) {
-        if (watchers.size === 0) columns.delete(column);
+        if (watchers.size === 0 && overlays.length === 0) columns.delete(column);
         withdrawFloatingPanelClearance(column);
         return;
     }
@@ -79,8 +86,28 @@ export const holdDockClearance = (column: HTMLElement, height: number): (() => v
 export const watchPanelClearance = (column: HTMLElement, watch: (height: number) => void): (() => void) => {
     const panels = panelsOf(column);
     panels.watchers.add(watch);
-    watch(topOf(panels.stack)?.clearance ?? 0);
+    watch(raisedBy(panels));
     return () => {
         panels.watchers.delete(watch);
+    };
+};
+
+// Something that floats over the transcript without asking it for room, such as the open
+// session activity card. The watchers rise above it; the transcript's reserve does not move.
+export const holdOverlayClearance = (column: HTMLElement) => {
+    const panels = panelsOf(column);
+    const overlay = { height: 0 };
+    panels.overlays.push(overlay);
+    return {
+        set: (height: number) => {
+            overlay.height = height;
+            tellWatchers(panels);
+        },
+        release: () => {
+            const index = panels.overlays.indexOf(overlay);
+            if (index === -1) return;
+            panels.overlays.splice(index, 1);
+            tellWatchers(panels);
+        },
     };
 };
