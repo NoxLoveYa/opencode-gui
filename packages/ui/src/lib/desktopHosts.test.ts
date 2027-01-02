@@ -90,11 +90,12 @@ describe('importDesktopHostPairing', () => {
 
   test('tries the addresses in the order the confirmation names them, and falls back to the next', async () => {
     const tried: string[] = [];
-    const serve = (name: string, status: number) => serveTestHttp((_request, response) => {
-      tried.push(name);
-      response.statusCode = status;
+    const serve = (name: string, status: number) => serveTestHttp((request, response) => {
+      const health = request.url === '/health';
+      if (!health) tried.push(name);
+      response.statusCode = health ? 200 : status;
       response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ clientToken: 'link-token' }));
+      response.end(JSON.stringify({ clientToken: 'link-token', serverId: 'srv' }));
     });
     const first = await serve('first', 503);
     const second = await serve('second', 200);
@@ -130,7 +131,8 @@ describe('importDesktopHostPairing', () => {
     });
     try {
       const link = encodePairingConnectionPayload({ v: 2, pairingId: 'pair_1', secret: 'secret_1', candidates: [{ type: 'lan', url: listed.url.origin }] });
-      await withDesktopBridge(installIdBridge, () => importDesktopHostPairing(link, [])).catch(() => null);
+      const confirmed = [listed.url.origin];
+      await withDesktopBridge(installIdBridge, () => importDesktopHostPairing(link, [], undefined, undefined, confirmed)).catch(() => null);
       expect(reached).toEqual([]);
     } finally {
       listed.close();
