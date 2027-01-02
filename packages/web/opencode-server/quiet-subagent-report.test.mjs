@@ -205,3 +205,43 @@ test('a server start wakes the parents whose held note is still unread, and no o
   await wakeHeldNotes({ database, url: `http://127.0.0.1:${server.address().port}`, password: 'secret', retryMs: 1, signal: AbortSignal.timeout(10_000) });
   assert.deepEqual(calls, ['/api/session/held/inbox/msg_held queue', '/api/session/held/inbox/msg_held steer']);
 });
+
+test('a held note wakes its parent once, and a wake that hangs holds up no other parent', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-held-note-'));
+  const database = path.join(directory, 'opencode.db');
+  const db = new DatabaseSync(database);
+  db.exec('CREATE TABLE session_v2 (id TEXT PRIMARY KEY, time_archived INTEGER, revert TEXT)');
+  db.exec('CREATE TABLE session_inbox (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, payload TEXT NOT NULL)');
+  for (const session of ['a_stuck', 'b_stopped', 'c_archived', 'd_deleted']) {
+    db.prepare('INSERT INTO session_v2 (id) VALUES (?)').run(session);
+    db.prepare('INSERT INTO session_inbox VALUES (?, ?, ?)').run(`msg_${session}`, session, JSON.stringify({ text: 'note', metadata: { openchamberQuiet: true } }));
+  }
+  const calls = [];
+  let hanging = true;
+  const server = http.createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      if (request.method !== 'PATCH') { response.writeHead(200).end(); return; }
+      const session = request.url.split('/')[3];
+      calls.push(`${session} ${JSON.parse(body).delivery}`);
+      if (hanging && session === 'a_stuck') {
+        db.exec("UPDATE session_v2 SET time_archived = 1 WHERE id = 'c_archived'; DELETE FROM session_v2 WHERE id = 'd_deleted'");
+        return;
+      }
+      response.writeHead(204).end();
+    });
+  });
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => { server.closeAllConnections(); server.close(); db.close(); fs.rmSync(directory, { recursive: true, force: true }); });
+  const start = async () => {
+    calls.length = 0;
+    await wakeHeldNotes({ database, url: `http://127.0.0.1:${server.address().port}`, password: 'secret', noteMs: 500, signal: AbortSignal.timeout(10_000) });
+    return calls;
+  };
+
+  assert.deepEqual(await start(), ['a_stuck queue', 'b_stopped queue', 'b_stopped steer']);
+  hanging = false;
+  assert.deepEqual(await start(), ['a_stuck queue', 'a_stuck steer']);
+  assert.deepEqual(await start(), []);
+});
