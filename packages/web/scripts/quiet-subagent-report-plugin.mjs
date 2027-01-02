@@ -21,7 +21,8 @@ export const rewriteSubagentReport = (code) => {
   if (settle === -1 || prepare === -1) throw new Error('Cannot find the OpenCode subagent report decision');
   const delivery = rewriteSection(code.slice(deliver, settle), [
     ['wake: true', 'wake: !options?.quiet'],
-    ['yield* deps.poke(parentID);', 'yield* options?.quiet ? __ocWakeAtLimit(Effect, { report, waiting: options.quiet, deps }) : deps.poke(parentID);'],
+    ['metadata: notice.metadata', 'metadata: options?.quiet ? { ...notice.metadata, openchamberQuiet: true } : notice.metadata'],
+    ['yield* deps.poke(parentID);', 'yield* options?.quiet ? __ocWakeAtLimit(Effect, { report, deps }) : deps.poke(parentID);'],
   ]);
   const decision = rewriteSection(code.slice(prepare), [
     ['const period = periods.get(sessionID);', `const declared = __ocTakeInterimNote(sessionID);

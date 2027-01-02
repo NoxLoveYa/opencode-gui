@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
+import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { packageDir, webRoot } from '../scripts/prepare-opencode-server.mjs';
 import { QUIET_REPORT_MODULE, quietReportModulePath, rewriteSubagentReport } from '../scripts/quiet-subagent-report-plugin.mjs';
 import { interimNotes, QUIET_REPORT_LIMIT_MS } from './quiet-subagent-report.mjs';
+import { wakeHeldNotes } from './quiet-note-wake.mjs';
 
 const coreDir = packageDir('@opencode/core', packageDir('@opencode/server', webRoot));
 const patched = new Set();
@@ -32,8 +36,8 @@ const worker = { id: 'parent', metadata: { openchamber: { kind: 'operator-child'
 const settle = () => new Promise((resolve) => { setImmediate(resolve); });
 
 const openCode = ({ parent = worker, work = [shell] } = {}) => {
-  const state = { admitted: [], woken: [], held: false, work, pending: [], running: work.map((job) => job.recovery) };
-  const sessions = { parent, child: { id: 'child', parentID: 'parent', agent: 'General', title: 'Build' } };
+  const state = { admitted: [], woken: [], held: false, work, pending: [], running: work.map((job) => job.recovery), active: new Set() };
+  const sessions = { parent, child: { id: 'child', parentID: 'parent', agent: 'General', title: 'Build' }, grandchild: { id: 'grandchild', parentID: 'child' }, other: { id: 'other' } };
   const done = (value) => Effect.succeed(value);
   const note = (list, value) => Effect.sync(() => { list.push(value); });
   const report = make({
@@ -60,8 +64,8 @@ const openCode = ({ parent = worker, work = [shell] } = {}) => {
     pending: () => Effect.sync(() => state.pending),
     poke: (id) => note(state.woken, `poke ${id}`),
     ring: (id) => note(state.woken, `ring ${id}`),
-    draining: done(new Set()),
-    active: done(new Set()),
+    draining: Effect.sync(() => state.active),
+    active: Effect.sync(() => state.active),
     isActive: () => done(false),
   });
   const idle = async () => {
@@ -151,4 +155,53 @@ test('a subagent with input of its own still to run reports after it, and its de
   state.pending = [];
   await idle();
   assert.deepEqual(state.admitted.map(({ wake }) => wake), [true]);
+});
+
+test('the deadline counts everything under the subagent, with or without a job row', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const grandchildShell = { kind: 'shell', sessionID: 'grandchild', shellID: 'sh_2', command: 'sleep 900' };
+  for (const [change, woken] of [
+    [(state) => { state.running = []; state.active.add('grandchild'); }, ['ring parent', 'poke parent']],
+    [(state) => { state.running = [grandchildShell]; }, ['ring parent', 'poke parent']],
+    [(state) => { state.running = []; state.active.add('other'); }, []],
+  ]) {
+    const { state, idle } = openCode();
+    interimNotes.add('child');
+    await idle();
+    change(state);
+    await passDeadline(t);
+    await reachLimit(t);
+    assert.deepEqual(state.woken, woken);
+  }
+});
+
+test('a server start wakes the parents whose held note is still unread, and no others', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-held-note-'));
+  const database = path.join(directory, 'opencode.db');
+  const db = new DatabaseSync(database);
+  db.exec('CREATE TABLE session_v2 (id TEXT PRIMARY KEY, time_archived INTEGER, revert TEXT)');
+  db.exec('CREATE TABLE session_inbox (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, payload TEXT NOT NULL)');
+  for (const [session, declared, archived] of [['held', true, null], ['sent', false, null], ['archived', true, 1]]) {
+    const { state, idle } = openCode();
+    if (declared) interimNotes.add('child');
+    await idle();
+    db.prepare('INSERT INTO session_v2 (id, time_archived) VALUES (?, ?)').run(session, archived);
+    db.prepare('INSERT INTO session_inbox VALUES (?, ?, ?)').run(`msg_${session}`, session, JSON.stringify(state.admitted[0].item.payload));
+  }
+  db.close();
+  const calls = [];
+  let starting = true;
+  const server = http.createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      if (starting) { starting = false; response.writeHead(503).end(); return; }
+      if (request.method === 'PATCH') calls.push(`${request.url} ${JSON.parse(body).delivery}`);
+      response.writeHead(request.method === 'PATCH' ? 204 : 200).end();
+    });
+  });
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => { server.close(); fs.rmSync(directory, { recursive: true, force: true }); });
+  await wakeHeldNotes({ database, url: `http://127.0.0.1:${server.address().port}`, password: 'secret', retryMs: 1, signal: AbortSignal.timeout(10_000) });
+  assert.deepEqual(calls, ['/api/session/held/inbox/msg_held queue', '/api/session/held/inbox/msg_held steer']);
 });
