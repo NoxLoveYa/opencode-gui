@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { checkPlan } from './coordinator.js';
 import { finishPeerRequests, peerMessage } from './messaging.js';
 import { runSquad } from './squad-flow.test-support.js';
 
@@ -331,6 +332,15 @@ it('wakes the asker for the reply to a request that needed action and was itself
   await say(1, '5000');
   expect(heard(a).at(-1)).toBe(true);
 }, 2, true));
+
+it('refuses a final result for an unread message only when it would wake the coordinator', () => {
+  const unread = quiet => ({ from: 'Build', text: 'One more thing', pending: ['coordinator'], peer: { quiet } });
+  const pool = message => ({ poolId: 'pool_release', state: 'running', roles: [], requests: [{}], tasks: [{ key: 'coordinator', attempts: 1 }], messages: [message] });
+  const report = { state: 'done', summary: 'Done', decisions: [], tasks: [], result: { conclusion: 'met' }, evidence: ['ok'] };
+  const conclude = (message, squad = pool(message)) => checkPlan(squad, squad.tasks[0], report);
+  expect(() => conclude(unread(true))).not.toThrow();
+  expect(() => conclude(unread(false))).toThrow(/New message from Build/);
+});
 
 it('does not pass on last words as the answer to a message the coordinator was not woken for', () => runSquad(null, async run => {
   const { a, b, say } = await crossed(run);

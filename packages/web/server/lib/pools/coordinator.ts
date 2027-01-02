@@ -203,7 +203,7 @@ export function checkPlan(pool: Pool, item: Item, report: Report) {
     return;
   }
   if (report.result) {
-    const incoming = pool.messages.find(m => m.pending.includes(item.key));
+    const incoming = pool.messages.find(m => m.pending.includes(item.key) && wakes(m));
     if (incoming) throw new Error(`New message from ${incoming.from}: ${incoming.text}\nInclude it and repeat openchamber_report with your result.`);
     const [problem] = impossibleDependencies(pool);
     if (problem) throw new Error(problem);

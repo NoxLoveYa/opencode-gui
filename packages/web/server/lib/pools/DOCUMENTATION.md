@@ -611,8 +611,9 @@ When a message wakes the other coordinator (`wake-rule.ts`):
   recipient even past the count, and its reply wakes the sender. A second one
   goes to the lead instead, and any further one is saved like other messages.
   Each side gets this once until work is done.
-- A saved message does not hold the recipient's turn open, and its last words
-  are not passed on as an answer to it.
+- A saved message does not hold the recipient's turn open, its last words are
+  not passed on as an answer to it, and an unread one does not refuse a final
+  result.
 - A coordinator on a machine with an older OpenChamber is still woken.
 
 From the first answer on, neither sending nor receiving one of these
