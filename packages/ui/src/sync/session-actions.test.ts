@@ -7860,6 +7860,26 @@ describe("replies and the cross-directory request index", () => {
     })
   }
 
+  for (const action of ["respondToPermission", "dismissPermission"] as const) {
+    for (const [outcome, error, kept] of [
+      ["is accepted", null, ""],
+      ["finds the permission gone", taggedError("PermissionNotFoundError", 404), ""],
+      ["fails for now", taggedError("ServiceError", 503), "use ./docs"],
+    ] as const) {
+      test(`${action} that ${outcome} leaves the denial note ${kept ? "in place" : "dropped"}`, async () => {
+        const { loadPermissionDraft, savePermissionDraft } = await import("../components/chat/permissionDrafts")
+        const module = await actions()
+        savePermissionDraft(getRuntimeKey(), "session-a", "p-1", "use ./docs")
+        permissionReplyError = error
+
+        await rejectionOf(action === "respondToPermission" ? module.respondToPermission("session-a", "p-1", "reject") : module.dismissPermission("session-a", "p-1"))
+
+        expect(loadPermissionDraft(getRuntimeKey(), "session-a", "p-1")).toBe(kept)
+        savePermissionDraft(getRuntimeKey(), "session-a", "p-1", "")
+      })
+    }
+  }
+
   // SAFETY: the reply reads only the record's id and directory fields.
   for (const [where, record, expected] of [
     ["the folder the index names", { id: "session-far" } as Session, "/other/project"],

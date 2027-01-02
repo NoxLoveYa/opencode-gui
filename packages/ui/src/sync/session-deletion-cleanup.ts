@@ -1,4 +1,5 @@
 import { getRuntimeKey } from '@/lib/runtime-switch';
+import { dropEndedPermissionDrafts } from '@/components/chat/permissionDrafts';
 import { clearChatDraft, createChatDraftIdentity } from '@/lib/chatDraftPersistence';
 import { createMessageQueueTarget, isServerOwnedMessageQueue, useMessageQueueStore } from '@/stores/messageQueueStore';
 import { retireQueuedRows } from '@/stores/messageQueuePanels';
@@ -28,6 +29,7 @@ export const cleanupPersistedSessionState = (identity: {
   useSessionFoldersStore.getState().removeSessionEverywhere(identity.runtimeKey, identity.sessionId);
   useSessionMultiSelectStore.getState().removeMany([identity.sessionId]);
   dropSecretDrafts(identity.sessionId);
+  dropEndedPermissionDrafts(identity.runtimeKey, new Set([identity.sessionId]));
   useSessionTabsStore.getState().removeTabs([identity.sessionId], identity.runtimeKey);
   useInlineCommentDraftStore.getState().clearSessionDrafts(identity.runtimeKey, identity.directory, identity.sessionId);
   const inputHistoryIdentity = createInputHistoryIdentity(identity.runtimeKey, identity.directory, identity.sessionId);

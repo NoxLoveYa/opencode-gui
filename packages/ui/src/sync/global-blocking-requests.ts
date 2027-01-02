@@ -9,6 +9,8 @@ import { afterDelay } from '@/lib/timing/afterDelay';
 import { collectSessionAndAncestorIds } from './global-session-status';
 import { promoteSessionAttentionOrdering } from './session-ordering';
 import { sessionReadDirectory } from './session-read-directory';
+import { savePermissionDraft } from '@/components/chat/permissionDrafts';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 
 export type BlockingPermissionRequest = Pick<PermissionRequest, 'id' | 'sessionID' | 'action' | 'resources' | 'save' | 'message'>;
 export type BlockingFormRequest = Pick<FormRequest, 'id' | 'sessionID' | 'title' | 'metadata'> & { fields?: FormField[] };
@@ -473,6 +475,9 @@ export const readHostBlockingRequestsSnapshot = async (
       const previous = complete && machine ? before.get(sessionId) : undefined;
       const permissions = withHostRequests('permissions', sessionId, current?.permissions, entry?.permissions, previous?.permissions);
       const forms = withHostRequests('forms', sessionId, current?.forms, entry?.forms, previous?.forms);
+      for (const { id } of previous?.permissions ?? EMPTY) {
+        if (!permissions.some((request) => request.id === id)) savePermissionDraft(getRuntimeKey(), sessionId, id, '');
+      }
       if (current && pages === current.pages && permissions === current.permissions && forms === current.forms) continue;
       if (!current && permissions.length === 0 && forms.length === 0 && pages.length === 0) continue;
       reducer.write(sessionId, { directory: normalizeDirectory(directory), permissions, forms, pages });

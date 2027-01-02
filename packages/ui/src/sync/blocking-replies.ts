@@ -1,5 +1,6 @@
+import { savePermissionDraft } from "@/components/chat/permissionDrafts"
 import { opencodeClient } from "@/lib/opencode/client"
-import { captureRuntimeInstance } from "@/lib/runtime-switch"
+import { captureRuntimeInstance, getRuntimeKey } from "@/lib/runtime-switch"
 import { isPermissionRequestNotFoundError, isRequestSettledError } from "./form-request-error"
 import { settleBlockingRequest } from "./global-blocking-requests"
 
@@ -36,9 +37,13 @@ export function createPermissionReplies({ waitForConnection, resolveDirectory, r
       if (await opencodeClient.replyToPermission(sessionId, requestId, response, { directory, message: feedback }) !== true) {
         throw new Error(failure)
       }
+      if (isCurrentRuntime()) savePermissionDraft(getRuntimeKey(), sessionId, requestId, "")
     } catch (error) {
       if (!isCurrentRuntime()) throw error
-      if (isPermissionRequestNotFoundError(error)) removeRequest(sessionId, requestId)
+      if (isPermissionRequestNotFoundError(error)) {
+        removeRequest(sessionId, requestId)
+        savePermissionDraft(getRuntimeKey(), sessionId, requestId, "")
+      }
       if (error instanceof Error && isRequestSettledError(error)) settleBlockingRequest("permissions", sessionId, requestId)
       throw error
     }

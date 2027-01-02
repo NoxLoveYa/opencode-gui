@@ -232,8 +232,10 @@ OpenCode access.
 - A denial note opens on request and stays with that permission until it is
   settled: `permissionDrafts.ts` keeps it per runtime, session and request, so
   a card that is rebuilt (the expanded message box moves the request between
-  the activity card and the floating dock) shows it again. Failed replies leave
-  the draft available for retry. The field
+  the activity card and the floating dock) shows it again. A request ends with an
+  accepted reply, a reply event, a listing that no longer holds it, a not-found
+  answer or the deletion of its session, and each drops the note. A failed reply
+  or list read keeps it for retry. The field
   owns its keys: permission shortcuts skip it in capture, Enter leaves the
   request and composer alone, and Escape clears the note before `/btw` can exit.
 - A permission card never shows a bare `*` as a folder: OpenCode asks for `*`

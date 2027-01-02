@@ -17,6 +17,8 @@ import {
   type DirectoryRecoverySource,
 } from "./directory-recovery-snapshots"
 import { detachedChildDirectory, detachedChildren, heldDetachedRequests } from "./detached-child"
+import { dropEndedPermissionDrafts } from "@/components/chat/permissionDrafts"
+import { getRuntimeKey } from "@/lib/runtime-switch"
 import { noteQuestionFormSnapshot } from "./recoverable-questions"
 import { watchListedForms } from "./global-blocking-requests"
 import { readDirectoryWindowChildren } from "./session-lineage-loader"
@@ -181,11 +183,15 @@ async function initializeDirectory(input: DirectoryBootstrapInput, sessions: Pro
       reviveListedForms(listed)
     }),
     read(async () => {
+      const runtimeKey = getRuntimeKey()
+      const held = Object.keys(store.getState().permission)
       const permission = await readDirectoryPermissionSnapshot(store, async () => [
         ...await opencodeClient.listPendingPermissions({ directories: [directory] }),
         ...heldDetachedRequests(directory, store.getState().permission),
       ])
-      commit({ permission })
+      if (!commit({ permission })) return
+      const own = store.getState().session.filter((session) => !detachedChildDirectory(session.id, directory))
+      dropEndedPermissionDrafts(runtimeKey, new Set([...held, ...own.map((session) => session.id)]), Object.values(permission).flat())
     }),
     read(() => opencodeClient.getConfig(directory).then((config) => {
       if (commit({ config })) emitSyncConfigChanged(directory, config)

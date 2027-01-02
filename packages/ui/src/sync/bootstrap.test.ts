@@ -11,6 +11,8 @@ import { getBackgroundNetworkState, runBackgroundNetworkTask } from "../lib/back
 import { resetRecoverableQuestions, useRecoverableQuestionsStore } from "./recoverable-questions"
 import { useGlobalSessionsStore } from "../stores/useGlobalSessionsStore"
 import { useProjectsStore } from "../stores/useProjectsStore"
+import { loadPermissionDraft, savePermissionDraft } from "../components/chat/permissionDrafts"
+import { getRuntimeKey } from "../lib/runtime-switch"
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void
@@ -88,6 +90,16 @@ describe("bootstrapDirectory", () => {
     await bootstrapDirectory(inputFor()).environment
     expect(indexed()).toEqual(["frm_again"])
     resetGlobalBlockingRequests()
+  })
+
+  test("a permission that ended unseen loses its denial note when the folder loads again", async () => {
+    const held = { id: "perm_gone", sessionID: "session", action: "bash", resources: ["ls"] }
+    const input = inputFor({ permission: { session: [held] } })
+    savePermissionDraft(getRuntimeKey(), "session", held.id, "use ./docs")
+
+    await bootstrapDirectory(input).environment
+
+    expect(loadPermissionDraft(getRuntimeKey(), "session", held.id)).toBe("")
   })
 
   test("an older paired machine opens its sessions without importing the hub config", async () => {
