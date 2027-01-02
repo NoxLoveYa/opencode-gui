@@ -92,7 +92,7 @@ export function createCharacter(data: BakedMascot, textures: THREE.Texture[], pl
     bones: byName,
     rest,
     humanoidNames: data.rig.humanoidNames,
-    rig: createRig(data.rig),
+    rig: createRig(data.rig, data.id),
     blinks: data.blinks,
     setExpression(name: string, weight: number) {
       for (const mesh of meshes) {

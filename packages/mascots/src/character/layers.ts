@@ -15,14 +15,31 @@ const both = (push: number): Push => ({ surface: push, line: push });
 const outline = (push: number): Layer => () => ({ surface: 0, line: push });
 
 const TORSO = 'torso';
+const HAND = 'hand';
+const THUMB_FOLD = [0.628, 1.249, 0.042] as const;
+const hand: Layer = (x, y, z) => {
+  const away = Math.hypot(Math.abs(x) - THUMB_FOLD[0], y - THUMB_FOLD[1], z - THUMB_FOLD[2]);
+  return { surface: 0, line: 0.004 * ramp(-away, -0.016, -0.006) };
+};
+
 const LAYERS = {
   claude: new Map([
-    ['capelet', (x, y, z) => both(0.024 * ramp(-Math.abs(x), -0.11, -0.075) * ramp(-y, -1.27, -1.25) * ramp(z, 0.04, 0.07))],
+    ['capelet', (x, y, z) => both(0.027 * ramp(-Math.abs(x), -0.145, -0.11) * ramp(-y, -1.27, -1.25) * ramp(z, 0.04, 0.07))],
+    ['hairSide', (_, y) => both(-0.014 * ramp(-y, -1.36, -1.3) * ramp(y, 1.26, 1.3))],
     [TORSO, (_, y, z) => both(0.044 * ramp(-y, -1.28, -1.25) * ramp(z, 0.03, 0.07))],
+    [HAND, hand],
   ]),
-  astra: new Map([['shoulderRuffle', outline(0.004)]]),
-  whale: new Map([['shoulderRuffle', outline(0.012)]]),
+  astra: new Map([['shoulderRuffle', outline(0.004)], [HAND, hand]]),
+  whale: new Map([
+    ['shoulderRuffle', outline(0.012)],
+    ['hairSide', (_, y) => both(-0.014 * ramp(-y, -1.36, -1.3) - 0.022 * ramp(-y, -1.3, -1.25))],
+    ['neckBow', (x) => both(-0.018 * ramp(Math.abs(x), 0.03, 0.075))],
+    [TORSO, (x, y, z) => both(0.014 * ramp(-Math.abs(x), -0.065, -0.045) * ramp(-y, -1.3, -1.27) * ramp(z, 0.03, 0.06))],
+    [HAND, hand],
+  ]),
 } satisfies Record<MascotId, Map<string, Layer>>;
+
+const BODY = new Map([['chest', TORSO], ['leftHand', HAND], ['rightHand', HAND]]);
 
 function findPieces({ position, index }: BakedPart) {
   const count = position.length / 3;
@@ -48,17 +65,17 @@ function findPieces({ position, index }: BakedPart) {
 export function createLayers({ id, rig }: BakedMascot) {
   const layers = LAYERS[id];
   const groups = new Map(rig.chains.flatMap(({ bones, group }) => bones.map((bone) => [bone, group])));
-  const named = rig.bones.map(({ name }) => groups.get(name) ?? (name === 'chest' ? TORSO : null));
+  const named = rig.bones.map(({ name }) => groups.get(name) ?? BODY.get(name) ?? null);
 
   return (part: BakedPart): Float32Array | null => {
-    if (!part.name.startsWith('body:')) return null;
+    if (part.name !== 'hair' && !part.name.startsWith('body:')) return null;
     const { position, skinIndex, skinWeight } = part;
     const pieces = findPieces(part);
     const kinds = new Map<number, string>();
     skinIndex.forEach((bone, n) => {
       const kind = skinWeight[n] > 0 ? named[bone] : null;
       const piece = pieces[Math.floor(n / 4)];
-      if (kind && (kind !== TORSO || !kinds.has(piece))) kinds.set(piece, kind);
+      if (kind && (groups.has(rig.bones[bone].name) || !kinds.has(piece))) kinds.set(piece, kind);
     });
     if (![...kinds.values()].some((kind) => layers.has(kind))) return null;
     const behind = new Float32Array(pieces.length * 2);
