@@ -62,7 +62,7 @@ export const createAccountInbox = ({
 }: AccountInboxOptions) => {
   let keys: AccountPageKeys | null = null;
   const running = new Map<string, Promise<void>>();
-  const seen = createJsonFile(files, 'account-inbox.json', seenSchema, () => ({ version: 1 as const, shares: {} }));
+  const seen = createJsonFile(files, 'account-inbox.json', seenSchema, () => ({ version: 1 as const, shares: {} }), { betweenProcesses: true });
 
   const seenKey = (own: string, deviceId: string, shareId: string) => `${own}\u0000${deviceId}\u0000${shareId}`;
 

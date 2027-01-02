@@ -34,7 +34,7 @@ export type ContactOutcome =
 const staleContact = () => new OpenChamberControlError('Their keys changed meanwhile; share a link with a PIN instead', 409, { code: 'contact_keys_changed' });
 
 export const createContactStore = (options: ShareStoreOptions) => {
-  const file = createJsonFile(options, 'contacts.json', fileSchema, () => ({ version: 1 as const, accounts: {} }));
+  const file = createJsonFile(options, 'contacts.json', fileSchema, () => ({ version: 1 as const, accounts: {} }), { betweenProcesses: true });
   const now = options.now ?? Date.now;
 
   const contactsOf = (data: z.infer<typeof fileSchema>, own: string) => {

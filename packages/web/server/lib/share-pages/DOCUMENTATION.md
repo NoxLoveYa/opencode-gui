@@ -53,6 +53,8 @@ crypto, the signed relay calls, polling, delivery and the card's routes.
   `POST /p/states`, `POST /p/:id/close`.
 - `store.ts`: `<dataDir>/share-pages/<groupId>.json` and `<groupId>.html`.
 - `runtime.ts`: groups, uploads, the poller, delivery, cancel.
+- `group-locks.ts`: runs a change to a group inside its lock, on the record as
+  read there.
 - `routes.ts`: the card's routes, and the received pages' routes.
 - `received-link.ts`, `received-store.ts`, `received-runtime.ts`: pages other
   people shared, opened in this app (*Receiving side*, below).
@@ -243,12 +245,17 @@ Every change to a group is broadcast on the OpenChamber control stream as
   queuing it. They publish the working object after the write succeeds;
   returned objects remain mutable references and do not prove a later edit is
   on disk.
-- Two servers can share one data folder. Every change to a group runs under
-  that group's file lock (`<groupId>.json.lock`) after reloading it from disk,
-  so a stale copy never replaces a link the other server made, and a stale
-  poll result finds its share id gone. Retention rechecks a group under the
-  lock before removing it and skips a busy one. A busy lock answers 409. Lists
-  show what this server has loaded.
+- Two servers can share one data folder. Every change to a group, creating it
+  included, runs under that group's file lock (`<groupId>.json.lock`): the
+  group is reloaded from disk and then looked up, so a stale copy never
+  replaces a link the other server made, and a stale poll result finds its
+  share id gone. A group whose file is gone is forgotten, never saved again. A
+  file this server cannot read is left as it is and the change answers 409.
+  Retention rechecks a group under the lock before removing it and skips a busy
+  or unreadable one. A busy lock answers 409. Lists show what this server has
+  loaded. `contacts.json` and `account-inbox.json` are reloaded under a lock of
+  their own for each read and change. Received pages have no such lock: a
+  server keeps the copy it loaded.
 - Both stores move malformed record files aside and continue loading other
   records. A directory read failure blocks writes until a load succeeds, so a
   partial view cannot overwrite records that have not loaded.

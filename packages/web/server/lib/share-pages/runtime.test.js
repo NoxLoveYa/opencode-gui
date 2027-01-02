@@ -142,6 +142,36 @@ describe('two servers on one data folder', () => {
     expect(await recipients(first)).toEqual(published);
   });
 
+  it('does not write back a group whose file the other server removed', async () => {
+    const first = await createHarness();
+    await first.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() });
+    await first.runtime.uploadDocument('s', callId, { html: '<p>page</p>' });
+    const second = await createHarness({ dataDir: first.directory, relayFake: first.relayFake });
+    const [link] = await recipients(first);
+    await second.store.load();
+    const file = path.join(first.directory, 'share-pages', `${shareGroupId(crypto, 's', callId)}.json`);
+    await fs.rm(file);
+
+    await first.relayFake.answer(`${link.url}#${link.linkKey}`, link.pin, { data: null, summary: 'ok' });
+    await second.runtime.poll();
+    await expect(second.runtime.cancelRecipient('s', callId, 'r2')).rejects.toMatchObject({ statusCode: 404 });
+
+    await expect(fs.access(file)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('leaves a file it cannot read as it is', async () => {
+    const harness = await createHarness();
+    await harness.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() });
+    const file = path.join(harness.directory, 'share-pages', `${shareGroupId(crypto, 's', callId)}.json`);
+    const newer = JSON.stringify({ ...JSON.parse(await fs.readFile(file, 'utf8')), version: 2 });
+    await fs.writeFile(file, newer);
+
+    await expect(harness.runtime.cancelRecipient('s', callId, 'r1')).rejects.toMatchObject({ statusCode: 409 });
+    await expect(harness.runtime.createGroup({ sessionId: 's', callId, title: 'T', share: share() })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(await fs.readFile(file, 'utf8')).toBe(newer);
+  });
+
   it('never prunes a group the other server brought back to life', async () => {
     const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openchamber-share-pages-'));
     directories.push(dataDir);

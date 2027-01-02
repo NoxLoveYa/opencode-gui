@@ -184,12 +184,14 @@ export const createSharePageStore = ({ fsPromises, path, dataDir, now = Date.now
     try {
       raw = await fsPromises.readFile(jsonFile(id), 'utf8');
     } catch (error) {
-      if (isMissingFileError(error)) return;
-      throw error;
+      if (!isMissingFileError(error)) throw error;
+      groups.delete(id);
+      known.delete(id);
+      return;
     }
     if (raw === known.get(id)) return;
     const parsed = parseStoredJson(raw, groupSchema);
-    if (!parsed.success) return;
+    if (!parsed.success) throw Object.assign(new Error(`The saved shared page ${id} cannot be read`), { code: 'SHARE_RECORD_UNREADABLE' });
     const held = groups.get(id);
     if (held) adopt(held, parsed.data);
     else groups.set(id, parsed.data);
@@ -205,8 +207,9 @@ export const createSharePageStore = ({ fsPromises, path, dataDir, now = Date.now
     }, { fsImpl: fsPromises, waitMs });
   };
 
-  const remove = async (group: ShareGroup) => {
-    if (!isFinished(group)) return;
+  const remove = async (id: string) => {
+    const group = groups.get(id);
+    if (!group || !isFinished(group)) return;
     groups.delete(group.id);
     known.delete(group.id);
     await fsPromises.rm(jsonFile(group.id), { force: true });
@@ -218,8 +221,10 @@ export const createSharePageStore = ({ fsPromises, path, dataDir, now = Date.now
     const finished = [...groups.values()]
       .filter((group) => group.id !== savedId && isFinished(group))
       .sort((left, right) => left.createdAt - right.createdAt);
-    for (const group of finished.slice(0, Math.max(0, groups.size - MAX_GROUPS))) {
-      await locked(group.id, () => remove(group), 0);
+    for (const { id } of finished.slice(0, Math.max(0, groups.size - MAX_GROUPS))) {
+      await locked(id, () => remove(id), 0).catch((error) => {
+        console.warn(`[share-pages] failed to prune group ${id}:`, error?.message ?? error);
+      });
     }
   };
 

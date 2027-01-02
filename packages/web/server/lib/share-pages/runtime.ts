@@ -30,7 +30,7 @@ import {
 import { shareDeadline } from './expiry.js';
 import { shareGroupId } from './store.js';
 import { deadlineOf, linkOf, sentAtOf, sentPageSummary, viewOf } from './sent-view.js';
-import { createKeyedSerializer } from '../shared/keyed-serializer.js';
+import { createGroupLocks, recipientOf } from './group-locks.js';
 
 const SHARE_ANSWER_SOURCE = 'openchamber-share-answer';
 
@@ -133,12 +133,6 @@ export const createSharePagesRuntime = ({
   clearIntervalImpl = clearInterval,
   logger = console,
 }: SharePagesOptions) => {
-  const serialize = createKeyedSerializer();
-  const withLock = <Result>(groupId: string, work: () => Promise<Result>) => serialize(groupId, () => store.locked(groupId, work).catch((error) => {
-    if (controlErrorFields(error)?.code !== 'SOURCE_CONTROL_LOCK_BUSY') throw error;
-    throw new OpenChamberControlError('Another OpenChamber server is updating this shared page. Retry in a moment.', 409);
-  }));
-
   const announce = (group: ShareGroup) => {
     try {
       broadcast({ type: 'openchamber:share-page', properties: { sessionId: group.sessionId, callId: group.callId } });
@@ -205,17 +199,23 @@ export const createSharePagesRuntime = ({
 
   const latestSend = (page: { recipients: { sentAt: number }[] }) => Math.max(...page.recipients.map((recipient) => recipient.sentAt));
 
-  const findGroup = async (sessionId: Request['params'][string] | undefined, callId: Request['params'][string] | undefined) => {
+  const groupIdOf = (sessionId: Request['params'][string] | undefined, callId: Request['params'][string] | undefined) => {
     if (!isString(sessionId) || !isString(callId) || !sessionId || !callId) {
       throw new OpenChamberControlError('sessionId and callId are required', 400);
     }
-    const group = await store.get(shareGroupId(crypto, sessionId, callId));
+    return shareGroupId(crypto, sessionId, callId);
+  };
+
+  const findGroup = async (sessionId: Request['params'][string] | undefined, callId: Request['params'][string] | undefined) => {
+    const group = await store.get(groupIdOf(sessionId, callId));
     const found = group && group.sessionId === sessionId && group.callId === callId ? group : null;
     if (!isAvailable()) throw new SharingOffError(found ? groupWasSent(found) : false);
     if (!found) throw new OpenChamberControlError('No shared page for this call', 404);
     if (!isRelayBaseAllowed(found.relayBase)) throw new SharingOffError(groupWasSent(found));
     return found;
   };
+
+  const { withLock, withHeld, withGroup, withRecipient } = createGroupLocks({ store, groupIdOf, findGroup });
 
   const createGroup = async ({ sessionId, callId, title, share }: CreateShareGroupInput) => {
     if (!isAvailable()) throw enterpriseRefusal();
@@ -290,17 +290,13 @@ export const createSharePagesRuntime = ({
 
   const getGroup = async (sessionId: string | undefined, callId: string | undefined) => viewOf(await findGroup(sessionId, callId));
 
-  const setArchived = async (sessionId: string | undefined, callId: string | undefined, archived: boolean) => {
-    const { id } = await findGroup(sessionId, callId);
-    return withLock(id, async () => {
-      const group = await findGroup(sessionId, callId);
-      if ((group.archivedAt != null) !== archived) {
-        await store.save(group, { archivedAt: archived ? now() : null });
-        announce(group);
-      }
-      return { archived };
-    });
-  };
+  const setArchived = async (sessionId: string | undefined, callId: string | undefined, archived: boolean) => withGroup(sessionId, callId, async (group) => {
+    if ((group.archivedAt != null) !== archived) {
+      await store.save(group, { archivedAt: archived ? now() : null });
+      announce(group);
+    }
+    return { archived };
+  });
 
   const preview = async (sessionId: string | undefined, callId: string | undefined) => {
     const group = await findGroup(sessionId, callId);
@@ -332,10 +328,9 @@ export const createSharePagesRuntime = ({
     }
   };
 
-  const uploadDocument = async (sessionId: string | undefined, callId: string | undefined, input: ShareDocumentInput = {}) => {
-    const group = await findGroup(sessionId, callId);
-    return withLock(group.id, () => uploadPending(group, input, ['preparing', 'failed']));
-  };
+  const uploadDocument = async (sessionId: string | undefined, callId: string | undefined, input: ShareDocumentInput = {}) => (
+    withGroup(sessionId, callId, (group) => uploadPending(group, input, ['preparing', 'failed']))
+  );
 
   const uploadPending = async (group: ShareGroup, input: ShareDocumentInput, statuses: ShareRecipient['status'][]) => {
     const waiting = group.recipients.filter((recipient) => !recipient.shareId && statuses.includes(recipient.status));
@@ -454,10 +449,12 @@ export const createSharePagesRuntime = ({
           isCurrent: () => !delivery.delivered,
           send: (id) => postSynthetic(group.sessionId, { id, ...payload }),
           rotateId: rotatedDeliveries.has(key) ? undefined : async (conflictingId) => withLock(group.id, async () => {
-            if (delivery.delivered || delivery.messageId !== conflictingId) return null;
+            const current = await store.get(group.id);
+            const held = current && recipientOf(current, recipient.recipientId)?.delivery;
+            if (!held || held.delivered || held.messageId !== conflictingId) return null;
             const next = createMessageId(now());
-            delivery.messageId = next;
-            try { await persist(group); } catch (error) { delivery.messageId = conflictingId; throw error; }
+            held.messageId = next;
+            try { await persist(current); } catch (error) { held.messageId = conflictingId; throw error; }
             rotatedDeliveries.add(key);
             return next;
           }),
@@ -473,9 +470,11 @@ export const createSharePagesRuntime = ({
         continue;
       }
       rotatedDeliveries.delete(key);
-      await withLock(group.id, async () => {
-        delivery.delivered = true;
-        await persist(group);
+      await withHeld(group.id, async (current) => {
+        const held = recipientOf(current, recipient.recipientId)?.delivery;
+        if (!held) return;
+        held.delivered = true;
+        await persist(current);
       });
       if (recipient.answer === null) throw new TypeError("Cannot read properties of null (reading 'summary')");
       onAnswerDelivered({ sessionId: group.sessionId, label: recipient.label, title: group.title, summary: recipient.answer.summary });
@@ -495,11 +494,12 @@ export const createSharePagesRuntime = ({
         return;
       }
     }
-    await withLock(group.id, async () => {
-      if (shareOf(recipient) !== shareId) return;
-      await commit(group, recipient, async () => {
-        if (closed && 'shareId' in closed) await accounts?.keepClosed(group, recipient, closed);
-        else await keepClosedAnswer(recipient, closed);
+    await withHeld(group.id, async (current) => {
+      const held = recipientOf(current, recipient.recipientId);
+      if (!held || shareOf(held) !== shareId) return;
+      await commit(current, held, async () => {
+        if (closed && 'shareId' in closed) await accounts?.keepClosed(current, held, closed);
+        else await keepClosedAnswer(held, closed);
       });
     });
   };
@@ -535,8 +535,9 @@ export const createSharePagesRuntime = ({
       for (const state of states) {
         const entry = entries.get(state?.id);
         if (!entry) continue;
-        await withLock(entry.group.id, async () => {
-          if (entry.recipient.shareId === state.id) await applyState(entry.group, entry.recipient, state);
+        await withHeld(entry.group.id, async (current) => {
+          const held = recipientOf(current, entry.recipient.recipientId);
+          if (held?.shareId === state.id) await applyState(current, held, state);
         }).catch((error) => {
           logger.warn(`[share-pages] could not record a share state of ${entry.group.id}:`, controlErrorFields(error)?.message ?? error);
         });
@@ -546,9 +547,9 @@ export const createSharePagesRuntime = ({
     for (const group of groups) {
       const forgotten = (recipient: ShareRecipient) => LIVE_STATUSES.has(recipient.status) && now() > deadlineOf(group, recipient) + RELAY_FORGETS_AFTER_MS;
       if (group.recipients.some(forgotten)) {
-        await withLock(group.id, async () => {
-          for (const recipient of group.recipients) if (forgotten(recipient)) recipient.status = 'expired';
-          await persist(group);
+        await withHeld(group.id, async (current) => {
+          for (const recipient of current.recipients) if (forgotten(recipient)) recipient.status = 'expired';
+          await persist(current);
         }).catch(() => undefined);
       }
       for (const recipient of group.recipients) {
@@ -567,7 +568,10 @@ export const createSharePagesRuntime = ({
     for (const group of groups) {
       for (const recipient of group.recipients) {
         if (!recipient.withdrawing?.length) continue;
-        await withLock(group.id, () => accounts.sweepWithdrawing(recipient, (mutate) => commit(group, recipient, mutate))).catch(() => undefined);
+        await withHeld(group.id, async (current) => {
+          const held = recipientOf(current, recipient.recipientId);
+          if (held) await accounts.sweepWithdrawing(held, (mutate) => commit(current, held, mutate));
+        }).catch(() => undefined);
       }
     }
     if (entries.length === 0) return;
@@ -575,8 +579,9 @@ export const createSharePagesRuntime = ({
     for (const { group, recipient, shareId } of entries) {
       const state = shareId ? states.get(shareId) : undefined;
       if (!state) continue;
-      await withLock(group.id, async () => {
-        if (accountShareIdOf(recipient) === shareId) await applyState(group, recipient, state);
+      await withHeld(group.id, async (current) => {
+        const held = recipientOf(current, recipient.recipientId);
+        if (held && accountShareIdOf(held) === shareId) await applyState(current, held, state);
       }).catch((error) => {
         logger.warn(`[share-pages] could not record an account share state of ${group.id}:`, controlErrorFields(error)?.message ?? error);
       });
@@ -630,13 +635,6 @@ export const createSharePagesRuntime = ({
     heartbeat.unref?.();
   }
 
-  const findRecipient = async (sessionId: string | undefined, callId: string | undefined, recipientId: string | undefined) => {
-    const group = await findGroup(sessionId, callId);
-    const recipient = group.recipients.find((entry) => entry.recipientId === recipientId);
-    if (!recipient) throw new OpenChamberControlError('No such recipient', 404);
-    return { group, recipient };
-  };
-
   const withdraw = async (group: ShareGroup, recipient: ShareRecipient) => {
     if (isAccountRecipient(recipient)) {
       await accounts?.withdraw(group, recipient, (mutate) => commit(group, recipient, mutate));
@@ -664,9 +662,8 @@ export const createSharePagesRuntime = ({
     }
   };
 
-  const cancelRecipient = async (sessionId: string | undefined, callId: string | undefined, recipientId: string | undefined) => {
-    const { group, recipient } = await findRecipient(sessionId, callId, recipientId);
-    return withLock(group.id, async () => {
+  const cancelRecipient = async (sessionId: string | undefined, callId: string | undefined, recipientId: string | undefined) => (
+    withRecipient(sessionId, callId, recipientId, async (group, recipient) => {
       if (recipient.status === 'cancelled') return viewOf(group);
       if (recipient.status === 'answered') throw new OpenChamberControlError('They already answered', 409);
       if (recipient.status === 'expired') throw new OpenChamberControlError('The link already expired', 409);
@@ -676,12 +673,11 @@ export const createSharePagesRuntime = ({
       await persist(group);
       await stopHeartbeatWhenIdle();
       return viewOf(group);
-    });
-  };
+    })
+  );
 
-  const dismissRecipient = async (sessionId: string | undefined, callId: string | undefined, recipientId: string | undefined) => {
-    const { group, recipient } = await findRecipient(sessionId, callId, recipientId);
-    return withLock(group.id, async () => {
+  const dismissRecipient = async (sessionId: string | undefined, callId: string | undefined, recipientId: string | undefined) => (
+    withRecipient(sessionId, callId, recipientId, async (group, recipient) => {
       if (recipient.status !== 'expired') throw new OpenChamberControlError('Only an expired link can leave the waiting list', 409);
       if (!recipient.dismissed) {
         recipient.dismissed = true;
@@ -694,12 +690,11 @@ export const createSharePagesRuntime = ({
         announce(group);
       }
       return viewOf(group);
-    });
-  };
+    })
+  );
 
-  const resendRecipient = async (sessionId: string | undefined, callId: string | undefined, recipientId: string | undefined) => {
-    const { group, recipient } = await findRecipient(sessionId, callId, recipientId);
-    return withLock(group.id, async () => {
+  const resendRecipient = async (sessionId: string | undefined, callId: string | undefined, recipientId: string | undefined) => (
+    withRecipient(sessionId, callId, recipientId, async (group, recipient) => {
       if (recipient.status === 'answered') throw new OpenChamberControlError('They already answered', 409);
       if (recipient.status === 'cancelled') throw new OpenChamberControlError('The link was cancelled', 409);
       if (recipient.status === 'draft') throw new OpenChamberControlError('The message is still a draft', 409);
@@ -729,8 +724,8 @@ export const createSharePagesRuntime = ({
       });
       await persist(group);
       return uploadPending(group, {}, ['preparing']);
-    });
-  };
+    })
+  );
 
   const handleShareState = async (shareId: ShareRecipient['shareId']) => {
     if (!isString(shareId)) return;
@@ -740,8 +735,7 @@ export const createSharePagesRuntime = ({
 
   const chooseContact = async (sessionId: string | undefined, callId: string | undefined, recipientId: string | undefined, { action }: ContactChoiceInput = {}) => {
     if (action !== 'use-link') throw new OpenChamberControlError('action must be use-link', 400);
-    const { group, recipient } = await findRecipient(sessionId, callId, recipientId);
-    return withLock(group.id, async () => {
+    return withRecipient(sessionId, callId, recipientId, async (group, recipient) => {
       if (!isAccountRecipient(recipient)) throw new OpenChamberControlError('This person gets a link, not a page in their account', 409);
       if (!['draft', 'preparing', 'confirm', 'no-account', 'failed'].includes(recipient.status)) {
         throw new OpenChamberControlError('The page is already in their account; withdraw it first', 409);
@@ -757,9 +751,8 @@ export const createSharePagesRuntime = ({
     });
   };
 
-  const sendMessage = async (sessionId: string | undefined, callId: string | undefined, { message }: MessageDraftInput = {}) => {
-    const group = await findGroup(sessionId, callId);
-    return withLock(group.id, async () => {
+  const sendMessage = async (sessionId: string | undefined, callId: string | undefined, { message }: MessageDraftInput = {}) => (
+    withGroup(sessionId, callId, async (group) => {
       const drafts = group.recipients.filter((recipient) => recipient.status === 'draft');
       if (group.kind !== 'message' || drafts.length === 0) throw new OpenChamberControlError('No draft waits to be sent', 409);
       if (message !== undefined) {
@@ -773,8 +766,8 @@ export const createSharePagesRuntime = ({
       for (const recipient of drafts) Object.assign(recipient, { status: 'preparing', sentAt, expiresAt });
       await persist(group);
       return viewOf(group);
-    });
-  };
+    })
+  );
 
   const start = async () => {
     await store.load();
@@ -784,11 +777,13 @@ export const createSharePagesRuntime = ({
   };
 
   const resumeUploads = async () => {
-    for (const group of await store.list()) {
-      if (group.documentState !== 'ready' || !isAvailable() || !isRelayBaseAllowed(group.relayBase)) continue;
-      if (!group.recipients.some((recipient) => !recipient.shareId && recipient.status === 'preparing')) continue;
-      await withLock(group.id, () => uploadPending(group, {}, ['preparing'])).catch((error) => {
-        logger.warn(`[share-pages] resuming the uploads of ${group.id} failed:`, controlErrorFields(error)?.message ?? error);
+    const resumable = (group: ShareGroup) => group.documentState === 'ready' && isAvailable() && isRelayBaseAllowed(group.relayBase)
+      && group.recipients.some((recipient) => !recipient.shareId && recipient.status === 'preparing');
+    for (const { id } of (await store.list()).filter(resumable)) {
+      await withHeld(id, async (group) => {
+        if (resumable(group)) await uploadPending(group, {}, ['preparing']);
+      }).catch((error) => {
+        logger.warn(`[share-pages] resuming the uploads of ${id} failed:`, controlErrorFields(error)?.message ?? error);
       });
     }
   };
