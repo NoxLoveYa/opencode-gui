@@ -29,6 +29,44 @@ and data and propagates to the caller. Fix the source and retry. Once the
 version commits, retained originals cannot repopulate deleted records on
 restart. Future schema changes belong here, never in a feature's opener.
 
+## Snapshot before an upgrade
+
+An older build refuses a file with a newer `user_version`. Before upgrading a
+file that already holds data (version 1 to 12), `snapshot.ts` writes
+`openchamber.v<old>-backup.sqlite` beside it, with the same permissions. The
+upgrade holds the write lock while a second connection runs `VACUUM INTO`, so
+the copy includes the WAL and no other process can change the data meanwhile.
+It is written under a temporary name, flushed and renamed, so it is complete or
+absent. An existing snapshot is never overwritten or deleted: identical data
+reuses it, different data (a downgrade, more work, another upgrade) goes to
+`...-backup-2.sqlite`, then `-3`. A fresh database gets none.
+
+If the snapshot cannot be written (full disk, no rights), the upgrade does not
+happen. The file stays at its old version, the log says so, and Watch, lead
+history and Squads answer 503 until a later open succeeds. An older build can
+still open the file.
+
+### Going back to an older build
+
+Fork builds v2.11.1-fork.1 to v2.12.1-fork.3 read version 9.
+
+1. Quit OpenChamber (tray menu, Quit) and stop any `openchamber serve` that uses
+   the same data folder.
+2. Open the data folder: `~/.config/openchamber`, or `OPENCHAMBER_DATA_DIR`.
+3. Move `openchamber.sqlite`, `openchamber.sqlite-wal` and
+   `openchamber.sqlite-shm` (whichever exist) into a folder of your choice. A
+   leftover `-wal` file beside the restored database would damage it.
+4. Rename `openchamber.v9-backup.sqlite` to `openchamber.sqlite`. With several
+   backups, the highest number is the newest.
+5. Install and start the older build.
+
+Lost: everything Watch, lead history and Squads (squads, reports and their
+attachments, board marks) recorded after the upgrade. Session chats are
+OpenCode's and are not affected. The files moved in step 3 hold the newer data;
+no tool merges it back.
+
+## Upgrades
+
 Version 8 splits each owner snapshot into one `lead_pool_rows` record per
 squad, preserving newest-first fallback order. The squad body stays canonical.
 `pool_schedule` is a revision-matched projection, never an independent

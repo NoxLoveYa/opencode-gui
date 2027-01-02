@@ -4,6 +4,7 @@ import { loadSqliteOpener, type SqliteConnection, type SqliteOpener } from '../m
 import { OpenChamberControlError } from '../openchamber-control/error.js';
 import { importInlineKnowledge } from '../pools/knowledge.js';
 import { directionSchema, schema } from './schema.js';
+import { keepSnapshot } from './snapshot.js';
 
 const file = 'openchamber.sqlite';
 const sources = {
@@ -78,7 +79,9 @@ export function openOrchestrator(directory: string) {
     };
     if (!initialized()) db.transaction(() => {
       if (initialized()) return;
-      if (Number(db.get('PRAGMA user_version')?.user_version) < 9) upgradeToNine(db, directory, open);
+      const version = Number(db.get('PRAGMA user_version')?.user_version);
+      if (version > 0) keepSnapshot({ directory, path, version, open });
+      if (version < 9) upgradeToNine(db, directory, open);
       db.exec(`CREATE TABLE IF NOT EXISTS board_marks(owner TEXT NOT NULL,item TEXT NOT NULL,through INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(owner,item));
         PRAGMA user_version=13`);
     });
